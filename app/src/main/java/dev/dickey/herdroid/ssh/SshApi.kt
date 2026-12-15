@@ -11,7 +11,10 @@ data class SshTarget(
     val privateKey: ByteArray? = null,
     val password: String? = null,
     val hostKey: String? = null,
-)
+) {
+    /** Never prints the password or key. */
+    override fun toString() = "SshTarget($user@$host:$port)"
+}
 
 /** The host is new to us: the caller shows [fingerprint] and, on a yes, saves [hostKey]. Thrown before any sign-in is tried. */
 class HostKeyUnknown(val fingerprint: String, val hostKey: String) : BackendException("Host not trusted yet")

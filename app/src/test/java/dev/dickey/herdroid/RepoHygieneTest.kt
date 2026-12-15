@@ -10,14 +10,20 @@ import java.io.File
 class RepoHygieneTest {
     private fun file(path: String) = File(path).takeIf { it.exists() } ?: File("../$path")
 
-    private val scanned get() = listOf("app/src", ".github", "README.md", "CHANGELOG.md").map(::file).filter { it.exists() }.flatMap { root ->
-        root.walkTopDown().filter { it.isFile && it.name != "RepoHygieneTest.kt" && it.extension in setOf("kt", "xml", "json", "txt", "md", "kts", "yml", "pro") }.toList()
+    private val scanned get() = listOf("app/src", ".github", "README.md", "CHANGELOG.md", "AGENTS.md", "scripts", "ci", "build.gradle.kts", "settings.gradle.kts", "gradle.properties", "app/build.gradle.kts", "app/proguard-rules.pro").map(::file).filter { it.exists() }.flatMap { root ->
+        root.walkTopDown().filter { it.isFile && it.name != "RepoHygieneTest.kt" && it.extension in setOf("kt", "xml", "json", "txt", "md", "kts", "yml", "pro", "sh", "properties", "toml") }.toList()
     }
 
     @Test fun `no private addresses or key material are committed`() {
         val ip = Regex("""\b(192\.168\.\d+\.\d+|10\.(?!0\.2\.2\b)\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d+\.\d+)\b""")
         val offenders = scanned.filter { f -> f.readText().let { ip.containsMatchIn(it) || it.contains("BEGIN PRIVATE KEY") || it.contains("BEGIN OPENSSH PRIVATE KEY") || it.contains(".ts.net") } }
         assertTrue("private addresses, tailnet names or keys in: $offenders", offenders.isEmpty())
+    }
+
+    @Test fun `the agents notes and scripts name no person or home network`() {
+        val offenders = listOf("AGENTS.md", "scripts", "ci").map(::file).filter { it.exists() }.flatMap { it.walkTopDown().filter { f -> f.isFile }.toList() }
+            .filter { f -> f.readText().let { Regex("""Justin|erisdor|nimbus""").containsMatchIn(it) } }
+        assertTrue("personal names or hostnames in: $offenders", offenders.isEmpty())
     }
 
     @Test fun `manifest turns off backup and device-transfer extraction`() {
