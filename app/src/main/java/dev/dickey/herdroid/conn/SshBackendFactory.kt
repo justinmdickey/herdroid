@@ -4,7 +4,8 @@ import dev.dickey.herdroid.backend.BackendFactory
 import dev.dickey.herdroid.backend.BackendKind
 import dev.dickey.herdroid.backend.HerdrBackend
 import dev.dickey.herdroid.backend.LinkLost
-import dev.dickey.herdroid.backend.Unsupported
+import dev.dickey.herdroid.backend.tui.TuiBackend
+import dev.dickey.herdroid.ssh.SshTuiLink
 import dev.dickey.herdroid.backend.core.CoreBackend
 import dev.dickey.herdroid.backend.core.CoreLinkOpener
 import dev.dickey.herdroid.data.AuthMode
@@ -18,7 +19,7 @@ import dev.dickey.herdroid.ssh.SshSession
 import dev.dickey.herdroid.ssh.SshTarget
 import dev.dickey.herdroid.ssh.SshTransport
 
-/** The app's factory: demo machines get the fake backend, real ones an SSH session running the core's `connect`. */
+/** The app's factory: demo machines get the fake backend, real ones an SSH session running the core's `connect` or talking to the TUI socket. */
 class SshBackendFactory(
     private val transport: SshTransport,
     private val identity: Identity,
@@ -26,14 +27,18 @@ class SshBackendFactory(
 ) : BackendFactory {
     override suspend fun create(machine: Machine): HerdrBackend {
         if (machine.demo) return DemoBackend(machine.id)
-        return when (machine.backend) {
-            BackendKind.Core -> {
-                val session = open(machine)
-                val inner = CoreBackend(machine.id, CoreLinkOpener { session.exec(CoreCommand.command) })
-                SessionBackend(inner, session)
+        val session = open(machine)
+        try {
+            val link = SshTuiLink(session)
+            val kind = if (machine.server == BackendKind.Auto) BackendDetector.detect(session, link) else machine.server
+            val inner: HerdrBackend = when (kind) {
+                BackendKind.Tui -> TuiBackend(machine.id, link)
+                else -> CoreBackend(machine.id, CoreLinkOpener { session.exec(CoreCommand.command) })
             }
-            // The Herdr TUI backend plugs in here: same transport, a different HerdrBackend.
-            BackendKind.Tui -> throw Unsupported("The Herdr TUI backend is not available yet")
+            return SessionBackend(inner, session)
+        } catch (e: Throwable) {
+            session.close()
+            throw e
         }
     }
 
