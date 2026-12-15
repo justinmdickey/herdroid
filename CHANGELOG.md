@@ -1,13 +1,16 @@
 # Changelog
 
-## Unreleased
+## 0.1.0
 
-- First phase: connect over SSH, see every agent in one inbox, open an agent to read its screen text, reply, use quick keys and Approve / Deny. Machines, settings, demo mode and an in-app updater.
+First release.
+
+- Connect over SSH: connect over SSH, see every agent in one inbox, open an agent to read its screen text, reply, use quick keys and Approve / Deny. Machines, settings, demo mode and an in-app updater.
 - Works with the regular Herdr terminal app as well as herdr-core. "Auto-detect" picks whichever the machine has, and you can set it by hand.
 - Alerts: when an agent is waiting for you, Herdroid posts a notification with the agent name, the machine and what it asked. Approve and Deny appear when it is a yes/no prompt, and Reply lets you type an answer from the notification. Tapping the alert opens that agent.
 - Before an alert action sends anything, Herdroid checks the agent is still waiting on the same question. If it moved on, nothing is sent and the notification says so.
 - Reconnecting does not repeat old alerts. You are only alerted again when something becomes blocked.
 - A small ongoing "Watching N machines" notification keeps the connection alive. Alerts can be turned off in Settings, with an option for "also when done" and a shortcut to the battery settings.
 - A machine that drops while you tap Approve or Reply now shows "Connection lost" instead of closing the app.
+- Live terminal: open any agent's terminal full screen, type with an extra-keys row (Esc, Tab, Ctrl, arrows, 1/2/3, Enter), change the text size, and it resizes to your phone.
 - The quick-key row wraps instead of cutting off the last key.
 - Safer sending: Approve, Deny and quick keys never go to an agent that is no longer blocked, and a slow or lost link is reported instead of hanging.
