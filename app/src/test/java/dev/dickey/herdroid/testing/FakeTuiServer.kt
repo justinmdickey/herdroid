@@ -1,0 +1,147 @@
+package dev.dickey.herdroid.testing
+
+import dev.dickey.herdroid.backend.core.LineChannel
+import dev.dickey.herdroid.backend.tui.TuiJson
+import dev.dickey.herdroid.backend.tui.TuiLinkOpener
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+
+/** One pane of the fake TUI. [raw] replaces the generated AgentInfo (to test odd payloads). */
+class FakePane(
+    val id: String,
+    var status: String = "idle",
+    var name: String? = null,
+    var agent: String? = "claude",
+    var title: String? = null,
+    var screen: String = "",
+    var seq: Long = 1,
+    var raw: JsonElement? = null,
+) {
+    fun info(workspace: String): JsonElement = raw ?: buildJsonObject {
+        put("terminal_id", "term_$id"); name?.let { put("name", it) }; agent?.let { put("agent", it) }; title?.let { put("title", it) }
+        put("agent_status", status); put("workspace_id", workspace); put("tab_id", "$workspace:t1"); put("pane_id", id)
+        put("focused", false); put("state_change_seq", seq); put("cwd", "/work/$id"); put("revision", seq)
+    }
+}
+
+/**
+ * A Herdr TUI stand-in over in-memory streams. Shapes come from the TUI source (schema/response.rs, session.rs, agents.rs,
+ * panes.rs): `{"id","result":{"type",..}}`, `{"id","error":{"code","message"}}`, subscription ack then `{"event","data"}` lines.
+ * Like the real server it answers after a delay ([replyDelayMs], virtual time), not instantly.
+ */
+class FakeTuiServer(private val scope: CoroutineScope) {
+    val panes = LinkedHashMap<String, FakePane>()
+    var version = "0.9.5"
+    var replyDelayMs = 20L
+    /** Extra delay per method, e.g. "pane.read" to 60_000 to make it late. */
+    val methodDelay = HashMap<String, Long>()
+    /** Methods answered with an error: method to code. */
+    val failing = HashMap<String, String>()
+    /** Replace the snapshot body entirely (garbage test). */
+    var snapshotOverride: JsonElement? = null
+    val calls = mutableListOf<Pair<String, JsonObject>>()
+    val opened = mutableListOf<TrackedChannel>()
+    var subscribes = 0
+    private val subscribers = mutableListOf<MemoryPipe>()
+
+    inner class TrackedChannel(val pipe: MemoryPipe) : LineChannel {
+        @Volatile var closed = false
+        override suspend fun readLine(): String? = pipe.client.readLine()
+        override suspend fun writeLine(line: String) = pipe.client.writeLine(line)
+        override fun close() { closed = true; pipe.client.close() }
+    }
+
+    val opener = TuiLinkOpener {
+        val p = MemoryPipe()
+        val t = TrackedChannel(p); opened += t
+        scope.launch { serve(p) }
+        t
+    }
+
+    private fun snapshot(): JsonElement = snapshotOverride ?: buildJsonObject {
+        put("type", "session_snapshot")
+        put("snapshot", buildJsonObject {
+            put("version", version); put("protocol", 19)
+            put("workspaces", buildJsonArray { add(buildJsonObject { put("workspace_id", "w1"); put("label", "herdroid"); put("number", 1) }) })
+            put("tabs", JsonArray(emptyList()))
+            put("panes", buildJsonArray { panes.values.forEach { add(buildJsonObject { put("pane_id", it.id); put("workspace_id", "w1"); put("agent_status", it.status) }) } })
+            put("layouts", JsonArray(emptyList()))
+            put("agents", buildJsonArray { panes.values.forEach { add(it.info("w1")) } })
+        })
+    }
+
+    private suspend fun serve(p: MemoryPipe) {
+        while (true) {
+            val line = p.serverRead() ?: return
+            val req = TuiJson.parseToJsonElement(line).jsonObject
+            val id = req["id"]!!.jsonPrimitive.content
+            val method = req["method"]!!.jsonPrimitive.content
+            val params = req["params"] as? JsonObject ?: JsonObject(emptyMap())
+            calls += method to params
+            delay(replyDelayMs + (methodDelay[method] ?: 0L))
+            if (method == "events.subscribe") {
+                subscribes++
+                val subs = params["subscriptions"]!!.jsonArray
+                val missing = subs.map { it.jsonObject }.firstOrNull { it["pane_id"] != null && it["pane_id"]!!.jsonPrimitive.content !in panes }
+                if (missing != null) { p.serverWrite(error(id, "not_found", "pane not found")); p.closeFromServer(); return }
+                subscribers += p
+                p.serverWrite(ok(id, buildJsonObject { put("type", "subscription_started") }))
+                continue // from here on the connection only pushes
+            }
+            p.serverWrite(respond(id, method, params))
+        }
+    }
+
+    private fun ok(id: String, result: JsonElement) = buildJsonObject { put("id", id); put("result", result) }.toString()
+    private fun error(id: String, code: String, message: String) =
+        buildJsonObject { put("id", id); put("error", buildJsonObject { put("code", code); put("message", message) }) }.toString()
+
+    private fun respond(id: String, method: String, params: JsonObject): String {
+        failing[method]?.let { return error(id, it, "$method failed") }
+        fun pane() = panes[params["pane_id"]?.jsonPrimitive?.content]
+        return when (method) {
+            "ping" -> ok(id, buildJsonObject { put("type", "pong"); put("version", version); put("protocol", 19) })
+            "session.snapshot" -> ok(id, snapshot())
+            "pane.read" -> pane()?.let { p ->
+                ok(id, buildJsonObject { put("type", "pane_read"); put("read", buildJsonObject {
+                    put("pane_id", p.id); put("workspace_id", "w1"); put("tab_id", "w1:t1"); put("source", params["source"]!!.jsonPrimitive.content)
+                    put("format", "text"); put("text", p.screen); put("revision", p.seq); put("truncated", false)
+                }) })
+            } ?: error(id, "not_found", "pane not found")
+            "pane.send_input", "pane.send_keys" -> pane()?.let { ok(id, buildJsonObject { put("type", "ok") }) } ?: error(id, "not_found", "pane not found")
+            "pane.close" -> if (panes.remove(params["pane_id"]!!.jsonPrimitive.content) != null) ok(id, buildJsonObject { put("type", "ok") }) else error(id, "not_found", "pane not found")
+            "workspace.create" -> {
+                val np = FakePane("w2:p1", agent = null); panes[np.id] = np
+                ok(id, buildJsonObject { put("type", "workspace_created"); put("root_pane", np.info("w2")) })
+            }
+            else -> error(id, "unknown_method", "unknown method $method")
+        }
+    }
+
+    /** Pushes an event line to every subscriber. */
+    fun emit(event: String, data: JsonObject = JsonObject(emptyMap())) {
+        val line = buildJsonObject { put("event", event); put("data", data) }.toString()
+        subscribers.forEach { it.serverWrite(line) }
+    }
+
+    /** The server fell behind this subscriber: error with code events_lost, then it closes the connection. */
+    fun loseEvents() {
+        val subs = subscribers.toList(); subscribers.clear()
+        subs.forEach { it.serverWrite(error("sub_x", "events_lost", "event subscription fell behind retained history")); it.closeFromServer() }
+    }
+
+    fun dropSubscribers() { val s = subscribers.toList(); subscribers.clear(); s.forEach { it.closeFromServer() } }
+
+    fun sent(method: String) = calls.filter { it.first == method }.map { it.second }
+}
+

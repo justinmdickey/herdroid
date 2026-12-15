@@ -60,8 +60,11 @@ sealed interface SendResult {
 /** Server facts shown on the Machines screen. */
 data class ServerInfo(val version: String, val name: String = "", val features: Set<String> = emptySet())
 
-/** Which kind of Herdr server a machine runs. Only [Core] is implemented; [Tui] is the seam for the next phase. */
-enum class BackendKind(val label: String) { Core("herdr-core"), Tui("Herdr") }
+/**
+ * Which kind of Herdr server a machine runs. [Auto] is only ever a machine's setting ("find out when connecting"); a live
+ * [HerdrBackend.kind] is always [Core] or [Tui].
+ */
+enum class BackendKind(val label: String) { Auto("Auto"), Core("herdr-core"), Tui("Herdr TUI") }
 
 /** Parameters to start an agent. */
 data class StartSpec(val command: String, val name: String? = null, val cwd: String? = null)

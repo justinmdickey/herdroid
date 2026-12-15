@@ -17,7 +17,8 @@ data class Machine(
     val port: Int = 22,
     val username: String,
     val auth: AuthMode = AuthMode.Key,
-    val backend: BackendKind = BackendKind.Core,
+    /** The user's choice of server kind. [BackendKind.Auto] (the default) detects it on connect. */
+    val server: BackendKind = BackendKind.Auto,
     val hostKey: String? = null,
     val sealedPassword: String? = null,
     val demo: Boolean = false,

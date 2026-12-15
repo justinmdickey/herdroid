@@ -35,9 +35,9 @@ class AgentActions(private val backend: () -> HerdrBackend?, private val agentId
 
     suspend fun keys(vararg keys: String): ActionResult = run { b -> b.sendKeys(agentId, keys.toList()); ActionResult(true) }
 
-    suspend fun approve(): ActionResult = keys(Format.APPROVE_KEY)
+    suspend fun approve(): ActionResult = run { b -> b.approve(agentId); ActionResult(true) }
 
-    suspend fun deny(): ActionResult = keys(Format.DENY_KEY)
+    suspend fun deny(): ActionResult = run { b -> b.deny(agentId); ActionResult(true) }
 
     suspend fun interrupt(): ActionResult = run { b -> b.interrupt(agentId); ActionResult(true) }
 

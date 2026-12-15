@@ -26,7 +26,8 @@ object Format {
             BlockedKind.Permission -> "Needs approval"
             BlockedKind.Question -> "Has a question"
             BlockedKind.Auth -> "Needs sign-in"
-            else -> "Blocked"
+            BlockedKind.Other -> "Needs you"
+            null -> "Blocked"
         }
         AgentState.Error -> "Error"
         AgentState.Done -> "Done"
@@ -45,8 +46,4 @@ object Format {
         LinkState.AuthFailed -> "Sign-in refused"
         LinkState.Failed -> s.detail.ifBlank { "Failed" }
     }
-
-    /** The key a button sends for Approve and Deny on a permission prompt. */
-    const val APPROVE_KEY = "1"
-    const val DENY_KEY = "esc"
 }

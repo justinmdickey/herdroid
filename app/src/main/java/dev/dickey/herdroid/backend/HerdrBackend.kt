@@ -5,7 +5,7 @@ import kotlinx.coroutines.flow.StateFlow
 /**
  * One live connection to one Herdr server, whichever kind. The connection manager makes a fresh instance for every connection
  * attempt and owns reconnecting; an instance never reconnects itself. Implemented: [dev.dickey.herdroid.backend.core.CoreBackend]
- * (herdr-core over `connect`). Next: a Herdr TUI backend (JSON lines over its socket), see [BackendFactory].
+ * (herdr-core over `connect`) and [dev.dickey.herdroid.backend.tui.TuiBackend] (the Herdr TUI's JSON lines over its Unix socket).
  */
 interface HerdrBackend {
     val kind: BackendKind
@@ -35,6 +35,12 @@ interface HerdrBackend {
     suspend fun sendKeys(id: String, keys: List<String>)
 
     suspend fun interrupt(id: String)
+
+    /** The Approve button: answers the agent's permission prompt with a yes. Backends with other prompt shapes override. */
+    suspend fun approve(id: String) = sendKeys(id, listOf("1"))
+
+    /** The Deny button. */
+    suspend fun deny(id: String) = sendKeys(id, listOf("esc"))
 
     /** Starts an agent and returns its id. */
     suspend fun startAgent(spec: StartSpec): String
