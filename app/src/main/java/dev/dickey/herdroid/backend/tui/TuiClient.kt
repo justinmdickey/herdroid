@@ -1,5 +1,6 @@
 package dev.dickey.herdroid.backend.tui
 
+import dev.dickey.herdroid.backend.CallTimeout
 import dev.dickey.herdroid.backend.LinkLost
 import dev.dickey.herdroid.backend.RpcFailure
 import dev.dickey.herdroid.backend.core.LineChannel
@@ -18,12 +19,9 @@ fun interface TuiLinkOpener {
     suspend fun open(): LineChannel
 }
 
-/** A request got no answer in time. Not a lost link: each request has its own connection, so the next one may work. */
-const val TIMEOUT = "timeout"
-
 /**
  * Request/response over the TUI socket, one connection per request. A blocking read cannot be cancelled, so two helpers close
- * the channel from outside: a watchdog when the answer is late (-> [RpcFailure] "timeout", not [LinkLost]) and a child that
+ * the channel from outside: a watchdog when the answer is late (-> [CallTimeout], not [LinkLost]: each request has its own connection, so the next one may work) and a child that
  * closes it when the caller is cancelled (so a cancelled backend never leaks its SSH channel).
  */
 class TuiClient(private val opener: TuiLinkOpener, private val callTimeoutMs: Long = 20_000) {
@@ -31,7 +29,7 @@ class TuiClient(private val opener: TuiLinkOpener, private val callTimeoutMs: Lo
 
     fun newId(prefix: String = "req"): String = "${prefix}_${nextId.getAndIncrement()}"
 
-    /** The `result` object of a successful call. Throws [RpcFailure] for an error response or a timeout, [LinkLost] for a broken link. */
+    /** The `result` object of a successful call. Throws [RpcFailure] for an error response, [CallTimeout] for a late answer, [LinkLost] for a broken link. */
     suspend fun call(method: String, params: JsonObject = JsonObject(emptyMap())): JsonObject {
         val ch = opener.open()
         val id = newId()
@@ -44,7 +42,7 @@ class TuiClient(private val opener: TuiLinkOpener, private val callTimeoutMs: Lo
                     ch.writeLine(TuiWire.request(id, method, params))
                     var result: JsonObject? = null
                     while (result == null) {
-                        val line = ch.readLine() ?: if (timedOut.get()) throw RpcFailure(TIMEOUT, "No answer to $method") else throw LinkLost("socket closed during $method")
+                        val line = ch.readLine() ?: if (timedOut.get()) throw CallTimeout("No answer to $method in ${callTimeoutMs / 1000} s") else throw LinkLost("socket closed during $method")
                         val msg = TuiWire.parse(line)
                         if (msg is TuiIncoming.Response && (msg.id == id || msg.id.isEmpty())) {
                             msg.error?.let { throw RpcFailure(it.code, it.message.ifBlank { it.code }) }
@@ -55,11 +53,13 @@ class TuiClient(private val opener: TuiLinkOpener, private val callTimeoutMs: Lo
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: LinkLost) {
-                    if (timedOut.get()) throw RpcFailure(TIMEOUT, "No answer to $method") else throw e
+                    if (timedOut.get()) throw CallTimeout("No answer to $method in ${callTimeoutMs / 1000} s") else throw e
                 } catch (e: RpcFailure) {
                     throw e
+                } catch (e: CallTimeout) {
+                    throw e
                 } catch (e: Exception) {
-                    if (timedOut.get()) throw RpcFailure(TIMEOUT, "No answer to $method") else throw LinkLost(e.message ?: "$method failed", e)
+                    if (timedOut.get()) throw CallTimeout("No answer to $method in ${callTimeoutMs / 1000} s") else throw LinkLost(e.message ?: "$method failed", e)
                 } finally {
                     dog.cancel(); closer.cancel()
                 }

@@ -1,8 +1,8 @@
 package dev.dickey.herdroid.backend.tui
 
 import dev.dickey.herdroid.backend.Agent
-import dev.dickey.herdroid.backend.AgentState
 import dev.dickey.herdroid.backend.BackendKind
+import dev.dickey.herdroid.backend.CallTimeout
 import dev.dickey.herdroid.backend.HerdrBackend
 import dev.dickey.herdroid.backend.LinkLost
 import dev.dickey.herdroid.backend.RpcFailure
@@ -55,6 +55,8 @@ class TuiBackend(
     override val agents: StateFlow<List<Agent>> = _agents.asStateFlow()
     private val _info = MutableStateFlow<ServerInfo?>(null)
     override val serverInfo: StateFlow<ServerInfo?> = _info.asStateFlow()
+    private val _ready = MutableStateFlow(false)
+    override val ready: StateFlow<Boolean> = _ready.asStateFlow()
     private val _latency = MutableStateFlow<Long?>(null)
     override val latencyMs: StateFlow<Long?> = _latency.asStateFlow()
 
@@ -71,10 +73,12 @@ class TuiBackend(
             val pong = client.call("ping")
             refresh()
             (pong["version"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+        } catch (e: CallTimeout) {
+            throw LinkLost("Herdr TUI did not answer", e)
         } catch (e: RpcFailure) {
-            if (e.kind == TIMEOUT) throw LinkLost("Herdr TUI did not answer", e)
             throw Unsupported("This Herdr version is not supported: ${e.message}")
         }
+        _ready.value = true
         _info.value = ServerInfo(version, "Herdr TUI")
         coroutineScope {
             val kick = Channel<Unit>(Channel.CONFLATED)
@@ -83,7 +87,7 @@ class TuiBackend(
                 for (k in kick) {
                     delay(timing.settleMs)
                     // A late or unreadable answer is not a dead link: keep the last list and try again soon.
-                    try { refresh() } catch (e: RpcFailure) { delay(timing.resubscribeDelayMs); kick.trySend(Unit) }
+                    try { refresh() } catch (e: RpcFailure) { delay(timing.resubscribeDelayMs); kick.trySend(Unit) } catch (e: CallTimeout) { delay(timing.resubscribeDelayMs); kick.trySend(Unit) }
                 }
             }
             subscribeLoop(kick)
@@ -98,8 +102,10 @@ class TuiBackend(
                 client.call("ping")
                 missed = 0
                 _latency.value = (System.nanoTime() - t0) / 1_000_000
-            } catch (e: RpcFailure) {
+            } catch (e: CallTimeout) {
                 // One slow answer is tolerated; two in a row mean the host stopped responding.
+                if (++missed >= 2) throw LinkLost("Herdr TUI stopped answering", e)
+            } catch (e: RpcFailure) {
                 if (++missed >= 2) throw LinkLost("Herdr TUI stopped answering", e)
             }
             delay(timing.pingEveryMs)
@@ -124,7 +130,7 @@ class TuiBackend(
     }
 
     /** [refresh] that treats a late answer as "not now" (the next event or ping tries again) instead of an error. */
-    private suspend fun softRefresh() { try { refresh() } catch (e: RpcFailure) { if (e.kind != TIMEOUT) throw e } }
+    private suspend fun softRefresh() { try { refresh() } catch (e: CallTimeout) { /* the next event or ping tries again */ } }
 
     private suspend fun subscribeLoop(kick: Channel<Unit>) {
         while (true) {
@@ -185,9 +191,6 @@ class TuiBackend(
     }
 
     override suspend fun sendText(id: String, text: String, force: Boolean): SendResult {
-        if (!force && _agents.value.firstOrNull { it.id == id }?.state == AgentState.Blocked) {
-            return SendResult.Refused("This agent is waiting for you. A reply may land in the wrong place.")
-        }
         // pane.send_input pastes the text (bracketed when the program asked for it) and then presses the keys, in one write.
         client.call("pane.send_input", buildJsonObject {
             put("pane_id", id); put("text", text)

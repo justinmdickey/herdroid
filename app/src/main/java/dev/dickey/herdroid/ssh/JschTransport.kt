@@ -145,6 +145,19 @@ private class JschSession(private val s: Session) : SshSession {
 
 private val ioScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
 
+/**
+ * The transport contract for every [LineChannel]: a blocked socket read cannot be interrupted, so cancelling the caller runs
+ * [close], which ends the read. Without it a cancelled caller would wait on (and leak) the channel. Shared by exec and socket channels.
+ */
+internal suspend fun <T> blockingRead(close: () -> Unit, block: () -> T): T {
+    val read = ioScope.async { block() }
+    try {
+        return read.await()
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        close(); read.cancel(); throw e
+    }
+}
+
 private class ExecLines(
     private val ch: ChannelExec,
     private val reader: BufferedReader,
@@ -153,21 +166,13 @@ private class ExecLines(
 ) : LineChannel {
     private val writeLock = Any()
 
-    /** A blocked socket read cannot be interrupted, so cancelling the caller closes the channel, which ends the read. */
-    override suspend fun readLine(): String? {
-        val read = ioScope.async {
-            val line = try { reader.readLine() } catch (e: Exception) { throw LinkLost(friendlyLinkMessage(e.message), e) }
-            if (line == null) {
-                val msg = stderr.toString().trim()
-                if (msg.isNotEmpty()) throw LinkLost(msg.lines().last())
-            }
-            line
+    override suspend fun readLine(): String? = blockingRead(::close) {
+        val line = try { reader.readLine() } catch (e: Exception) { throw LinkLost(friendlyLinkMessage(e.message), e) }
+        if (line == null) {
+            val msg = stderr.toString().trim()
+            if (msg.isNotEmpty()) throw LinkLost(msg.lines().last())
         }
-        try {
-            return read.await()
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            close(); read.cancel(); throw e
-        }
+        line
     }
 
     override suspend fun writeLine(line: String) = withContext(Dispatchers.IO) {

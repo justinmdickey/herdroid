@@ -2,6 +2,7 @@ package dev.dickey.herdroid.backend.tui
 
 import dev.dickey.herdroid.backend.AgentState
 import dev.dickey.herdroid.backend.BlockedKind
+import dev.dickey.herdroid.backend.CallTimeout
 import dev.dickey.herdroid.backend.LinkLost
 import dev.dickey.herdroid.backend.RpcFailure
 import dev.dickey.herdroid.backend.SendResult
@@ -24,6 +25,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -118,16 +120,21 @@ class TuiBackendTest {
         assertEquals(BlockedKind.Other, a.kind); assertEquals("", a.message)
     }
 
-    @Test fun `send into a blocked agent is refused until forced`() = runTest {
+    @Test fun `send types the text then Enter, the blocked-agent guard is the callers`() = runTest {
         val r = Rig(this); r.pane(FakePane("w1:p1", "blocked", screen = "name?")); r.pane(FakePane("w1:p2", "idle")); r.settle()
-        assertTrue(r.backend.sendText("w1:p1", "hello") is SendResult.Refused)
-        assertEquals(0, r.server.sent("pane.send_input").size)
         assertEquals(SendResult.Sent, r.backend.sendText("w1:p1", "hello", force = true))
         assertEquals(SendResult.Sent, r.backend.sendText("w1:p2", "go"))
         val sent = r.server.sent("pane.send_input")
         assertEquals("hello", sent[0]["text"]!!.jsonPrimitive.content)
         assertEquals("enter", sent[0]["keys"]!!.jsonArray.single().jsonPrimitive.content)
         assertEquals(2, sent.size)
+    }
+
+    @Test fun `ready flips only after the first snapshot, so a reconnect never blanks the inbox`() = runTest {
+        val r = Rig(this); r.pane(FakePane("w1:p1", "working"))
+        assertFalse(r.backend.ready.value)
+        r.settle()
+        assertTrue(r.backend.ready.value)
     }
 
     @Test fun `read, interrupt, kill and start use the pane calls`() = runTest {
@@ -154,7 +161,7 @@ class TuiBackendTest {
         val read = async { runCatching { r.backend.readScreen("w1:p1") }.exceptionOrNull() }
         advanceTimeBy(6_000); runCurrent()
         val e = read.await()
-        assertTrue("got $e", e is RpcFailure && e.kind == TIMEOUT)
+        assertTrue("got $e", e is CallTimeout)
         assertTrue(r.job.isActive)
         r.server.methodDelay.clear()
         assertEquals("x", r.backend.readScreen("w1:p1").text) // the link still works

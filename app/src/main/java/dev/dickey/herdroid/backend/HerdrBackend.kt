@@ -31,7 +31,10 @@ interface HerdrBackend {
 
     suspend fun readScreen(id: String, historyLines: Int = 0): ScreenText
 
-    /** Types [text] and presses Enter. A blocked agent refuses unless [force] (the guard from the server). */
+    /**
+     * Types [text] and presses Enter. herdr-core refuses a send into a blocked terminal unless [force]; the TUI has no such guard.
+     * The client-side guard ([dev.dickey.herdroid.ui.agent.sendGuard]) is what every caller applies for both.
+     */
     suspend fun sendText(id: String, text: String, force: Boolean = false): SendResult
 
     /** Key names as the server spells them: "enter", "esc", "ctrl+c", "up", "1". */
