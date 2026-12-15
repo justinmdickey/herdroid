@@ -1,0 +1,106 @@
+package dev.dickey.herdroid.ui.settings
+
+import android.content.Intent
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
+import dev.dickey.herdroid.BuildConfig
+import dev.dickey.herdroid.LocalContainer
+import dev.dickey.herdroid.ui.theme.ThemeMode
+import dev.dickey.herdroid.ui.theme.ThemeState
+import dev.dickey.herdroid.update.UpdateState
+import kotlinx.coroutines.launch
+
+/** Where the public source lives. */
+const val SOURCE_URL = "https://github.com/justinmdickey/herdroid"
+
+/** What the Settings root shows. Plain values, so the screenshot tests need no container. */
+data class SettingsUi(
+    val showAll: Boolean,
+    val theme: ThemeMode,
+    val version: String,
+    val update: UpdateState,
+)
+
+class SettingsCallbacks(
+    val onShowAll: (Boolean) -> Unit = {},
+    val onTheme: (ThemeMode) -> Unit = {},
+    val onAccent: (Int) -> Unit = {},
+    val onUpdateTap: () -> Unit = {},
+    val onSource: () -> Unit = {},
+    val onKey: () -> Unit = {},
+    val onLicences: () -> Unit = {},
+)
+
+private enum class Page { Root, Licences }
+
+/** Settings, to the suite standard: Agents, Access, Appearance, About. Everything saves at once. */
+@Composable
+fun SettingsRoute(onShowKey: () -> Unit) {
+    val c = LocalContainer.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var page by rememberSaveable { mutableStateOf(Page.Root) }
+    BackHandler(enabled = page != Page.Root) { page = Page.Root }
+    val showAll by c.settings.showAll.collectAsState(initial = false)
+    val update by c.updates.state.collectAsState()
+    when (page) {
+        Page.Licences -> LicencesScreen { page = Page.Root }
+        Page.Root -> SettingsContent(
+            SettingsUi(showAll, ThemeState.mode, BuildConfig.VERSION_NAME, update),
+            SettingsCallbacks(
+                onShowAll = { v -> scope.launch { c.settings.setShowAll(v) } },
+                onTheme = { m -> scope.launch { c.settings.saveTheme(m) } },
+                onAccent = { a -> scope.launch { c.settings.saveAccent(a) } },
+                onUpdateTap = { if (update is UpdateState.AwaitingConfirmation) c.updates.launchConfirm() else c.updates.onTap() },
+                onSource = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, SOURCE_URL.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } },
+                onKey = onShowKey,
+                onLicences = { page = Page.Licences },
+            ),
+        )
+    }
+}
+
+@Composable
+fun SettingsContent(ui: SettingsUi, cb: SettingsCallbacks) {
+    var pickingTheme by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize()) {
+        SettingsHeader("Settings")
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+            SettingsSection("Agents") {
+                ToggleRow("Show all terminals", ui.showAll, second = "Include terminals that never report a status", onChange = cb.onShowAll)
+            }
+            SettingsSection("Access") {
+                OpenRow("SSH key", onClick = cb.onKey)
+            }
+            SettingsSection("Appearance") {
+                ChoiceRow("Theme", ui.theme.label) { pickingTheme = true }
+                AccentRow(cb.onAccent)
+            }
+            SettingsSection("About") {
+                InfoRow("Version", ui.version)
+                if (ui.update != UpdateState.Disabled) {
+                    ActionRow(updateTitle(ui.update), updateSummary(ui.update), secondIsError = updateIsError(ui.update), enabled = updateEnabled(ui.update), onClick = cb.onUpdateTap)
+                }
+                OpenRow("Source", onClick = cb.onSource)
+                OpenRow("Licences", onClick = cb.onLicences)
+            }
+        }
+    }
+    if (pickingTheme) PickerDialog("Theme", ThemeMode.entries, ui.theme, { it.label }, cb.onTheme, { pickingTheme = false })
+}

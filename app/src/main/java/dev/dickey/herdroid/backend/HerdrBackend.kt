@@ -1,0 +1,50 @@
+package dev.dickey.herdroid.backend
+
+import kotlinx.coroutines.flow.StateFlow
+
+/**
+ * One live connection to one Herdr server, whichever kind. The connection manager makes a fresh instance for every connection
+ * attempt and owns reconnecting; an instance never reconnects itself. Implemented: [dev.dickey.herdroid.backend.core.CoreBackend]
+ * (herdr-core over `connect`). Next: a Herdr TUI backend (JSON lines over its socket), see [BackendFactory].
+ */
+interface HerdrBackend {
+    val kind: BackendKind
+
+    /** The agents as of now. Empty until [run] has its first snapshot. */
+    val agents: StateFlow<List<Agent>>
+
+    /** Set once the handshake passed; null before. */
+    val serverInfo: StateFlow<ServerInfo?>
+
+    /** Round trip of the last health check, ms; null before the first. */
+    val latencyMs: StateFlow<Long?>
+
+    /**
+     * Connect, subscribe and keep [agents] current. Suspends for the life of the connection and ends only by throwing:
+     * [LinkLost] when the link dropped or went silent, [Unsupported] for a server this client cannot talk to, [RpcFailure]
+     * for a refused handshake. Cancelling it closes the connection.
+     */
+    suspend fun run()
+
+    suspend fun readScreen(id: String, historyLines: Int = 0): ScreenText
+
+    /** Types [text] and presses Enter. A blocked agent refuses unless [force] (the guard from the server). */
+    suspend fun sendText(id: String, text: String, force: Boolean = false): SendResult
+
+    /** Key names as the server spells them: "enter", "esc", "ctrl+c", "up", "1". */
+    suspend fun sendKeys(id: String, keys: List<String>)
+
+    suspend fun interrupt(id: String)
+
+    /** Starts an agent and returns its id. */
+    suspend fun startAgent(spec: StartSpec): String
+
+    /** Ends the agent's terminal. */
+    suspend fun kill(id: String)
+
+    /** Whether a live terminal attach works on this server. False until the live terminal phase. */
+    val canAttach: Boolean get() = false
+
+    /** Releases what the connection holds (the SSH session). Called once after [run] ended. */
+    fun close() {}
+}

@@ -1,0 +1,141 @@
+package dev.dickey.herdroid.conn
+
+import dev.dickey.herdroid.backend.Agent
+import dev.dickey.herdroid.backend.AgentRow
+import dev.dickey.herdroid.backend.BackendFactory
+import dev.dickey.herdroid.backend.HerdrBackend
+import dev.dickey.herdroid.backend.LinkLost
+import dev.dickey.herdroid.backend.RpcFailure
+import dev.dickey.herdroid.backend.Unsupported
+import dev.dickey.herdroid.data.Machine
+import dev.dickey.herdroid.data.MachineStore
+import dev.dickey.herdroid.ssh.AuthFailed
+import dev.dickey.herdroid.ssh.HostKeyChanged
+import dev.dickey.herdroid.ssh.HostKeyUnknown
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.SharingStarted
+
+enum class LinkState { Connecting, Connected, Reconnecting, NeedsTrust, KeyChanged, AuthFailed, Failed }
+
+/** What the UI shows for one machine. [agents] keeps the last list while reconnecting, so the inbox never blanks on a blip. */
+data class MachineStatus(
+    val state: LinkState = LinkState.Connecting,
+    val detail: String = "",
+    val latencyMs: Long? = null,
+    val version: String = "",
+    val agents: List<Agent> = emptyList(),
+    /** For [LinkState.NeedsTrust] and [LinkState.KeyChanged]: what the host showed. */
+    val fingerprint: String = "",
+    val offeredHostKey: String = "",
+)
+
+/**
+ * Owns one connection loop per saved machine: connect, run, and on a drop reconnect with backoff. It lives for the process
+ * ([scope] is the app scope today); a foreground service can own the same object later without changing a screen.
+ */
+class ConnectionManager(
+    private val scope: CoroutineScope,
+    private val store: MachineStore,
+    private val factory: BackendFactory,
+    private val backoffMs: List<Long> = listOf(1_000, 2_000, 5_000, 10_000, 30_000),
+) {
+    private val _status = MutableStateFlow<Map<String, MachineStatus>>(emptyMap())
+    val status: StateFlow<Map<String, MachineStatus>> = _status.asStateFlow()
+
+    val machines: StateFlow<List<Machine>> = store.machines.stateIn(scope, SharingStarted.Eagerly, emptyList())
+
+    /** Every agent on every machine, tagged with the machine name. Unsorted: [dev.dickey.herdroid.backend.AgentSort] orders it. */
+    val rows: StateFlow<List<AgentRow>> = combine(machines, status) { ms, st ->
+        ms.flatMap { m -> st[m.id]?.agents.orEmpty().map { AgentRow(it, m.name) } }
+    }.stateIn(scope, SharingStarted.Eagerly, emptyList())
+
+    private val jobs = HashMap<String, Pair<Machine, Job>>()
+    private val live = HashMap<String, HerdrBackend>()
+    private var watcher: Job? = null
+
+    fun start() {
+        if (watcher != null) return
+        watcher = scope.launch {
+            store.machines.collectLatest { list -> sync(list) }
+        }
+    }
+
+    fun stop() {
+        watcher?.cancel(); watcher = null
+        jobs.values.forEach { it.second.cancel() }; jobs.clear()
+    }
+
+    @Synchronized
+    private fun sync(list: List<Machine>) {
+        val ids = list.map { it.id }.toSet()
+        for ((id, entry) in jobs.toMap()) if (id !in ids) { entry.second.cancel(); jobs.remove(id); live.remove(id); _status.update { it - id } }
+        for (m in list) {
+            val old = jobs[m.id]
+            if (old != null && old.first == m) continue
+            old?.second?.cancel()
+            jobs[m.id] = m to scope.launch { loop(m) }
+        }
+    }
+
+    /** Try again now, e.g. after the user trusted a host or fixed a password. */
+    fun reconnect(id: String) {
+        val m = machines.value.firstOrNull { it.id == id } ?: return
+        synchronized(this) {
+            jobs[id]?.second?.cancel()
+            jobs[id] = m to scope.launch { loop(m) }
+        }
+    }
+
+    private fun set(id: String, f: (MachineStatus) -> MachineStatus) = _status.update { it + (id to f(it[id] ?: MachineStatus())) }
+
+    private suspend fun loop(m: Machine) {
+        var attempt = 0
+        while (true) {
+            set(m.id) { it.copy(state = if (it.agents.isEmpty() && attempt == 0) LinkState.Connecting else LinkState.Reconnecting, detail = "") }
+            var backend: HerdrBackend? = null
+            try {
+                val b = factory.create(m)
+                backend = b
+                val feeder = scope.launch {
+                    launch { b.agents.collect { a -> set(m.id) { it.copy(agents = a) } } }
+                    launch { b.latencyMs.collect { l -> set(m.id) { it.copy(latencyMs = l) } } }
+                    launch { b.serverInfo.collect { i -> if (i != null) { attempt = 0; synchronized(live) { live[m.id] = b }; set(m.id) { it.copy(state = LinkState.Connected, version = i.version, detail = "") } } } }
+                }
+                try { b.run() } finally { feeder.cancel() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: HostKeyUnknown) {
+                set(m.id) { it.copy(state = LinkState.NeedsTrust, fingerprint = e.fingerprint, offeredHostKey = e.hostKey, detail = "") }; return
+            } catch (e: HostKeyChanged) {
+                set(m.id) { it.copy(state = LinkState.KeyChanged, fingerprint = e.fingerprint, offeredHostKey = e.hostKey, detail = "") }; return
+            } catch (e: AuthFailed) {
+                set(m.id) { it.copy(state = LinkState.AuthFailed, detail = e.message.orEmpty()) }; return
+            } catch (e: Unsupported) {
+                set(m.id) { it.copy(state = LinkState.Failed, detail = e.message.orEmpty()) }; return
+            } catch (e: Exception) {
+                set(m.id) { it.copy(state = LinkState.Reconnecting, detail = (e as? LinkLost)?.message ?: (e as? RpcFailure)?.message ?: e.message.orEmpty(), latencyMs = null) }
+            } finally {
+                synchronized(live) { live.remove(m.id) }
+                runCatching { backend?.close() }
+            }
+            delay(backoffMs[minOf(attempt, backoffMs.lastIndex)])
+            attempt++
+        }
+    }
+
+    /** The live backend for [machineId], or null while it is not connected. */
+    fun backend(machineId: String): HerdrBackend? = synchronized(live) { live[machineId] }
+
+    fun machineName(machineId: String): String = machines.value.firstOrNull { it.id == machineId }?.name.orEmpty()
+}

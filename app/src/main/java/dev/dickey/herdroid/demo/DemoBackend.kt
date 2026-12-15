@@ -1,0 +1,83 @@
+package dev.dickey.herdroid.demo
+
+import dev.dickey.herdroid.backend.Agent
+import dev.dickey.herdroid.backend.AgentState
+import dev.dickey.herdroid.backend.BackendKind
+import dev.dickey.herdroid.backend.BlockedKind
+import dev.dickey.herdroid.backend.HerdrBackend
+import dev.dickey.herdroid.backend.ScreenText
+import dev.dickey.herdroid.backend.SendResult
+import dev.dickey.herdroid.backend.ServerInfo
+import dev.dickey.herdroid.backend.StartSpec
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+
+/** A fake server for the demo mode and previews: no network, a few agents that react to what you send. */
+class DemoBackend(private val machineId: String, private val nowMs: () -> Long = System::currentTimeMillis) : HerdrBackend {
+    override val kind = BackendKind.Core
+    private val _agents = MutableStateFlow(seed())
+    override val agents: StateFlow<List<Agent>> = _agents.asStateFlow()
+    override val serverInfo: StateFlow<ServerInfo?> = MutableStateFlow(ServerInfo("demo", "demo"))
+    override val latencyMs: StateFlow<Long?> = MutableStateFlow(12L)
+    private val screens = HashMap<String, String>()
+
+    private fun seed(): List<Agent> {
+        val now = nowMs()
+        return if (machineId.endsWith("a")) listOf(
+            Agent(machineId, "t1", "api-refactor", "Migrate the billing module", "claude-code", "~/work/billing", AgentState.Blocked, BlockedKind.Permission, "Run: rm -rf build/", now - 90_000),
+            Agent(machineId, "t2", "docs", "Rewrite the install guide", "claude-code", "~/work/docs", AgentState.Working, sinceMs = now - 600_000),
+            Agent(machineId, "t3", "tests", "Fix the flaky login test", "claude-code", "~/work/app", AgentState.Done, message = "All 212 tests pass", sinceMs = now - 240_000),
+        ) else listOf(
+            Agent(machineId, "t1", "infra", "Which region should the bucket use?", "claude-code", "~/infra", AgentState.Blocked, BlockedKind.Question, "eu-west-1 or us-east-1?", now - 30_000),
+            Agent(machineId, "t2", "scratch", "", "shell", "~", AgentState.Idle, sinceMs = now - 3_600_000),
+        )
+    }
+
+    override suspend fun run() { awaitCancellation() }
+
+    private fun find(id: String) = _agents.value.firstOrNull { it.id == id }
+
+    override suspend fun readScreen(id: String, historyLines: Int): ScreenText {
+        val a = find(id) ?: return ScreenText("")
+        screens[id]?.let { return ScreenText(it) }
+        return ScreenText(
+            when (a.state) {
+                AgentState.Blocked -> "● Editing build config\n\n  Bash(rm -rf build/)\n\n  Do you want to proceed?\n  ❯ 1. Yes\n    2. Yes, and don't ask again\n    3. No, and tell Claude what to do differently (esc)\n"
+                AgentState.Working -> "● Reading docs/install.md\n● Rewriting the prerequisites section\n\n  Thinking...\n"
+                AgentState.Done -> "● All tests pass\n\n  212 passed, 0 failed in 41s\n\n> \n"
+                else -> "$ \n"
+            },
+        )
+    }
+
+    private fun set(id: String, f: (Agent) -> Agent) = _agents.update { l -> l.map { if (it.id == id) f(it) else it } }
+
+    override suspend fun sendText(id: String, text: String, force: Boolean): SendResult {
+        val a = find(id) ?: return SendResult.Sent
+        if (a.state == AgentState.Blocked && !force) return SendResult.Refused("Waiting on an answer. Send anyway?")
+        screens[id] = (screens[id] ?: readScreen(id).text) + "\n> $text\n"
+        set(id) { it.copy(state = AgentState.Working, kind = null, message = "", sinceMs = nowMs()) }
+        return SendResult.Sent
+    }
+
+    override suspend fun sendKeys(id: String, keys: List<String>) {
+        val a = find(id) ?: return
+        if (a.state == AgentState.Blocked && keys.firstOrNull() in setOf("1", "2", "3", "enter")) {
+            set(id) { it.copy(state = AgentState.Working, kind = null, message = "", sinceMs = nowMs()) }
+            screens[id] = "● Continuing\n\n  Thinking...\n"
+        }
+    }
+
+    override suspend fun interrupt(id: String) { set(id) { it.copy(state = AgentState.Idle, sinceMs = nowMs()) } }
+
+    override suspend fun startAgent(spec: StartSpec): String {
+        val id = "t${_agents.value.size + 1}"
+        _agents.update { it + Agent(machineId, id, spec.name ?: spec.command, "", "", spec.cwd.orEmpty(), AgentState.Working, sinceMs = nowMs()) }
+        return id
+    }
+
+    override suspend fun kill(id: String) { _agents.update { l -> l.filterNot { it.id == id } } }
+}

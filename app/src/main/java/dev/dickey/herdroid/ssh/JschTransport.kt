@@ -1,0 +1,159 @@
+package dev.dickey.herdroid.ssh
+
+import com.jcraft.jsch.ChannelExec
+import com.jcraft.jsch.HostKey
+import com.jcraft.jsch.HostKeyRepository
+import com.jcraft.jsch.JSch
+import com.jcraft.jsch.JSchException
+import com.jcraft.jsch.Session
+import com.jcraft.jsch.UserInfo
+import com.jcraft.jsch.UserAuthException
+import dev.dickey.herdroid.backend.LinkLost
+import dev.dickey.herdroid.backend.core.LineChannel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.io.OutputStream
+import java.util.Base64
+
+/** SSH over JSch (maintained fork, mwiede) with BouncyCastle for Ed25519 and Curve25519, which Android's own providers lack. */
+class JschTransport : SshTransport {
+    init { configureOnce() }
+
+    override suspend fun connect(target: SshTarget): SshSession = withContext(Dispatchers.IO) {
+        val seen = Seen()
+        val jsch = JSch()
+        jsch.hostKeyRepository = TrustedKey(target.hostKey, seen, jsch)
+        target.privateKey?.let { jsch.addIdentity("herdroid", it, null, null) }
+        val s = jsch.getSession(target.user, target.host, target.port)
+        s.setConfig("StrictHostKeyChecking", "yes")
+        s.setConfig("PreferredAuthentications", if (target.privateKey != null) "publickey" else "password,keyboard-interactive")
+        target.password?.let { s.setPassword(it) }
+        s.setUserInfo(NoPrompt)
+        s.serverAliveInterval = 15_000
+        s.serverAliveCountMax = 3
+        try {
+            s.connect(15_000)
+        } catch (e: JSchException) {
+            throw translate(e, seen)
+        }
+        JschSession(s)
+    }
+
+    override suspend fun probeHostKey(host: String, port: Int): Nothing = withContext(Dispatchers.IO) {
+        val seen = Seen()
+        val jsch = JSch()
+        jsch.hostKeyRepository = TrustedKey(null, seen, jsch)
+        val s = jsch.getSession("probe", host, port)
+        s.setConfig("StrictHostKeyChecking", "yes")
+        try {
+            s.connect(15_000)
+            s.disconnect()
+            throw LinkLost("no host key seen")
+        } catch (e: JSchException) {
+            throw translate(e, seen)
+        }
+    }
+
+    private fun translate(e: JSchException, seen: Seen): Throwable = when {
+        seen.changed && seen.key != null -> HostKeyChanged(seen.fingerprint, seen.key!!)
+        seen.unknown && seen.key != null -> HostKeyUnknown(seen.fingerprint, seen.key!!)
+        e is UserAuthException || e.message?.contains("Auth fail", true) == true -> AuthFailed("Sign-in refused")
+        else -> LinkLost(e.message ?: "SSH failed", e)
+    }
+
+    private class Seen { var key: String? = null; var fingerprint: String = ""; var unknown = false; var changed = false }
+
+    /** Accepts exactly the one trusted key. Everything else is recorded and rejected, so [translate] can say why. */
+    private class TrustedKey(private val trusted: String?, private val seen: Seen, private val jsch: JSch) : HostKeyRepository {
+        override fun check(host: String, key: ByteArray): Int {
+            val hk = HostKey(host, key)
+            val line = hk.type + " " + hk.key
+            seen.key = line
+            seen.fingerprint = hk.getFingerPrint(jsch)
+            return when {
+                trusted == null -> { seen.unknown = true; HostKeyRepository.NOT_INCLUDED }
+                trusted == line -> HostKeyRepository.OK
+                else -> { seen.changed = true; HostKeyRepository.CHANGED }
+            }
+        }
+        override fun add(hostkey: HostKey, ui: UserInfo?) = Unit
+        override fun remove(host: String, type: String) = Unit
+        override fun remove(host: String, type: String, key: ByteArray) = Unit
+        override fun getKnownHostsRepositoryID(): String = "herdroid"
+        override fun getHostKey(): Array<HostKey> = emptyArray()
+        override fun getHostKey(host: String, type: String): Array<HostKey> = emptyArray()
+    }
+
+    private object NoPrompt : UserInfo {
+        override fun getPassphrase(): String? = null
+        override fun getPassword(): String? = null
+        override fun promptPassword(message: String?) = false
+        override fun promptPassphrase(message: String?) = false
+        override fun promptYesNo(message: String?) = false
+        override fun showMessage(message: String?) = Unit
+    }
+
+    companion object {
+        @Volatile private var done = false
+
+        @Synchronized
+        fun configureOnce() {
+            if (done) return
+            // Android has no JDK EdDSA/XDH: route them to the BouncyCastle classes inside the JSch jar.
+            JSch.setConfig("ssh-ed25519", "com.jcraft.jsch.bc.SignatureEd25519")
+            JSch.setConfig("keypairgen.eddsa", "com.jcraft.jsch.bc.KeyPairGenEdDSA")
+            JSch.setConfig("keypairgen_fromprivate.eddsa", "com.jcraft.jsch.bc.KeyPairGenEdDSA")
+            JSch.setConfig("xdh", "com.jcraft.jsch.bc.XDH")
+            // Skip the post-quantum key exchanges: they need JDK/BC classes we do not ship.
+            JSch.setConfig("kex", "curve25519-sha256,curve25519-sha256@libssh.org,ecdh-sha2-nistp256,ecdh-sha2-nistp384,ecdh-sha2-nistp521,diffie-hellman-group-exchange-sha256,diffie-hellman-group16-sha512,diffie-hellman-group14-sha256")
+            done = true
+        }
+    }
+}
+
+private class JschSession(private val s: Session) : SshSession {
+    override suspend fun exec(command: String): LineChannel = withContext(Dispatchers.IO) {
+        val ch = s.openChannel("exec") as ChannelExec
+        ch.setCommand(command)
+        val stderr = StringBuilder()
+        val err = ch.errStream
+        val out = ch.inputStream
+        val inp = ch.outputStream
+        ch.connect(15_000)
+        Thread { runCatching { err.bufferedReader().forEachLine { if (stderr.length < 2000) stderr.appendLine(it) } } }.apply { isDaemon = true }.start()
+        ExecLines(ch, BufferedReader(InputStreamReader(out, Charsets.UTF_8)), inp, stderr)
+    }
+
+    override fun close() = s.disconnect()
+}
+
+private class ExecLines(
+    private val ch: ChannelExec,
+    private val reader: BufferedReader,
+    private val out: OutputStream,
+    private val stderr: StringBuilder,
+) : LineChannel {
+    private val writeLock = Any()
+
+    override suspend fun readLine(): String? = withContext(Dispatchers.IO) {
+        val line = try { reader.readLine() } catch (e: Exception) { throw LinkLost(e.message ?: "read failed", e) }
+        if (line == null) {
+            val msg = stderr.toString().trim()
+            if (msg.isNotEmpty()) throw LinkLost(msg.lines().last())
+        }
+        line
+    }
+
+    override suspend fun writeLine(line: String) = withContext(Dispatchers.IO) {
+        synchronized(writeLock) { out.write((line + "\n").toByteArray(Charsets.UTF_8)); out.flush() }
+    }
+
+    override fun close() { runCatching { ch.disconnect() } }
+}
+
+/** Ed25519 identity helpers shared by tests and the key store. */
+object KeyText {
+    fun b64(bytes: ByteArray): String = Base64.getEncoder().encodeToString(bytes)
+}

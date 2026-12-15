@@ -1,0 +1,158 @@
+package dev.dickey.herdroid.ui.shell
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.dickey.herdroid.AppContainer
+import dev.dickey.herdroid.LocalContainer
+import dev.dickey.herdroid.backend.AgentRef
+import dev.dickey.herdroid.backend.AgentSort
+import dev.dickey.herdroid.conn.LinkState
+import dev.dickey.herdroid.data.Machine
+import dev.dickey.herdroid.data.MachineStore
+import dev.dickey.herdroid.ui.agent.AgentRoute
+import dev.dickey.herdroid.ui.agents.AgentsContent
+import dev.dickey.herdroid.ui.machines.KeyChangedDialog
+import dev.dickey.herdroid.ui.machines.MachineEditScreen
+import dev.dickey.herdroid.ui.machines.MachinesContent
+import dev.dickey.herdroid.ui.machines.TrustDialog
+import dev.dickey.herdroid.ui.settings.KeyScreen
+import dev.dickey.herdroid.ui.settings.SettingsRoute
+import dev.dickey.herdroid.ui.theme.AccentText
+import dev.dickey.herdroid.ui.theme.Background
+import dev.dickey.herdroid.ui.theme.Hairline
+import dev.dickey.herdroid.ui.theme.HerdroidIcons
+import dev.dickey.herdroid.ui.theme.TextMuted
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+private enum class Tab(val label: String, val icon: ImageVector) {
+    Agents("Agents", HerdroidIcons.Agents), Machines("Machines", HerdroidIcons.Machines), Settings("Settings", HerdroidIcons.Settings)
+}
+
+/** Flat navigation: three tabs, and pushed screens (an agent, a machine form, the SSH key) over them. */
+@Composable
+fun HerdroidRoot(container: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () -> Unit) {
+    CompositionLocalProvider(LocalContainer provides container) {
+        Shell(container, deepLink, onDeepLinkHandled)
+    }
+}
+
+@Composable
+private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var tab by rememberSaveable { mutableStateOf(Tab.Agents) }
+    // Pushed screen, saved as text: "agent:<ref>", "machine:<id>", "machine:new", "key". Null = a tab.
+    var pushed by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(deepLink) { if (deepLink != null) { tab = Tab.Agents; pushed = "agent:" + deepLink.encode(); onDeepLinkHandled() } }
+    BackHandler(enabled = pushed != null) { pushed = null }
+
+    val p = pushed
+    if (p != null) {
+        when {
+            p.startsWith("agent:") -> AgentRef.decode(p.removePrefix("agent:"))?.let { AgentRoute(it) { pushed = null } } ?: run { pushed = null }
+            p.startsWith("machine:") -> MachineEditScreen(p.removePrefix("machine:").takeIf { it != "new" }, onBack = { pushed = null }, onShowKey = { pushed = "key" })
+            p == "key" -> KeyScreen { pushed = null }
+        }
+        return
+    }
+
+    val machines by c.connections.machines.collectAsState()
+    val status by c.connections.status.collectAsState()
+    val rows by c.connections.rows.collectAsState()
+    val showAll by c.settings.showAll.collectAsState(initial = false)
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(15_000) } }
+    var trust by remember { mutableStateOf<Machine?>(null) }
+    var changed by remember { mutableStateOf<Machine?>(null) }
+
+    Column(Modifier.fillMaxSize()) {
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            when (tab) {
+                Tab.Agents -> AgentsContent(
+                    rows = AgentSort.inbox(rows, showAll), needsYou = AgentSort.needsYou(rows), nowMs = now, hasMachines = machines.isNotEmpty(),
+                    onOpen = { pushed = "agent:" + it.encode() },
+                    onAddMachine = { tab = Tab.Machines; pushed = "machine:new" },
+                    onDemo = { scope.launch { addDemo(c) } },
+                )
+                Tab.Machines -> MachinesContent(
+                    machines, status,
+                    onOpen = { m ->
+                        when (status[m.id]?.state) {
+                            LinkState.NeedsTrust -> trust = m
+                            LinkState.KeyChanged -> changed = m
+                            else -> if (!m.demo) pushed = "machine:" + m.id
+                        }
+                    },
+                    onAdd = { pushed = "machine:new" },
+                    onExitDemo = if (machines.any { it.demo }) ({ scope.launch { machines.filter { it.demo }.forEach { c.machines.remove(it.id) } } }) else null,
+                )
+                Tab.Settings -> SettingsRoute(onShowKey = { pushed = "key" })
+            }
+        }
+        BottomBar(tab, needsYou = AgentSort.needsYou(rows)) { tab = it }
+    }
+
+    trust?.let { m ->
+        TrustDialog(m.host, status[m.id]?.fingerprint.orEmpty(),
+            onTrust = { val key = status[m.id]?.offeredHostKey.orEmpty(); trust = null; scope.launch { c.machines.trust(m.id, key) } },
+            onCancel = { trust = null })
+    }
+    changed?.let { m ->
+        KeyChangedDialog(m.host, status[m.id]?.fingerprint.orEmpty(),
+            onForget = { changed = null; scope.launch { c.machines.save(m.copy(hostKey = null)) } },
+            onCancel = { changed = null })
+    }
+}
+
+private suspend fun addDemo(c: AppContainer) {
+    c.machines.save(Machine("demo-a", "Laptop", "demo", username = "demo", demo = true))
+    c.machines.save(Machine("demo-b", "Server", "demo", username = "demo", demo = true))
+}
+
+@Composable
+private fun BottomBar(current: Tab, needsYou: Int, onSelect: (Tab) -> Unit) {
+    Column(Modifier.fillMaxWidth().background(Background)) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))
+        Row(Modifier.fillMaxWidth().height(60.dp)) {
+            Tab.entries.forEach { t ->
+                val on = t == current
+                Column(
+                    Modifier.weight(1f).fillMaxSize().clickable { onSelect(t) }.semantics { role = Role.Tab },
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+                ) {
+                    Icon(t.icon, contentDescription = null, tint = if (on) AccentText else TextMuted, modifier = Modifier.size(24.dp))
+                    Text(t.label, color = if (on) AccentText else TextMuted, fontSize = 12.sp, lineHeight = 16.sp)
+                }
+            }
+        }
+    }
+}

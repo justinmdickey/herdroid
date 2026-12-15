@@ -1,0 +1,64 @@
+package dev.dickey.herdroid.ui.theme
+
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.addPathNodes
+import androidx.compose.ui.unit.dp
+
+/** The placeholder ink of a vector icon: always tinted at the call site, so it never shows as black. */
+val IconInk = Color(0xFF000000)
+
+/** Line icons on a 24 grid: 2 px stroke, round caps and joins, no fill (the three-dot menu is solid). */
+object HerdroidIcons {
+    private fun build(path: String, filled: Boolean, strokeWidth: Float): ImageVector =
+        ImageVector.Builder(defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
+            .addPath(
+                pathData = addPathNodes(path),
+                fill = if (filled) SolidColor(IconInk) else null,
+                stroke = if (filled) null else SolidColor(IconInk),
+                strokeLineWidth = strokeWidth,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            )
+            .build()
+
+    private fun line(path: String, strokeWidth: Float = 2f) = build(path, filled = false, strokeWidth = strokeWidth)
+    private fun solid(path: String) = build(path, filled = true, strokeWidth = 0f)
+
+    /** A tray: the Agents tab. */
+    val Agents = line("M3 13l3-8h12l3 8v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM3 13h5l1 3h6l1-3h5")
+    /** Two stacked servers: the Machines tab. */
+    val Machines = line("M4 4h16v6H4zM4 14h16v6H4zM8 7h.01M8 17h.01", strokeWidth = 2f)
+    val Settings = line(
+        "M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z" +
+            "M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21" +
+            "a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1" +
+            "a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1" +
+            "a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5" +
+            " 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21" +
+            "a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z",
+    )
+    val Back = line("M15 5l-7 7 7 7")
+    val ChevronRight = line("M9 5l7 7-7 7")
+    val ChevronDown = line("M6 9l6 6 6-6")
+    val Close = line("M6 6l12 12M18 6L6 18")
+    val Plus = line("M12 5v14M5 12h14")
+    val Check = line("M5 12.5l4.5 4.5L19 7.5", strokeWidth = 2.4f)
+    val Refresh = line("M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5")
+    val Send = line("M22 2L11 13M22 2l-7 20-4-9-9-4z")
+    val ArrowUp = line("M12 19V5M5 12l7-7 7 7")
+    val ArrowDown = line("M12 5v14M19 12l-7 7-7-7")
+    val ArrowLeft = line("M19 12H5M12 19l-7-7 7-7")
+    val ArrowRight = line("M5 12h14M12 5l7 7-7 7")
+    val Copy = line("M9 9h11v11H9zM5 15H4V4h11v1")
+    val Share = line("M4 12v8h16v-8M12 3v13M7 8l5-5 5 5")
+    /** A prompt in a window: the live terminal entry. */
+    val Terminal = line("M4 5h16v14H4zM7 10l3 2-3 2M12 15h4")
+    val More = solid(
+        "M12 3.4a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2zM12 10.4a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2z" +
+            "M12 17.4a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2z",
+    )
+}

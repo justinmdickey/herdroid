@@ -1,0 +1,104 @@
+package dev.dickey.herdroid.backend.core
+
+import dev.dickey.herdroid.backend.Agent
+import dev.dickey.herdroid.backend.AgentState
+import dev.dickey.herdroid.backend.BlockedKind
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.longOrNull
+
+/**
+ * The client's copy of the server's terminals. Applies the snapshot and events exactly as the schema README says, and drops
+ * events at or below the last snapshot's seq (a `missed` snapshot is newer than the events still queued behind it).
+ * Not thread safe: the backend feeds it from one coroutine.
+ */
+class TerminalTable {
+    private val map = LinkedHashMap<String, TerminalDto>()
+    var seq: Long = 0
+        private set
+
+    val terminals: List<TerminalDto> get() = map.values.toList()
+
+    /** A full snapshot (the subscribe reply, or `missed`): replace everything, and ignore older events from now on. */
+    fun reset(snapshot: SnapshotDto) {
+        map.clear()
+        snapshot.terminals.forEach { map[it.address] = it }
+        seq = snapshot.seq
+    }
+
+    /** Applies one `event` notification. Returns false when it was stale or not understood. */
+    fun apply(params: JsonObject): Boolean {
+        val s = (params["seq"] as? JsonPrimitive)?.longOrNull ?: return false
+        if (s <= seq) return false
+        seq = s
+        val type = (params["type"] as? JsonPrimitive)?.contentOrNull ?: return true
+        val id = (params["terminal"] as? JsonPrimitive)?.contentOrNull
+        val data = params["data"] as? JsonObject ?: JsonObject(emptyMap())
+        when (type) {
+            "created", "restarted" -> decode(data)?.let { map[it.address] = it }
+            "removed" -> id?.let { map.remove(it) }
+            "status" -> id?.let { a -> map[a]?.let { t ->
+                map[a] = t.copy(
+                    status = if ("status" in data) data["status"].takeIf { it !is kotlinx.serialization.json.JsonNull }?.let { CoreJson.decodeFromJsonElement(StatusDto.serializer(), it) } else t.status,
+                    records = (data["records"] as? JsonObject)?.let { CoreJson.decodeFromJsonElement(kotlinx.serialization.builtins.MapSerializer(kotlinx.serialization.builtins.serializer<String>(), StatusDto.serializer()), it) } ?: t.records,
+                    reported = (data["reported"] as? JsonPrimitive)?.contentOrNull?.toBooleanStrictOrNull() ?: t.reported,
+                    statusMs = (data["status_ms"] as? JsonPrimitive)?.longOrNull ?: t.statusMs,
+                )
+            } }
+            "turn" -> id?.let { a -> map[a]?.let { t -> (data["turn"] as? JsonPrimitive)?.longOrNull?.let { map[a] = t.copy(turn = it) } } }
+            "title" -> id?.let { a -> map[a]?.let { t -> (data["title"] as? JsonPrimitive)?.contentOrNull?.let { map[a] = t.copy(title = it) } } }
+            "finished" -> id?.let { a -> map[a]?.let { map[a] = it.copy(state = "finished", foreground = null) } }
+            "lost" -> id?.let { a -> map[a]?.let { map[a] = it.copy(foreground = null) } }
+            "foreground" -> id?.let { a -> map[a]?.let { t ->
+                map[a] = t.copy(foreground = data.takeIf { it.isNotEmpty() }?.let { runCatching { CoreJson.decodeFromJsonElement(ForegroundDto.serializer(), it) }.getOrNull() })
+            } }
+            "labels" -> (data["record"] as? JsonObject)?.let { r -> decode(r)?.let { map[it.address] = it } }
+            else -> Unit
+        }
+        return true
+    }
+
+    private fun decode(o: JsonObject): TerminalDto? = runCatching { CoreJson.decodeFromJsonElement(TerminalDto.serializer(), o) }.getOrNull()
+
+    /** The agents, for the UI. A terminal that never reported shows as [AgentState.None]. */
+    fun agents(machineId: String): List<Agent> = map.values.map { toAgent(machineId, it) }
+
+    companion object {
+        /** The effective status: the root record, else a blocked child record (a startup trust dialog before the session reports). */
+        fun effective(t: TerminalDto): StatusDto? = t.status ?: t.records.values.firstOrNull { it.state == "blocked" }
+
+        fun toAgent(machineId: String, t: TerminalDto): Agent {
+            val s = effective(t)
+            val state = when (s?.state) {
+                "blocked" -> AgentState.Blocked
+                "error" -> AgentState.Error
+                "done" -> AgentState.Done
+                "working" -> AgentState.Working
+                "idle" -> AgentState.Idle
+                null -> if (t.reported) AgentState.Idle else AgentState.None
+                else -> AgentState.Idle
+            }
+            val kind = if (state == AgentState.Blocked) when (s?.kind) {
+                "permission" -> BlockedKind.Permission
+                "question" -> BlockedKind.Question
+                "auth" -> BlockedKind.Auth
+                else -> BlockedKind.Other
+            } else null
+            return Agent(
+                machineId = machineId,
+                id = t.address,
+                name = t.name?.takeIf { it.isNotBlank() } ?: t.foreground?.name?.takeIf { it.isNotBlank() } ?: t.address,
+                task = s?.title?.takeIf { it.isNotBlank() } ?: t.title,
+                app = s?.app.orEmpty(),
+                cwd = t.foreground?.cwd?.takeIf { it.isNotBlank() } ?: t.cwd,
+                state = state,
+                kind = kind,
+                message = s?.msg.orEmpty(),
+                sinceMs = t.statusMs,
+                turn = t.turn,
+                live = t.state == "live",
+            )
+        }
+    }
+}

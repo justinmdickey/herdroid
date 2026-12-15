@@ -1,0 +1,75 @@
+package dev.dickey.herdroid.backend.core
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+
+/** Decoder for everything herdr-core sends: it only grows, so unknown fields are ignored and null stands in for absent. */
+val CoreJson = Json { ignoreUnknownKeys = true; explicitNulls = false; coerceInputValues = true; encodeDefaults = false }
+
+/** One OSC 7501 record, in the program's own words. */
+@Serializable
+data class StatusDto(
+    val state: String = "",
+    val kind: String? = null,
+    val progress: Int? = null,
+    val app: String = "",
+    val title: String = "",
+    val msg: String = "",
+)
+
+@Serializable
+data class ForegroundDto(val name: String = "", val cwd: String = "")
+
+@Serializable
+data class TerminalDto(
+    val address: String,
+    val name: String? = null,
+    val title: String = "",
+    val cwd: String = "",
+    val state: String = "live",
+    val status: StatusDto? = null,
+    val records: Map<String, StatusDto> = emptyMap(),
+    val reported: Boolean = false,
+    @SerialName("status_ms") val statusMs: Long? = null,
+    val turn: Long = 0,
+    val foreground: ForegroundDto? = null,
+)
+
+@Serializable
+data class HelloResult(
+    val generation: Int = 0,
+    val version: String = "",
+    val features: List<String> = emptyList(),
+    val core: CoreInfoDto? = null,
+)
+
+@Serializable
+data class CoreInfoDto(val id: String = "", val name: String = "")
+
+@Serializable
+data class SnapshotDto(val seq: Long = 0, val terminals: List<TerminalDto> = emptyList())
+
+@Serializable
+data class ListDto(val terminals: List<TerminalDto> = emptyList())
+
+@Serializable
+data class ReadDto(val text: String = "", val complete: Boolean = true)
+
+@Serializable
+data class RunDto(val address: String)
+
+/** A line from the server that is not a response: an event, heartbeat or missed. */
+data class Notification(val method: String, val params: JsonObject)
+
+/** The JSON-RPC error object. */
+class RpcError(val code: Int, val message: String, val kind: String, val hint: String)
+
+/** What the reader makes of one line. */
+sealed interface Incoming {
+    data class Response(val id: Long, val result: JsonElement?, val error: RpcError?) : Incoming
+    data class Note(val notification: Notification) : Incoming
+    data object Ignored : Incoming
+}

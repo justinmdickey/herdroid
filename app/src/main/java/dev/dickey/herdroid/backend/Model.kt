@@ -1,0 +1,79 @@
+package dev.dickey.herdroid.backend
+
+/** What an agent is doing, as the backend reports it. [None] = the terminal never reported a status. */
+enum class AgentState { Blocked, Error, Done, Working, Idle, None }
+
+/** Why a blocked agent waits: the program's own words for it. [Other] when it did not say. */
+enum class BlockedKind { Permission, Question, Auth, Other }
+
+/** Backend-neutral view of one agent (a terminal in herdr-core, a pane in the Herdr TUI). */
+data class Agent(
+    val machineId: String,
+    /** The id the backend addresses it by ("t7", "box/t7"). Opaque to the UI. */
+    val id: String,
+    val name: String,
+    /** What it is working on: the status title, else the terminal title. May be empty. */
+    val task: String = "",
+    /** The program's own name for itself ("claude-code"). May be empty. */
+    val app: String = "",
+    val cwd: String = "",
+    val state: AgentState = AgentState.None,
+    val kind: BlockedKind? = null,
+    /** The blocked or error message, plain text. May be empty. */
+    val message: String = "",
+    /** When [state] last changed, epoch ms. */
+    val sinceMs: Long? = null,
+    /** Goes up every time a turn ends. */
+    val turn: Long = 0,
+    val live: Boolean = true,
+) {
+    val ref: AgentRef get() = AgentRef(machineId, id)
+}
+
+/** Stable identity of an agent across machines and reconnects: what drafts and navigation key on. */
+data class AgentRef(val machineId: String, val agentId: String) {
+    /** One string, safe to store: "<machineId>|<agentId>". */
+    fun encode(): String = "$machineId|$agentId"
+
+    companion object {
+        fun decode(s: String): AgentRef? {
+            val i = s.indexOf('|')
+            return if (i <= 0 || i == s.lastIndex) null else AgentRef(s.substring(0, i), s.substring(i + 1))
+        }
+    }
+}
+
+/** One row of the inbox: an agent and the name of the machine it runs on. */
+data class AgentRow(val agent: Agent, val machineName: String) {
+    val ref: AgentRef get() = agent.ref
+}
+
+/** The text of an agent's screen, as read just now. */
+data class ScreenText(val text: String, val complete: Boolean = true)
+
+/** What a send did. [Refused] is the guard: the program is blocked and [force] was not set. */
+sealed interface SendResult {
+    data object Sent : SendResult
+    data class Refused(val message: String) : SendResult
+}
+
+/** Server facts shown on the Machines screen. */
+data class ServerInfo(val version: String, val name: String = "", val features: Set<String> = emptySet())
+
+/** Which kind of Herdr server a machine runs. Only [Core] is implemented; [Tui] is the seam for the next phase. */
+enum class BackendKind(val label: String) { Core("herdr-core"), Tui("Herdr") }
+
+/** Parameters to start an agent. */
+data class StartSpec(val command: String, val name: String? = null, val cwd: String? = null)
+
+/** Backend failures the UI tells apart. */
+open class BackendException(message: String, cause: Throwable? = null) : Exception(message, cause)
+
+/** The link dropped or went silent: the supervisor reconnects. */
+class LinkLost(message: String, cause: Throwable? = null) : BackendException(message, cause)
+
+/** The server answered with an error. [kind] is its stable word ("not_found", "blocked", ...). */
+class RpcFailure(val kind: String, message: String, val hint: String = "", val code: Int = 0) : BackendException(message)
+
+/** The server is older or newer than this client understands. */
+class Unsupported(message: String) : BackendException(message)
