@@ -43,7 +43,7 @@ object CoreCommand {
     const val SCRIPT = "PATH=\"\$HOME/.local/bin:\$HOME/.cargo/bin:/usr/local/bin:\$PATH\"; " +
         "if command -v herdr-core >/dev/null 2>&1; then exec herdr-core connect; " +
         "elif command -v hc >/dev/null 2>&1; then exec hc connect; " +
-        "else echo 'herdr-core not found on PATH' >&2; exit 127; fi"
+        "else echo \"herdr-core not found on PATH\" >&2; exit 127; fi"
 
     val command: String = "sh -c '$SCRIPT'"
 }

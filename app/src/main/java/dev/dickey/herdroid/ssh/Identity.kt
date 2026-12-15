@@ -26,7 +26,7 @@ class Identity(private val kv: KeyValueStore, private val cipher: SecretCipher) 
     private suspend fun generate(): Pair<String, String> {
         JschTransport.configureOnce()
         val kp = KeyPair.genKeyPair(JSch(), KeyPair.ED25519)
-        val priv = ByteArrayOutputStream().also { kp.writePrivateKey(it) }.toString(Charsets.UTF_8)
+        val priv = ByteArrayOutputStream().also { kp.writeOpenSSHv1PrivateKey(it, null) }.toString(Charsets.UTF_8)
         val pub = ByteArrayOutputStream().also { kp.writePublicKey(it, COMMENT) }.toString(Charsets.UTF_8).trim()
         kp.dispose()
         kv.put(PRIV, cipher.encrypt(priv))

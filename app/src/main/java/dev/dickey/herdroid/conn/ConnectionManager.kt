@@ -14,6 +14,7 @@ import dev.dickey.herdroid.ssh.HostKeyChanged
 import dev.dickey.herdroid.ssh.HostKeyUnknown
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -107,10 +108,10 @@ class ConnectionManager(
             try {
                 val b = factory.create(m)
                 backend = b
-                val feeder = scope.launch {
-                    launch { b.agents.collect { a -> set(m.id) { it.copy(agents = a) } } }
-                    launch { b.latencyMs.collect { l -> set(m.id) { it.copy(latencyMs = l) } } }
-                    launch { b.serverInfo.collect { i -> if (i != null) { attempt = 0; synchronized(live) { live[m.id] = b }; set(m.id) { it.copy(state = LinkState.Connected, version = i.version, detail = "") } } } }
+                val feeder = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                    launch(start = CoroutineStart.UNDISPATCHED) { b.agents.collect { a -> set(m.id) { it.copy(agents = a) } } }
+                    launch(start = CoroutineStart.UNDISPATCHED) { b.latencyMs.collect { l -> set(m.id) { it.copy(latencyMs = l) } } }
+                    launch(start = CoroutineStart.UNDISPATCHED) { b.serverInfo.collect { i -> if (i != null) { attempt = 0; synchronized(live) { live[m.id] = b }; set(m.id) { it.copy(state = LinkState.Connected, version = i.version, detail = "") } } } }
                 }
                 try { b.run() } finally { feeder.cancel() }
             } catch (e: CancellationException) {

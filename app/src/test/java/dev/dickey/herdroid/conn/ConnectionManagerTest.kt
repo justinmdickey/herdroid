@@ -1,0 +1,108 @@
+package dev.dickey.herdroid.conn
+
+import dev.dickey.herdroid.backend.Agent
+import dev.dickey.herdroid.backend.AgentState
+import dev.dickey.herdroid.backend.BackendFactory
+import dev.dickey.herdroid.backend.BackendKind
+import dev.dickey.herdroid.backend.HerdrBackend
+import dev.dickey.herdroid.backend.LinkLost
+import dev.dickey.herdroid.backend.ScreenText
+import dev.dickey.herdroid.backend.SendResult
+import dev.dickey.herdroid.backend.ServerInfo
+import dev.dickey.herdroid.backend.StartSpec
+import dev.dickey.herdroid.data.Machine
+import dev.dickey.herdroid.data.MachineStore
+import dev.dickey.herdroid.data.MemoryKv
+import dev.dickey.herdroid.data.SecretCipher
+import dev.dickey.herdroid.ssh.HostKeyUnknown
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+object PlainCipher : SecretCipher {
+    override fun encrypt(plain: String) = "enc:$plain"
+    override fun decrypt(sealed: String) = sealed.removePrefix("enc:")
+}
+
+private class ScriptedBackend(val id: String, val agents0: List<Agent>, val failWith: Throwable?) : HerdrBackend {
+    override val kind = BackendKind.Core
+    override val agents: StateFlow<List<Agent>> = MutableStateFlow(agents0)
+    override val serverInfo: StateFlow<ServerInfo?> = MutableStateFlow(ServerInfo("1"))
+    override val latencyMs: StateFlow<Long?> = MutableStateFlow(5L)
+    var closed = false
+    override suspend fun run() { if (failWith != null) throw failWith else awaitCancellation() }
+    override fun close() { closed = true }
+    override suspend fun readScreen(id: String, historyLines: Int) = ScreenText("")
+    override suspend fun sendText(id: String, text: String, force: Boolean) = SendResult.Sent
+    override suspend fun sendKeys(id: String, keys: List<String>) {}
+    override suspend fun interrupt(id: String) {}
+    override suspend fun startAgent(spec: StartSpec) = "x"
+    override suspend fun kill(id: String) {}
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class ConnectionManagerTest {
+    private val machine = Machine("m1", "Box", "host", username = "u")
+    private val agent = Agent("m1", "t1", "docs", state = AgentState.Working)
+
+    private suspend fun store(): MachineStore = MachineStore(MemoryKv(), PlainCipher).also { it.save(machine) }
+
+    @Test fun `connects and exposes agents tagged with the machine name`() = runTest {
+        val st = store()
+        val cm = ConnectionManager(backgroundScope, st, { ScriptedBackend("m1", listOf(agent), null) })
+        cm.start(); runCurrent()
+        assertEquals(LinkState.Connected, cm.status.value["m1"]!!.state)
+        assertEquals("Box", cm.rows.value.single().machineName)
+        assertNotNull(cm.backend("m1"))
+    }
+
+    @Test fun `a drop reconnects with backoff and keeps the last agents meanwhile`() = runTest {
+        val st = store()
+        var attempts = 0
+        val factory = BackendFactory {
+            attempts++
+            if (attempts == 1) ScriptedBackend("m1", listOf(agent), LinkLost("dropped")) else if (attempts == 2) throw LinkLost("still down") else ScriptedBackend("m1", listOf(agent), null)
+        }
+        val cm = ConnectionManager(backgroundScope, st, factory, backoffMs = listOf(1_000, 2_000))
+        cm.start(); runCurrent()
+        // first connection ran and died: reconnecting, the inbox still shows the agent
+        assertEquals(LinkState.Reconnecting, cm.status.value["m1"]!!.state)
+        assertEquals(1, cm.rows.value.size)
+        assertNull(cm.backend("m1"))
+        advanceTimeBy(1_001); runCurrent()   // attempt 2 fails
+        assertEquals(2, attempts); assertEquals("still down", cm.status.value["m1"]!!.detail)
+        advanceTimeBy(2_001); runCurrent()   // attempt 3 succeeds
+        assertEquals(3, attempts)
+        assertEquals(LinkState.Connected, cm.status.value["m1"]!!.state)
+    }
+
+    @Test fun `an untrusted host stops the loop and asks`() = runTest {
+        val st = store()
+        var attempts = 0
+        val cm = ConnectionManager(backgroundScope, st, { attempts++; throw HostKeyUnknown("SHA256:abc", "ssh-ed25519 AAAA") })
+        cm.start(); runCurrent()
+        val s = cm.status.value["m1"]!!
+        assertEquals(LinkState.NeedsTrust, s.state); assertEquals("SHA256:abc", s.fingerprint); assertEquals("ssh-ed25519 AAAA", s.offeredHostKey)
+        advanceTimeBy(120_000); runCurrent()
+        assertEquals(1, attempts) // no retry storm against a host nobody trusted
+        // trusting it saves the key; the machine changed, so the loop starts again
+        st.trust("m1", "ssh-ed25519 AAAA"); runCurrent()
+        assertEquals(2, attempts)
+    }
+
+    @Test fun `removing a machine stops its loop and clears its status`() = runTest {
+        val st = store()
+        val cm = ConnectionManager(backgroundScope, st, { ScriptedBackend("m1", listOf(agent), null) })
+        cm.start(); runCurrent()
+        st.remove("m1"); runCurrent()
+        assertNull(cm.status.value["m1"]); assertEquals(0, cm.rows.value.size)
+    }
+}
