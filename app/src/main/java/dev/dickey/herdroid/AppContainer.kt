@@ -12,6 +12,10 @@ import dev.dickey.herdroid.data.KeystoreCipher
 import dev.dickey.herdroid.data.MachineStore
 import dev.dickey.herdroid.data.SecretCipher
 import dev.dickey.herdroid.data.Settings
+import dev.dickey.herdroid.notify.AlertActions
+import dev.dickey.herdroid.notify.AlertEngine
+import dev.dickey.herdroid.notify.AlertNotifier
+import dev.dickey.herdroid.notify.WatchService
 import dev.dickey.herdroid.ssh.Identity
 import dev.dickey.herdroid.ssh.JschTransport
 import dev.dickey.herdroid.ssh.SshTransport
@@ -20,6 +24,8 @@ import dev.dickey.herdroid.update.GitHubUpdateSource
 import dev.dickey.herdroid.update.PackageInstallerApkInstaller
 import dev.dickey.herdroid.update.UpdateManager
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import java.io.File
@@ -36,6 +42,18 @@ class AppContainer(private val context: Context, val scope: CoroutineScope) {
     val transport: SshTransport by lazy { JschTransport() }
     private val factory: BackendFactory by lazy { SshBackendFactory(transport, identity, machines) }
     val connections by lazy { ConnectionManager(scope, machines, factory) }
+
+    val notifier by lazy { AlertNotifier(context) }
+
+    /** Demo machines never alert: their agents are fake. */
+    private val realRows by lazy {
+        combine(connections.rows, connections.machines) { rows, ms ->
+            val demo = ms.filter { it.demo }.map { it.id }.toSet()
+            rows.filter { it.agent.machineId !in demo }
+        }
+    }
+    val alertEngine by lazy { AlertEngine(scope, realRows, settings.alerts, settings.alertsDone, notifier) }
+    val alertActions by lazy { AlertActions({ ref -> connections.rows.value.firstOrNull { it.ref == ref } }, { alertEngine.tracker.token(it) }, { connections.backend(it) }) }
 
     val http: OkHttpClient by lazy { OkHttpClient.Builder().build() }
 
@@ -59,5 +77,10 @@ class AppContainer(private val context: Context, val scope: CoroutineScope) {
     fun start() {
         scope.launch { settings.restore() }
         connections.start()
+        alertEngine.start()
+        // The foreground service runs while there is a real machine and alerts are on.
+        scope.launch {
+            combine(connections.machines, settings.alerts) { ms, on -> on && ms.any { !it.demo } }.distinctUntilChanged().collect { WatchService.set(context, it) }
+        }
     }
 }

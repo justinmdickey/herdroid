@@ -1,0 +1,34 @@
+package dev.dickey.herdroid.notify
+
+import dev.dickey.herdroid.backend.AgentRow
+import dev.dickey.herdroid.backend.BlockedKind
+import dev.dickey.herdroid.ui.Format
+
+/** The words of an alert. Pure, so tests pin them. */
+object AlertText {
+    /** The agent, and its tab or task when that adds something. */
+    fun title(row: AgentRow): String = row.agent.name.ifBlank { row.agent.id }
+
+    /** "<machine> · <why>": the machine, then the question itself when the program said it, else the plain reason. */
+    fun body(row: AgentRow): String {
+        val a = row.agent
+        val why = a.message.takeIf { it.isNotBlank() } ?: Format.stateLabel(a)
+        return "${row.machineName} · $why"
+    }
+
+    fun finishedBody(row: AgentRow): String = "${row.machineName} · Done"
+
+    /** Approve and Deny only make sense for a permission prompt; a question or a sign-in is answered with Reply. */
+    fun canApprove(row: AgentRow): Boolean = row.agent.kind == BlockedKind.Permission
+
+    const val CHANGED = "Changed. Open the agent to see where it is."
+    const val NOT_CONNECTED = "Not connected right now. Open the app to check."
+
+    fun sent(action: AlertAction): String = when (action) {
+        AlertAction.Approve -> "Approved"
+        AlertAction.Deny -> "Denied"
+        AlertAction.Reply -> "Reply sent"
+    }
+
+    fun watching(n: Int): String = if (n == 1) "Watching 1 machine" else "Watching $n machines"
+}

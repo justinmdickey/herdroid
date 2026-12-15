@@ -5,6 +5,11 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Android 17 blocks LAN hosts (SSH to a machine on the home network) without it. -->
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+    <!-- Alerts: the notifications themselves, and a foreground service that keeps the SSH connections alive in the background.
+         remoteMessaging: a long-lived link to other machines that relays messages; no time limit, no store declaration. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_REMOTE_MESSAGING" />
     <!-- In-app updater: hands the downloaded, sha256-checked release APK to the package installer -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
@@ -30,14 +35,14 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- herdroid://agent/<machineId>/<agentId>: what a notification will open -->
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="herdroid" />
-            </intent-filter>
         </activity>
+
+        <!-- Approve / Deny / Reply buttons on alerts. Reached only by this app's own explicit PendingIntents. -->
+        <receiver android:name=".notify.AlertReceiver" android:exported="false" />
+        <service
+            android:name=".notify.WatchService"
+            android:exported="false"
+            android:foregroundServiceType="remoteMessaging" />
 
         <!-- PackageInstaller session results (updater) -->
         <receiver android:name=".update.UpdateInstallReceiver" android:exported="false" />

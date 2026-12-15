@@ -27,3 +27,18 @@ fun rememberLocalNetworkAsker(context: Context): (() -> Unit) -> Unit {
         if (LocalNetwork.needsAsking(context)) { pending[0] = next; launcher.launch(LocalNetwork.PERMISSION) } else next()
     }
 }
+
+/** Android 13+ asks before an app may post notifications. */
+object NotificationAccess {
+    const val PERMISSION = "android.permission.POST_NOTIFICATIONS"
+
+    fun needsAsking(context: Context): Boolean =
+        Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(PERMISSION) != PackageManager.PERMISSION_GRANTED
+}
+
+/** Returns a function that asks for the notification permission when it is missing. Does nothing when granted or not needed. */
+@Composable
+fun rememberNotificationAsker(context: Context): () -> Unit {
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    return { if (NotificationAccess.needsAsking(context)) launcher.launch(NotificationAccess.PERMISSION) }
+}

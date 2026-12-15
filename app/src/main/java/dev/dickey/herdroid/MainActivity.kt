@@ -23,7 +23,7 @@ import dev.dickey.herdroid.ui.theme.HerdroidTheme
 import dev.dickey.herdroid.ui.theme.ThemeState
 
 class MainActivity : ComponentActivity() {
-    /** An agent asked for by a `herdroid://agent/<machine>/<agent>` link; the root opens it and clears it. */
+    /** An agent a notification asked for; the root opens it and clears it. */
     private var deepLink by mutableStateOf<AgentRef?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -56,9 +56,8 @@ class MainActivity : ComponentActivity() {
     override fun onStop() { (application as HerdroidApp).container.updates.onAppBackground(); super.onStop() }
 
     private fun parse(i: Intent?): AgentRef? {
-        val u = i?.data ?: return null
-        if (u.scheme != "herdroid" || u.host != "agent") return null
-        val seg = u.pathSegments
-        return if (seg.size >= 2) AgentRef(seg[0], seg.drop(1).joinToString("/")) else null
+        // A notification opens an agent through an explicit intent with the ref as an extra. There is no public link scheme.
+        i?.getStringExtra(dev.dickey.herdroid.notify.AlertIds.EXTRA_REF)?.let { return AgentRef.decode(it) }
+        return null
     }
 }

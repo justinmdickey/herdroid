@@ -30,3 +30,5 @@
 
 # Components the system instantiates by name from the manifest.
 -keep class dev.dickey.herdroid.update.UpdateInstallReceiver { <init>(); }
+-keep class dev.dickey.herdroid.notify.AlertReceiver { <init>(); }
+-keep class dev.dickey.herdroid.notify.WatchService { <init>(); }

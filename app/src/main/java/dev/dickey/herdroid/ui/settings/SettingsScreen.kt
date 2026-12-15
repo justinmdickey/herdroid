@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import dev.dickey.herdroid.BuildConfig
 import dev.dickey.herdroid.LocalContainer
+import dev.dickey.herdroid.ui.rememberNotificationAsker
 import dev.dickey.herdroid.ui.theme.ThemeMode
 import dev.dickey.herdroid.ui.theme.ThemeState
 import dev.dickey.herdroid.update.UpdateState
@@ -32,6 +33,8 @@ const val SOURCE_URL = "https://github.com/justinmdickey/herdroid"
 /** What the Settings root shows. Plain values, so the screenshot tests need no container. */
 data class SettingsUi(
     val showAll: Boolean,
+    val alerts: Boolean = true,
+    val alertsDone: Boolean = false,
     val theme: ThemeMode,
     val version: String,
     val update: UpdateState,
@@ -39,6 +42,9 @@ data class SettingsUi(
 
 class SettingsCallbacks(
     val onShowAll: (Boolean) -> Unit = {},
+    val onAlerts: (Boolean) -> Unit = {},
+    val onAlertsDone: (Boolean) -> Unit = {},
+    val onBattery: () -> Unit = {},
     val onTheme: (ThemeMode) -> Unit = {},
     val onAccent: (Int) -> Unit = {},
     val onUpdateTap: () -> Unit = {},
@@ -59,12 +65,18 @@ fun SettingsRoute(onShowKey: () -> Unit) {
     BackHandler(enabled = page != Page.Root) { page = Page.Root }
     val showAll by c.settings.showAll.collectAsState(initial = false)
     val update by c.updates.state.collectAsState()
+    val alerts by c.settings.alerts.collectAsState(initial = true)
+    val alertsDone by c.settings.alertsDone.collectAsState(initial = false)
+    val askNotifications = rememberNotificationAsker(context)
     when (page) {
         Page.Licences -> LicencesScreen { page = Page.Root }
         Page.Root -> SettingsContent(
-            SettingsUi(showAll, ThemeState.mode, BuildConfig.VERSION_NAME, update),
+            SettingsUi(showAll, alerts, alertsDone, ThemeState.mode, BuildConfig.VERSION_NAME, update),
             SettingsCallbacks(
                 onShowAll = { v -> scope.launch { c.settings.setShowAll(v) } },
+                onAlerts = { v -> scope.launch { c.settings.setAlerts(v) }; if (v) askNotifications() },
+                onAlertsDone = { v -> scope.launch { c.settings.setAlertsDone(v) } },
+                onBattery = { runCatching { context.startActivity(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } },
                 onTheme = { m -> scope.launch { c.settings.saveTheme(m) } },
                 onAccent = { a -> scope.launch { c.settings.saveAccent(a) } },
                 onUpdateTap = { if (update is UpdateState.AwaitingConfirmation) c.updates.launchConfirm() else c.updates.onTap() },
@@ -84,6 +96,13 @@ fun SettingsContent(ui: SettingsUi, cb: SettingsCallbacks) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
             SettingsSection("Agents") {
                 ToggleRow("Show all terminals", ui.showAll, second = "Include ones with no status", onChange = cb.onShowAll)
+            }
+            SettingsSection("Alerts") {
+                ToggleRow("Alerts", ui.alerts, second = "When an agent needs you. Keeps a quiet notification running", onChange = cb.onAlerts)
+                if (ui.alerts) {
+                    ToggleRow("Also when done", ui.alertsDone, onChange = cb.onAlertsDone)
+                    OpenRow("Battery", onClick = cb.onBattery)
+                }
             }
             SettingsSection("Access") {
                 OpenRow("SSH key", onClick = cb.onKey)

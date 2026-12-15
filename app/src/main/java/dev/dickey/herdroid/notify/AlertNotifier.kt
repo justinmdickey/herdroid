@@ -1,0 +1,120 @@
+package dev.dickey.herdroid.notify
+
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.RemoteInput
+import androidx.core.content.ContextCompat
+import dev.dickey.herdroid.MainActivity
+import dev.dickey.herdroid.R
+import dev.dickey.herdroid.backend.AgentRef
+import dev.dickey.herdroid.backend.AgentRow
+
+/** Ids and extras shared by the notifier, the receiver and the activity. Every intent here is explicit and every component not exported. */
+object AlertIds {
+    const val CHANNEL_ALERTS = "alerts"
+    const val CHANNEL_WATCH = "watch"
+    const val WATCH_NOTIFICATION = 1
+    const val EXTRA_REF = "dev.dickey.herdroid.REF"
+    const val EXTRA_TURN = "dev.dickey.herdroid.TURN"
+    const val EXTRA_EPISODE = "dev.dickey.herdroid.EPISODE"
+    const val EXTRA_TITLE = "dev.dickey.herdroid.TITLE"
+    const val KEY_REPLY = "reply"
+    const val ACTION_APPROVE = "dev.dickey.herdroid.action.APPROVE"
+    const val ACTION_DENY = "dev.dickey.herdroid.action.DENY"
+    const val ACTION_REPLY = "dev.dickey.herdroid.action.REPLY"
+
+    /** Stable per agent, well away from the fixed ids. */
+    fun notificationId(ref: AgentRef): Int = 1000 + (ref.encode().hashCode() and 0x3fffff)
+
+    fun channels(context: Context) {
+        val nm = context.getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel(CHANNEL_ALERTS, "Agent alerts", NotificationManager.IMPORTANCE_HIGH).apply {
+            description = "An agent is waiting for you"
+        })
+        nm.createNotificationChannel(NotificationChannel(CHANNEL_WATCH, "Connection", NotificationManager.IMPORTANCE_LOW).apply {
+            description = "Shows that Herdroid is watching your machines"
+            setShowBadge(false)
+        })
+    }
+}
+
+/** The notification manager end of [AlertSink]: builds the alert, its Approve / Deny / Reply buttons and the tap. */
+class AlertNotifier(private val context: Context) : AlertSink {
+    private val nm = context.getSystemService(NotificationManager::class.java)
+
+    private fun allowed(): Boolean = Build.VERSION.SDK_INT < 33 ||
+        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+    private fun post(id: Int, n: Notification) { if (allowed()) { AlertIds.channels(context); runCatching { nm.notify(id, n) } } }
+
+    private fun open(ref: AgentRef, id: Int): PendingIntent =
+        PendingIntent.getActivity(
+            context, id * 4,
+            Intent(context, MainActivity::class.java).putExtra(AlertIds.EXTRA_REF, ref.encode()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+    private fun base(ref: AgentRef, id: Int, title: String, text: String): NotificationCompat.Builder =
+        NotificationCompat.Builder(context, AlertIds.CHANNEL_ALERTS)
+            .setSmallIcon(R.drawable.ic_notify)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentIntent(open(ref, id))
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+
+    private fun receiver(action: String, ref: AgentRef, token: BlockToken, title: String, code: Int, mutable: Boolean): PendingIntent =
+        PendingIntent.getBroadcast(
+            context, code,
+            Intent(context, AlertReceiver::class.java).setAction(action)
+                .putExtra(AlertIds.EXTRA_REF, ref.encode()).putExtra(AlertIds.EXTRA_TURN, token.turn).putExtra(AlertIds.EXTRA_EPISODE, token.episode)
+                .putExtra(AlertIds.EXTRA_TITLE, title),
+            PendingIntent.FLAG_UPDATE_CURRENT or (if (mutable) PendingIntent.FLAG_MUTABLE else PendingIntent.FLAG_IMMUTABLE),
+        )
+
+    override fun blocked(row: AgentRow, token: BlockToken) {
+        val ref = row.ref
+        val id = AlertIds.notificationId(ref)
+        val title = AlertText.title(row)
+        val b = base(ref, id, title, AlertText.body(row)).setPriority(NotificationCompat.PRIORITY_HIGH)
+        fun action(label: String, pi: PendingIntent) = NotificationCompat.Action.Builder(0, label, pi).setAuthenticationRequired(true)
+        if (AlertText.canApprove(row)) {
+            b.addAction(action("Approve", receiver(AlertIds.ACTION_APPROVE, ref, token, title, id * 4 + 1, mutable = false)).build())
+            b.addAction(action("Deny", receiver(AlertIds.ACTION_DENY, ref, token, title, id * 4 + 2, mutable = false)).build())
+        }
+        b.addAction(
+            action("Reply", receiver(AlertIds.ACTION_REPLY, ref, token, title, id * 4 + 3, mutable = true))
+                .addRemoteInput(RemoteInput.Builder(AlertIds.KEY_REPLY).setLabel("Reply").build())
+                .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY)
+                .build(),
+        )
+        post(id, b.build())
+    }
+
+    override fun finished(row: AgentRow) {
+        val id = AlertIds.notificationId(row.ref)
+        post(id, base(row.ref, id, AlertText.title(row), AlertText.finishedBody(row)).setPriority(NotificationCompat.PRIORITY_DEFAULT).build())
+    }
+
+    override fun cleared(ref: AgentRef) = nm.cancel(AlertIds.notificationId(ref))
+
+    override fun clearAll() {
+        nm.activeNotifications.filter { it.id >= 1000 }.forEach { nm.cancel(it.id) }
+    }
+
+    /** Replaces the alert with a one-line outcome and no buttons (what a tap on Approve or a Reply did, or why it did nothing). */
+    fun result(ref: AgentRef, title: String, text: String) {
+        val id = AlertIds.notificationId(ref)
+        post(id, base(ref, id, title, text).setTimeoutAfter(20_000).setPriority(NotificationCompat.PRIORITY_LOW).build())
+    }
+}

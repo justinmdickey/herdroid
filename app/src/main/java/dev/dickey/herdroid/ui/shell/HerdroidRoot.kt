@@ -23,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import dev.dickey.herdroid.ui.rememberLocalNetworkAsker
+import dev.dickey.herdroid.ui.rememberNotificationAsker
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -90,7 +91,14 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
     // Saved machines on a phone with Android 17: ask for LAN access once, so reconnecting after an update just works.
     val askLocalNetwork = rememberLocalNetworkAsker(androidx.compose.ui.platform.LocalContext.current)
     val hasRealMachine = machines.any { !it.demo }
-    LaunchedEffect(hasRealMachine) { if (hasRealMachine) askLocalNetwork { } }
+    // Then, once, the notification permission, if alerts are on (the default).
+    val askNotifications = rememberNotificationAsker(androidx.compose.ui.platform.LocalContext.current)
+    val alertsOn by c.settings.alerts.collectAsState(initial = false)
+    LaunchedEffect(hasRealMachine, alertsOn) {
+        if (hasRealMachine) askLocalNetwork {
+            scope.launch { if (alertsOn && !c.settings.notificationsAsked()) { c.settings.setNotificationsAsked(); askNotifications() } }
+        }
+    }
     val status by c.connections.status.collectAsState()
     val rows by c.connections.rows.collectAsState()
     val showAll by c.settings.showAll.collectAsState(initial = false)

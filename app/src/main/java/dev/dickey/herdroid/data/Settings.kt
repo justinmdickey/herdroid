@@ -13,6 +13,21 @@ class Settings(private val kv: KeyValueStore) {
 
     suspend fun setShowAll(on: Boolean) = kv.put(SHOW_ALL, if (on) "1" else null)
 
+    /** Alerts for agents that need you, and the background service that makes them possible. On unless switched off. */
+    val alerts: Flow<Boolean> = kv.flow(ALERTS).map { it != "0" }
+
+    suspend fun setAlerts(on: Boolean) = kv.put(ALERTS, if (on) null else "0")
+
+    /** Also alert when an agent is done. Off unless switched on. */
+    val alertsDone: Flow<Boolean> = kv.flow(ALERTS_DONE).map { it == "1" }
+
+    suspend fun setAlertsDone(on: Boolean) = kv.put(ALERTS_DONE, if (on) "1" else null)
+
+    /** True once the notification permission has been asked for, so the app asks once on its own and then only on the user's tap. */
+    suspend fun notificationsAsked(): Boolean = kv.get(NOTIF_ASKED) == "1"
+
+    suspend fun setNotificationsAsked() = kv.put(NOTIF_ASKED, "1")
+
     /** Called once at startup, before the first frame, so the saved theme and accent are already live. */
     suspend fun restore() {
         ThemeState.set(ThemeMode.byName(kv.get(THEME)))
@@ -33,5 +48,8 @@ class Settings(private val kv: KeyValueStore) {
         const val THEME = "theme"
         const val ACCENT = "accent"
         const val SHOW_ALL = "show_all"
+        const val ALERTS = "alerts"
+        const val ALERTS_DONE = "alerts_done"
+        const val NOTIF_ASKED = "notif_asked"
     }
 }

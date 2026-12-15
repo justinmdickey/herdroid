@@ -48,8 +48,16 @@ class RepoHygieneTest {
         assertTrue(file(".github/workflows/ci.yml").readText().contains("assembleRelease"))
     }
 
-    @Test fun `the app id and scheme are herdroid`() {
+    @Test fun `the app id is herdroid`() {
         assertTrue(file("app/build.gradle.kts").readText().contains("dev.dickey.herdroid"))
-        assertTrue(file("app/src/main/AndroidManifest.xml").readText().contains("""android:scheme="herdroid""""))
+    }
+
+    @Test fun `notification components are private and no public link scheme exists`() {
+        val m = file("app/src/main/AndroidManifest.xml").readText()
+        assertTrue(!m.contains("android:scheme"))
+        for (c in listOf(".notify.AlertReceiver", ".notify.WatchService")) {
+            val tag = m.substring(m.indexOf("android:name=\"$c\""))
+            assertTrue("$c must not be exported", tag.substringBefore("/>").contains("""android:exported="false""""))
+        }
     }
 }
