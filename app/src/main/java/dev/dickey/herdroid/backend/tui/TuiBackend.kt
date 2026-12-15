@@ -48,8 +48,14 @@ class TuiBackend(
     private val opener: TuiLinkOpener,
     private val timing: TuiTiming = TuiTiming(),
     nowMs: () -> Long = System::currentTimeMillis,
+    private val ptyOpener: dev.dickey.herdroid.backend.PtyOpener? = null,
 ) : HerdrBackend {
     override val kind = BackendKind.Tui
+
+    override val canAttach: Boolean get() = ptyOpener != null
+
+    override suspend fun attach(id: String, cols: Int, rows: Int): dev.dickey.herdroid.backend.TerminalSession =
+        TuiAttach.open(ptyOpener ?: throw Unsupported("Live terminal is not available on this server"), id, cols, rows)
 
     private val _agents = MutableStateFlow<List<Agent>>(emptyList())
     override val agents: StateFlow<List<Agent>> = _agents.asStateFlow()

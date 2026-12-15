@@ -60,6 +60,70 @@ class FakeCoreServer(private val scope: CoroutineScope) {
     private val subscribers = mutableListOf<MemoryPipe>()
     var screen = "screen text"
 
+    // ---- framed mode (terminal.attach) ----
+    /** The error kind `terminal.attach` answers with, or null for success. */
+    var attachError: String? = null
+    /** Channel number the attach reply hands out. */
+    var attachChannel = 7
+    /** The first paint sent right after the reply. */
+    var firstPaint = "PAINT".toByteArray()
+    /** When true the server answers hello but never the attach request. */
+    var stallAttach = false
+    val byteLinks = mutableListOf<MemoryByteLink>()
+    /** Plain-mode request lines received on byte links (hello), then decoded frames from the client. */
+    val framedLines = mutableListOf<String>()
+    val frames = java.util.Collections.synchronizedList(mutableListOf<dev.dickey.herdroid.backend.core.Frame>())
+
+    val byteOpener = dev.dickey.herdroid.backend.ByteLinkOpener {
+        val l = MemoryByteLink(); byteLinks += l
+        scope.launch { serveFramed(l) }
+        l.client
+    }
+
+    private suspend fun serveFramed(l: MemoryByteLink) {
+        val inbox = ArrayDeque<Byte>()
+        suspend fun fillMore(): Boolean { val c = l.serverRead() ?: return false; c.forEach { inbox.addLast(it) }; return true }
+        suspend fun takeLine(): String? {
+            while (true) {
+                val i = inbox.indexOf('\n'.code.toByte())
+                if (i >= 0) { val b = ByteArray(i) { inbox.removeFirst() }; inbox.removeFirst(); return String(b) }
+                if (!fillMore()) return null
+            }
+        }
+        suspend fun takeFrame(): dev.dickey.herdroid.backend.core.Frame? {
+            while (inbox.size < 9) if (!fillMore()) return null
+            val h = ByteArray(9) { inbox.elementAt(it) }
+            val len = dev.dickey.herdroid.backend.core.Frames.readU32(h, 5).toInt()
+            while (inbox.size < 9 + len) if (!fillMore()) return null
+            repeat(9) { inbox.removeFirst() }
+            return dev.dickey.herdroid.backend.core.Frame(dev.dickey.herdroid.backend.core.Frames.readU32(h, 0).toInt(), h[4].toInt() and 0xff, ByteArray(len) { inbox.removeFirst() })
+        }
+        fun reply(id: JsonElement, result: JsonElement?, errKind: String?): String = buildJsonObject {
+            put("jsonrpc", "2.0"); put("id", id)
+            if (errKind != null) put("error", buildJsonObject { put("code", -32000); put("message", errKind); put("data", buildJsonObject { put("kind", errKind); put("hint", "h") }) })
+            else put("result", result!!)
+        }.toString()
+        val hello = takeLine() ?: return
+        framedLines += hello
+        val hid = CoreJson.parseToJsonElement(hello).jsonObject["id"]!!
+        if (refuseHello != null) { l.serverWrite((reply(hid, null, refuseHello) + "\n").toByteArray()); return }
+        l.serverWrite((reply(hid, buildJsonObject { put("generation", 1); put("version", "0.4.0"); put("framed", true); put("features", JsonArray(emptyList())) }, null) + "\n").toByteArray())
+        while (true) {
+            val f = takeFrame() ?: return
+            frames += f
+            if (f.channel == 0 && f.kind == 0) {
+                val req = CoreJson.parseToJsonElement(f.payload.toString(Charsets.UTF_8)).jsonObject
+                calls += req["method"]!!.jsonPrimitive.content to (req["params"] as JsonObject)
+                if (stallAttach) continue
+                val body = if (attachError != null) reply(req["id"]!!, null, attachError)
+                else reply(req["id"]!!, buildJsonObject { put("channel", attachChannel); put("terminal", Fixtures.working()); put("resize_notifications", false); put("automatic_input", false); put("size_control", false) }, null)
+                l.serverWrite(dev.dickey.herdroid.backend.core.Frames.encode(0, 0, body.toByteArray()))
+                if (attachError == null) l.serverWrite(dev.dickey.herdroid.backend.core.Frames.encode(attachChannel, 0, firstPaint))
+            }
+            if (f.kind == 2 && f.channel == attachChannel) { l.serverWrite(dev.dickey.herdroid.backend.core.Frames.encode(attachChannel, 2, "{}".toByteArray())); l.closeFromServer(); return }
+        }
+    }
+
     val opener = CoreLinkOpener {
         opens++
         val p = MemoryPipe(); pipes += p

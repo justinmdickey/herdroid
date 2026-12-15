@@ -51,8 +51,14 @@ interface HerdrBackend {
     /** Ends the agent's terminal. */
     suspend fun kill(id: String)
 
-    /** Whether a live terminal attach works on this server. False until the live terminal phase. */
+    /** Whether a live terminal attach works on this connection. */
     val canAttach: Boolean get() = false
+
+    /**
+     * Opens a live view of agent [id]'s terminal, sized [cols] x [rows] cells. Cancelling the caller or closing the session
+     * closes the stream; the agent keeps running. Throws [Unsupported] when [canAttach] is false.
+     */
+    suspend fun attach(id: String, cols: Int, rows: Int): TerminalSession = throw Unsupported("Live terminal is not available on this server")
 
     /** Releases what the connection holds (the SSH session). Called once after [run] ended. */
     fun close() {}

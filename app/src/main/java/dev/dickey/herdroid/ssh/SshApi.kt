@@ -37,6 +37,12 @@ interface SshSession {
      */
     suspend fun openSocket(path: String): LineChannel
 
+    /** Runs [command] without a pseudo-terminal and gives its raw stdin/stdout (binary-safe). */
+    suspend fun execBytes(command: String): dev.dickey.herdroid.backend.ByteLink = throw UnsupportedOperationException("execBytes")
+
+    /** Runs [command] on a pseudo-terminal of [cols] x [rows] cells (TERM=xterm-256color); [dev.dickey.herdroid.backend.ByteLink.resize] sends window changes. */
+    suspend fun execPty(command: String, cols: Int, rows: Int): dev.dickey.herdroid.backend.ByteLink = throw UnsupportedOperationException("execPty")
+
     fun close()
 }
 
