@@ -7,7 +7,6 @@ import com.jcraft.jsch.JSch
 import com.jcraft.jsch.JSchException
 import com.jcraft.jsch.Session
 import com.jcraft.jsch.UserInfo
-import com.jcraft.jsch.UserAuthException
 import dev.dickey.herdroid.backend.LinkLost
 import dev.dickey.herdroid.backend.core.LineChannel
 import kotlinx.coroutines.Dispatchers
@@ -59,7 +58,7 @@ class JschTransport : SshTransport {
     private fun translate(e: JSchException, seen: Seen): Throwable = when {
         seen.changed && seen.key != null -> HostKeyChanged(seen.fingerprint, seen.key!!)
         seen.unknown && seen.key != null -> HostKeyUnknown(seen.fingerprint, seen.key!!)
-        e is UserAuthException || e.message?.contains("Auth fail", true) == true -> AuthFailed("Sign-in refused")
+        e.message?.contains("Auth", true) == true -> AuthFailed("Sign-in refused")
         else -> LinkLost(e.message ?: "SSH failed", e)
     }
 

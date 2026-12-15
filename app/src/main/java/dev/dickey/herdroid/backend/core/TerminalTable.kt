@@ -3,6 +3,8 @@ package dev.dickey.herdroid.backend.core
 import dev.dickey.herdroid.backend.Agent
 import dev.dickey.herdroid.backend.AgentState
 import dev.dickey.herdroid.backend.BlockedKind
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -41,7 +43,7 @@ class TerminalTable {
             "status" -> id?.let { a -> map[a]?.let { t ->
                 map[a] = t.copy(
                     status = if ("status" in data) data["status"].takeIf { it !is kotlinx.serialization.json.JsonNull }?.let { CoreJson.decodeFromJsonElement(StatusDto.serializer(), it) } else t.status,
-                    records = (data["records"] as? JsonObject)?.let { CoreJson.decodeFromJsonElement(kotlinx.serialization.builtins.MapSerializer(kotlinx.serialization.builtins.serializer<String>(), StatusDto.serializer()), it) } ?: t.records,
+                    records = (data["records"] as? JsonObject)?.let { CoreJson.decodeFromJsonElement(MapSerializer(String.serializer(), StatusDto.serializer()), it) } ?: t.records,
                     reported = (data["reported"] as? JsonPrimitive)?.contentOrNull?.toBooleanStrictOrNull() ?: t.reported,
                     statusMs = (data["status_ms"] as? JsonPrimitive)?.longOrNull ?: t.statusMs,
                 )
