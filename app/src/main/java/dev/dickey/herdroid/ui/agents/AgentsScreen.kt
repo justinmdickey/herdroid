@@ -63,7 +63,7 @@ fun AgentsContent(
         if (rows.isEmpty()) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 if (!hasMachines) {
-                    EmptyState("No machines yet", "Add a computer running herdr-core to see its agents here.") {
+                    EmptyState("No machines yet", "Add a computer running Herdr to see its agents here.") {
                         Column(Modifier.width(240.dp)) {
                             PillButton("Add a machine", onClick = onAddMachine)
                             Spacer(Modifier.height(4.dp))
