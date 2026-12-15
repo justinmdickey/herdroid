@@ -120,6 +120,15 @@ class ConnectionManagerTest {
         assertEquals("fresh", cm.rows.value.single().agent.name)
     }
 
+    @Test fun `a backend is handed to actions only once it holds a snapshot`() = runTest {
+        val b = ScriptedBackend("m1", listOf(agent), null, ready0 = false)
+        val cm = ConnectionManager(backgroundScope, store(), { b })
+        cm.start(); runCurrent()
+        assertNull("serverInfo is known but the snapshot is not", cm.backend("m1"))
+        b.readyFlow.value = true; runCurrent()
+        assertEquals(true, cm.backend("m1") === b)
+    }
+
     @Test fun `reconnect now leaves the new backend registered once the old one is gone`() = runTest {
         val st = store()
         val made = mutableListOf<ScriptedBackend>()

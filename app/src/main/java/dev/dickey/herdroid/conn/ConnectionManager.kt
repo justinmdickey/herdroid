@@ -116,7 +116,9 @@ class ConnectionManager(
                     launch(start = CoroutineStart.UNDISPATCHED) { b.agents.collect { a -> if (b.ready.value) set(m.id) { it.copy(agents = a) } } }
                     launch(start = CoroutineStart.UNDISPATCHED) { b.ready.collect { r -> if (r) { val a = b.agents.value; set(m.id) { it.copy(agents = a) } } } }
                     launch(start = CoroutineStart.UNDISPATCHED) { b.latencyMs.collect { l -> set(m.id) { it.copy(latencyMs = l) } } }
-                    launch(start = CoroutineStart.UNDISPATCHED) { b.serverInfo.collect { i -> if (i != null) { attempt = 0; synchronized(live) { live[m.id] = b }; set(m.id) { it.copy(state = LinkState.Connected, version = i.version, kind = b.kind, detail = "") } } } }
+                    // Actions (notification buttons, screens) may only use the backend once it holds a snapshot: before that its rows are stale.
+                    launch(start = CoroutineStart.UNDISPATCHED) { combine(b.serverInfo, b.ready) { i, r -> i != null && r }.collect { ok -> if (ok) synchronized(live) { live[m.id] = b } } }
+                    launch(start = CoroutineStart.UNDISPATCHED) { b.serverInfo.collect { i -> if (i != null) { attempt = 0; set(m.id) { it.copy(state = LinkState.Connected, version = i.version, kind = b.kind, detail = "") } } } }
                 }
                 try { b.run() } finally { feeder.cancel() }
             } catch (e: CancellationException) {

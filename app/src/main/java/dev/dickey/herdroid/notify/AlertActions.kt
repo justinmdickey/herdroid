@@ -8,6 +8,7 @@ import dev.dickey.herdroid.backend.BlockedKind
 import dev.dickey.herdroid.backend.CallTimeout
 import dev.dickey.herdroid.backend.HerdrBackend
 import dev.dickey.herdroid.backend.LinkLost
+import dev.dickey.herdroid.backend.PromptChanged
 import dev.dickey.herdroid.backend.SendResult
 
 enum class AlertAction { Approve, Deny, Reply }
@@ -54,6 +55,8 @@ class AlertActions(
             AlertOutcome.Failed("No answer yet. It may still go through: open the agent to check.")
         } catch (e: LinkLost) {
             AlertOutcome.NotConnected
+        } catch (e: PromptChanged) {
+            AlertOutcome.Changed
         } catch (e: BackendException) {
             AlertOutcome.Failed(e.message ?: "Failed")
         } catch (e: kotlinx.coroutines.CancellationException) {

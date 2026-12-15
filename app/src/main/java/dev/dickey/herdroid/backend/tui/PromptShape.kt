@@ -5,8 +5,11 @@ sealed interface PromptShape {
     /** "(y/n)", "[Y/n]": answer with y or n. */
     data class YesNo(val question: String) : PromptShape
 
-    /** "1. Yes  2. No": option 1 is the yes, Esc backs out. */
+    /** "1. Yes  2. No": option 1 reads as a yes and an option reads as a no, so "1" approves and Esc backs out. */
     data class Numbered(val question: String) : PromptShape
+
+    /** A numbered menu that is not a permission prompt (pick a branch, a file, a model): only the reply box applies. */
+    data class Menu(val question: String) : PromptShape
 
     /** Anything else: a free-form question or a screen this client does not recognise. Only the reply box applies. */
     data object Free : PromptShape
@@ -14,6 +17,9 @@ sealed interface PromptShape {
     companion object {
         private val YES_NO = Regex("""(?i)(\[\s*y\s*/\s*n\s*]|\(\s*y\s*/\s*n\s*\)|\[\s*yes\s*/\s*no\s*]|\(\s*yes\s*/\s*no\s*\))""")
         private val OPTION = Regex("""^\s*[❯>›●▶*)-]?\s*(\d{1,2})[.)]\s+\S""")
+        private val OPTION_TEXT = Regex("""^\s*[❯>›●▶*)-]?\s*(\d{1,2})[.)]\s+(.*)$""")
+        private val YES_WORDS = Regex("""(?i)^(yes|allow|approve|proceed|accept|ok\b|okay|trust)""")
+        private val NO_WORDS = Regex("""(?i)\b(no|deny|reject|cancel|don'?t|do not|exit|decline)\b""")
 
         /** Reads the last lines of [screen]. Looks at the tail only, so old output above a finished prompt cannot match. */
         fun classify(screen: String): PromptShape {
@@ -28,7 +34,12 @@ sealed interface PromptShape {
                 val firstOption = tail.indexOfFirst { OPTION.containsMatchIn(it) }
                 val question = tail.take(firstOption).lastOrNull { it.contains('?') } ?: tail.take(firstOption).lastOrNull().orEmpty()
                 val afterMenu = tail.drop(tail.indexOfLast { OPTION.containsMatchIn(it) } + 1)
-                if (afterMenu.size <= 3) return Numbered(clean(question))
+                if (afterMenu.size <= 3) {
+                    val texts = options.mapNotNull { OPTION_TEXT.find(it)?.let { m -> m.groupValues[1].toInt() to m.groupValues[2].trim().trimEnd('│', '┃', '|', ' ') } }
+                    val first = texts.firstOrNull { it.first == 1 }?.second.orEmpty()
+                    val permission = YES_WORDS.containsMatchIn(first) && texts.any { it.first != 1 && NO_WORDS.containsMatchIn(it.second) }
+                    return if (permission) Numbered(clean(question)) else Menu(clean(question))
+                }
             }
             return Free
         }

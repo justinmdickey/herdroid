@@ -34,6 +34,11 @@ class CoreAttachTest {
 
     private val backend get() = CoreBackend("m1", server.opener, byteOpener = server.byteOpener)
 
+    @Test fun `a server that does not confirm framed mode is unsupported`() = runBlocking {
+        server.helloFramed = false
+        try { backend.attach("t1", 80, 24); fail("expected Unsupported") } catch (e: Unsupported) { }
+    }
+
     @Test fun `hello asks for framed mode then attach carries terminal and the viewer size`() = runBlocking {
         val s = backend.attach("t1", 62, 31)
         val hello = CoreJson.parseToJsonElement(server.framedLines.single()).jsonObject

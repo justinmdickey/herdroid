@@ -25,11 +25,15 @@ object AlertIds {
     const val EXTRA_REF = "dev.dickey.herdroid.REF"
     const val EXTRA_TURN = "dev.dickey.herdroid.TURN"
     const val EXTRA_EPISODE = "dev.dickey.herdroid.EPISODE"
+    const val EXTRA_PROMPT = "dev.dickey.herdroid.PROMPT"
     const val EXTRA_TITLE = "dev.dickey.herdroid.TITLE"
     const val KEY_REPLY = "reply"
     const val ACTION_APPROVE = "dev.dickey.herdroid.action.APPROVE"
     const val ACTION_DENY = "dev.dickey.herdroid.action.DENY"
     const val ACTION_REPLY = "dev.dickey.herdroid.action.REPLY"
+
+    /** The token an action intent carries (the notifier writes it, the receiver reads it back). */
+    fun tokenOf(intent: Intent) = BlockToken(intent.getLongExtra(EXTRA_TURN, -1), intent.getIntExtra(EXTRA_EPISODE, -1), intent.getIntExtra(EXTRA_PROMPT, 0))
 
     /** Stable per agent, well away from the fixed ids. */
     fun notificationId(ref: AgentRef): Int = 1000 + (ref.encode().hashCode() and 0x3fffff)
@@ -77,16 +81,19 @@ class AlertNotifier(private val context: Context) : AlertSink {
         PendingIntent.getBroadcast(
             context, code,
             Intent(context, AlertReceiver::class.java).setAction(action)
-                .putExtra(AlertIds.EXTRA_REF, ref.encode()).putExtra(AlertIds.EXTRA_TURN, token.turn).putExtra(AlertIds.EXTRA_EPISODE, token.episode)
+                .putExtra(AlertIds.EXTRA_REF, ref.encode()).putExtra(AlertIds.EXTRA_TURN, token.turn).putExtra(AlertIds.EXTRA_EPISODE, token.episode).putExtra(AlertIds.EXTRA_PROMPT, token.prompt)
                 .putExtra(AlertIds.EXTRA_TITLE, title),
             PendingIntent.FLAG_UPDATE_CURRENT or (if (mutable) PendingIntent.FLAG_MUTABLE else PendingIntent.FLAG_IMMUTABLE),
         )
 
-    override fun blocked(row: AgentRow, token: BlockToken) {
+    override fun blocked(row: AgentRow, token: BlockToken) = blocked(row, token, "")
+
+    /** [note] (why the last tap did nothing) is added under the question. */
+    fun blocked(row: AgentRow, token: BlockToken, note: String) {
         val ref = row.ref
         val id = AlertIds.notificationId(ref)
         val title = AlertText.title(row)
-        val b = base(ref, id, title, AlertText.body(row)).setPriority(NotificationCompat.PRIORITY_HIGH)
+        val b = base(ref, id, title, if (note.isBlank()) AlertText.body(row) else AlertText.body(row) + "\n" + note).setPriority(NotificationCompat.PRIORITY_HIGH)
         fun action(label: String, pi: PendingIntent) = NotificationCompat.Action.Builder(0, label, pi).setAuthenticationRequired(true)
         if (AlertText.canApprove(row)) {
             b.addAction(action("Approve", receiver(AlertIds.ACTION_APPROVE, ref, token, title, id * 4 + 1, mutable = false)).build())

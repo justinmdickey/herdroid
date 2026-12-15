@@ -74,6 +74,13 @@ class AppContainer(private val context: Context, val scope: CoroutineScope) {
         )
     }
 
+    /** Asks for the foreground service again (a start refused from the background is otherwise never retried). Call when the app comes to the front. */
+    fun resumeWatching() {
+        scope.launch {
+            if (settings.alerts.first() && connections.machines.value.any { !it.demo }) WatchService.set(context, true)
+        }
+    }
+
     fun start() {
         scope.launch { settings.restore() }
         connections.start()

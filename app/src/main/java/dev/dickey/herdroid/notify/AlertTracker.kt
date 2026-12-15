@@ -9,7 +9,7 @@ import dev.dickey.herdroid.backend.AgentState
  * *enters* Blocked. A second prompt in the same turn is a new episode (new alert); the same prompt seen again after a
  * reconnect is not. A notification action carries this token and is only honoured while it is still the current one.
  */
-data class BlockToken(val turn: Long, val episode: Int)
+data class BlockToken(val turn: Long, val episode: Int, val prompt: Int = 0)
 
 sealed interface AlertEvent {
     /** [row] just became blocked (or was found blocked the first time we looked). */
@@ -28,7 +28,7 @@ sealed interface AlertEvent {
  * `sinceMs` stamps and the list instances are all new. Not thread-safe by itself; every method locks.
  */
 class AlertTracker {
-    private data class Last(val state: AgentState, val turn: Long)
+    private data class Last(val state: AgentState, val turn: Long, val promptKey: String)
 
     private val last = HashMap<AgentRef, Last>()
     private val episode = HashMap<AgentRef, Int>()
@@ -44,10 +44,11 @@ class AlertTracker {
             seen += ref
             val prev = last[ref]
             when {
-                a.state == AgentState.Blocked -> if (prev?.state != AgentState.Blocked) {
+                // Entering Blocked, or still Blocked but on a different prompt (the gap between two prompts may never be observed).
+                a.state == AgentState.Blocked -> if (prev?.state != AgentState.Blocked || prev.promptKey != a.promptKey) {
                     val n = (episode[ref] ?: 0) + 1
                     episode[ref] = n
-                    val t = BlockToken(a.turn, n)
+                    val t = BlockToken(a.turn, n, a.promptKey.hashCode())
                     tokens[ref] = t
                     out += AlertEvent.Blocked(row, t)
                 }
@@ -57,7 +58,7 @@ class AlertTracker {
                     if (alertOnDone && a.state == AgentState.Done && prev != null && prev.state != AgentState.Done) out += AlertEvent.Finished(row)
                 }
             }
-            last[ref] = Last(a.state, a.turn)
+            last[ref] = Last(a.state, a.turn, a.promptKey)
         }
         for (ref in last.keys.toList()) if (ref !in seen) {
             if (last[ref]?.state == AgentState.Blocked) out += AlertEvent.Cleared(ref)

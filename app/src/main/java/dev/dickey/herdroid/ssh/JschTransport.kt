@@ -13,6 +13,8 @@ import dev.dickey.herdroid.backend.LinkLost
 import dev.dickey.herdroid.backend.core.LineChannel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.BufferedReader
 import java.io.InputStreamReader
@@ -145,9 +147,26 @@ private class JschSession(private val s: Session) : SshSession {
         val stderr = StringBuilder()
         val out = ch.inputStream
         val inp = ch.outputStream
-        ch.connect(15_000)
+        connectOrRelease(ch)
         Thread { runCatching { err.bufferedReader().forEachLine { if (stderr.length < 2000) stderr.appendLine(it) } } }.apply { isDaemon = true }.start()
         JschByteLink(ch, out, inp, stderr)
+    }
+
+    /**
+     * Connects [ch]; a failed connect, or a caller cancelled while the (uninterruptible) connect ran, disconnects it. Otherwise the
+     * remote process (a TUI attach client) would live on with nobody holding it, and keep the pane at the phone's size.
+     */
+    private suspend fun connectOrRelease(ch: ChannelExec) {
+        var ok = false
+        try {
+            ch.connect(15_000)
+            currentCoroutineContext().ensureActive()
+            ok = true
+        } catch (e: JSchException) {
+            throw LinkLost(friendlyLinkMessage(e.message), e)
+        } finally {
+            if (!ok) runCatching { ch.disconnect() }
+        }
     }
 
     override suspend fun execPty(command: String, cols: Int, rows: Int): ByteLink = withContext(Dispatchers.IO) {
@@ -157,7 +176,7 @@ private class JschSession(private val s: Session) : SshSession {
         ch.setPtyType("xterm-256color", cols, rows, 0, 0)
         val out = ch.inputStream
         val inp = ch.outputStream
-        ch.connect(15_000)
+        connectOrRelease(ch)
         JschByteLink(ch, out, inp, null)
     }
 

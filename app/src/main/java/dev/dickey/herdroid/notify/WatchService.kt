@@ -32,7 +32,13 @@ class WatchService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val c = (application as HerdroidApp).container
         AlertIds.channels(this)
-        ServiceCompat.startForeground(this, AlertIds.WATCH_NOTIFICATION, notification(c.connections.machines.value.count { !it.demo }), type())
+        // Android 12+ refuses this when the system restarts the service from the background: give up quietly, the app keeps running and MainActivity asks again.
+        try {
+            ServiceCompat.startForeground(this, AlertIds.WATCH_NOTIFICATION, notification(c.connections.machines.value.count { !it.demo }), type())
+        } catch (e: Exception) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
         if (job == null) job = c.scope.launch {
             c.connections.machines.map { ms -> ms.count { !it.demo } }.collect { n ->
                 getSystemService(android.app.NotificationManager::class.java).notify(AlertIds.WATCH_NOTIFICATION, notification(n))
@@ -55,7 +61,12 @@ class WatchService : Service() {
             .setContentIntent(PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
             .build()
 
-    override fun onDestroy() { job?.cancel(); job = null; super.onDestroy() }
+    override fun onDestroy() {
+        job?.cancel(); job = null
+        // After the job: a collector that was mid-notify must not put the ongoing notification back.
+        runCatching { getSystemService(android.app.NotificationManager::class.java).cancel(AlertIds.WATCH_NOTIFICATION) }
+        super.onDestroy()
+    }
 
     companion object {
         /** Starts or stops the service. Android refuses to start a foreground service from the background: that is not an error here, the app just keeps running as before. */

@@ -55,5 +55,8 @@ class TuiWireTest {
         assertTrue(PromptShape.classify("a\nb\nProceed?\n ❯ 1. Yes\n   2. No\n") is PromptShape.Numbered)
         assertEquals(PromptShape.Free, PromptShape.classify("1. first step\n2. second step\nnow I will write code\nmore\nmore\nmore"))
         assertEquals(PromptShape.Free, PromptShape.classify(""))
+        assertTrue(PromptShape.classify("Which branch?\n 1. main\n 2. develop\n") is PromptShape.Menu)
+        assertTrue(PromptShape.classify("Delete it?\n ❯ 1. Yes\n   2. Yes, and don't ask again\n   3. No, and tell Claude what to do differently (esc)\n") is PromptShape.Numbered)
+        assertTrue("yes with no no-option is not a permission", PromptShape.classify("Choose\n 1. Yes\n 2. Maybe\n") is PromptShape.Menu)
     }
 }

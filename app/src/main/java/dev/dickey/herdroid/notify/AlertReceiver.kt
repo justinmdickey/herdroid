@@ -19,7 +19,7 @@ class AlertReceiver : BroadcastReceiver() {
             else -> return
         }
         val ref = intent.getStringExtra(AlertIds.EXTRA_REF)?.let(AgentRef::decode) ?: return
-        val token = BlockToken(intent.getLongExtra(AlertIds.EXTRA_TURN, -1), intent.getIntExtra(AlertIds.EXTRA_EPISODE, -1))
+        val token = AlertIds.tokenOf(intent)
         val title = intent.getStringExtra(AlertIds.EXTRA_TITLE).orEmpty()
         val text = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(AlertIds.KEY_REPLY)?.toString().orEmpty()
         val c = (context.applicationContext as HerdroidApp).container
@@ -35,7 +35,10 @@ class AlertReceiver : BroadcastReceiver() {
                     is AlertOutcome.Failed -> outcome.message
                     null -> "No answer yet. It may still go through: open the agent to check."
                 }
-                c.notifier.result(ref, title, line)
+                when (val f = AlertFollowUp.after(outcome, line, ref, { r -> c.connections.rows.value.firstOrNull { it.ref == r } }, { c.alertEngine.tracker.token(it) })) {
+                    is FollowUp.Result -> c.notifier.result(ref, title, f.line)
+                    is FollowUp.Repost -> c.notifier.blocked(f.row, f.token, f.note)
+                }
             } finally {
                 pending.finish()
             }

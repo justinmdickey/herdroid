@@ -26,6 +26,11 @@ data class Agent(
     /** Goes up every time a turn ends. */
     val turn: Long = 0,
     val live: Boolean = true,
+    /**
+     * Identifies WHICH prompt a blocked agent is on, so a different prompt is told apart from the same one seen again after a reconnect.
+     * herdr-core: the status time plus the message. Herdr TUI: its state-change counter plus the question read off the screen.
+     */
+    val promptKey: String = "",
 ) {
     val ref: AgentRef get() = AgentRef(machineId, id)
 }
@@ -85,4 +90,7 @@ class CallTimeout(message: String) : BackendException(message)
 class RpcFailure(val kind: String, message: String, val hint: String = "", val code: Int = 0) : BackendException(message)
 
 /** The server is older or newer than this client understands. */
+/** An action meant for one prompt found the agent on something else; nothing was sent. */
+class PromptChanged(message: String) : BackendException(message)
+
 class Unsupported(message: String) : BackendException(message)

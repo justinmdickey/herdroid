@@ -115,6 +115,7 @@ class TerminalTable {
                 sinceMs = t.statusMs,
                 turn = t.turn,
                 live = t.state == "live",
+                promptKey = if (state == AgentState.Blocked) "${t.statusMs}|${s?.msg.orEmpty()}" else "",
             )
         }
     }

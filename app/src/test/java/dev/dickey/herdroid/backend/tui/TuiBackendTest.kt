@@ -112,6 +112,27 @@ class TuiBackendTest {
         assertEquals(listOf("1", "esc"), r.server.sent("pane.send_keys").map { it["keys"]!!.jsonArray.single().jsonPrimitive.content })
     }
 
+    @Test fun `approve and deny send nothing when the screen no longer shows a prompt`() = runTest {
+        val r = Rig(this)
+        r.pane(FakePane("w1:p1", "blocked", screen = "Edit file?\nOverwrite config.toml (y/n)"))
+        r.settle()
+        // the prompt was answered at the keyboard and the pane now shows free-form text, though the cached shape still says yes/no
+        r.server.panes["w1:p1"]!!.screen = "What should the migration be called"
+        for (act in listOf<suspend () -> Unit>({ r.backend.approve("w1:p1") }, { r.backend.deny("w1:p1") })) {
+            try { act(); fail("expected PromptChanged") } catch (e: dev.dickey.herdroid.backend.PromptChanged) { }
+        }
+        assertTrue(r.server.sent("pane.send_keys").isEmpty())
+    }
+
+    @Test fun `a numbered menu that is not a permission question is a question, not an approve`() = runTest {
+        val r = Rig(this)
+        r.pane(FakePane("w1:p1", "blocked", screen = "Which branch should I use?\n  1. main\n  2. develop\n  3. release\n"))
+        r.settle()
+        assertEquals(BlockedKind.Question, r.backend.agents.value.single().kind)
+        try { r.backend.approve("w1:p1"); fail("expected PromptChanged") } catch (e: dev.dickey.herdroid.backend.PromptChanged) { }
+        assertTrue(r.server.sent("pane.send_keys").isEmpty())
+    }
+
     @Test fun `an unrecognised blocked screen is a generic needs-you with no approve`() = runTest {
         val r = Rig(this)
         r.pane(FakePane("w1:p1", "blocked", screen = "What should the migration be called"))

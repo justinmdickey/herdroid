@@ -26,6 +26,12 @@ class RepoHygieneTest {
         assertTrue("personal names or hostnames in: $offenders", offenders.isEmpty())
     }
 
+    @Test fun `no machine names of the maintainer's setup appear anywhere`() {
+        val names = Regex("""ghost|tail4fe|jarvis|nimbus|erisdor""", RegexOption.IGNORE_CASE)
+        val offenders = scanned.filter { names.containsMatchIn(it.readText()) }
+        assertTrue("home machine names in: $offenders", offenders.isEmpty())
+    }
+
     @Test fun `manifest turns off backup and device-transfer extraction`() {
         val m = file("app/src/main/AndroidManifest.xml").readText()
         assertTrue(m.contains("""android:allowBackup="false""""))

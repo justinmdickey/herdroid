@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Idempotent: adds what the pinned CI base image lacks. Run as a CI step and by ci/Dockerfile,
-# so Ghost and CI have identical toolchains.
+# so the build host and CI have identical toolchains.
 set -euo pipefail
 
 NODE_VERSION=v22.23.5

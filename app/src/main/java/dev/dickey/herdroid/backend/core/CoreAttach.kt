@@ -52,6 +52,9 @@ object CoreAttach {
                 hello.error?.let { throw if (it.kind in REFUSED || it.code == -32601) Unsupported(it.message.ifBlank { "The server refused this client" }) else RpcFailure(it.kind, it.message, it.hint, it.code) }
                 val gen = ((hello.result as? JsonObject)?.get("generation") as? JsonPrimitive)?.content?.toIntOrNull()
                 if (gen != 1) throw Unsupported("server speaks protocol generation $gen")
+                // A server that ignores `framed` would answer the attach with plain lines and the screen would never come up.
+                val framed = ((hello.result as? JsonObject)?.get("framed") as? JsonPrimitive)?.content == "true"
+                if (!framed) throw Unsupported("This server cannot stream the terminal")
 
                 link.write(Frames.encode(0, FrameKind.DATA, attachRequest(2, terminal, cols, rows).toByteArray()))
                 val early = ArrayList<Frame>()

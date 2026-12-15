@@ -41,7 +41,7 @@ class AlertTrackerTest {
     @Test fun `a reconnect that brings the same blocked agent back as new objects does not alert again`() {
         val t = AlertTracker()
         t.observe(listOf(blocked))
-        // new backend, new list instance, state unchanged
+        // new backend, new list instance, same prompt (promptKey is what identifies the prompt; sinceMs is only a display stamp)
         val again = listOf(blocked.copy(agent = blocked.agent.copy(sinceMs = 99_999)))
         assertTrue(t.observe(again).isEmpty())
         assertTrue(t.observe(again).isEmpty())
@@ -54,6 +54,18 @@ class AlertTrackerTest {
         assertNull(t.token(AgentRef("m1", "t1")))
         val second = (t.observe(listOf(blocked)).single() as AlertEvent.Blocked).token
         assertEquals(first.turn, second.turn); assertTrue(second.episode > first.episode)
+    }
+
+    @Test fun `blocked on prompt A then prompt B with no gap in between is a new alert and invalidates A's token`() {
+        val t = AlertTracker()
+        val a = blocked.copy(agent = blocked.agent.copy(message = "A", promptKey = "100|A"))
+        val b = blocked.copy(agent = blocked.agent.copy(message = "B", promptKey = "200|B"))
+        val first = (t.observe(listOf(a)).single() as AlertEvent.Blocked).token
+        val second = (t.observe(listOf(b)).single() as AlertEvent.Blocked)
+        assertEquals("B", second.row.agent.message)
+        assertTrue(first != second.token)
+        assertEquals(second.token, t.token(AgentRef("m1", "t1")))
+        assertTrue("B seen again is not news", t.observe(listOf(b)).isEmpty())
     }
 
     @Test fun `an agent that was blocked and disappears is cleared`() {
@@ -138,6 +150,18 @@ class AlertActionsTest {
         assertTrue(b.calls.isEmpty())
     }
 
+    @Test fun `the old notification's approve does nothing once the agent asks something else`() = runTest {
+        val t = AlertTracker()
+        val a = blocked.copy(agent = blocked.agent.copy(promptKey = "100|A"))
+        val b = blocked.copy(agent = blocked.agent.copy(promptKey = "200|B"))
+        val old = (t.observe(listOf(a)).single() as AlertEvent.Blocked).token
+        t.observe(listOf(b))
+        val rec = Recording()
+        val actions = AlertActions({ b }, { t.token(it) }, { rec })
+        assertEquals(AlertOutcome.Changed, actions.perform(AlertAction.Approve, ref, old))
+        assertTrue(rec.calls.isEmpty())
+    }
+
     @Test fun `reply sends the text into the blocked agent, forced, only if still current`() = runTest {
         val b = Recording()
         val q = row(state = AgentState.Blocked, kind = BlockedKind.Question)
@@ -186,5 +210,27 @@ class AlertEngineTest {
         val n = sink.log.size
         rows.value = listOf(row(state = AgentState.Working)); runCurrent()
         assertEquals(n, sink.log.size)
+    }
+}
+
+class AlertFollowUpTest {
+    private val ref = AgentRef("m1", "t1")
+    private val tok = BlockToken(1, 3)
+
+    @Test fun `a sent action ends the alert with a result line`() {
+        val f = AlertFollowUp.after(AlertOutcome.Sent(AlertAction.Approve), "Approved", ref, { blocked }, { tok })
+        assertEquals(FollowUp.Result("Approved"), f)
+    }
+
+    @Test fun `a failed action on a still blocked agent puts the actionable alert back`() {
+        for (o in listOf(AlertOutcome.NotConnected, AlertOutcome.Changed, AlertOutcome.Failed("x"), null)) {
+            val f = AlertFollowUp.after(o, "line", ref, { blocked }, { tok })
+            assertEquals(FollowUp.Repost(blocked, tok, "line"), f)
+        }
+    }
+
+    @Test fun `once the agent is no longer blocked only the result line remains`() {
+        assertEquals(FollowUp.Result("line"), AlertFollowUp.after(AlertOutcome.Changed, "line", ref, { row(state = AgentState.Working) }, { null }))
+        assertEquals(FollowUp.Result("line"), AlertFollowUp.after(AlertOutcome.NotConnected, "line", ref, { null }, { null }))
     }
 }

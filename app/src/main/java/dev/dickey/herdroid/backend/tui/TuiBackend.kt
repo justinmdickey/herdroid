@@ -216,15 +216,19 @@ class TuiBackend(
 
     /** Reads the screen again at the moment of the tap, so the key matches the prompt that is there now. */
     override suspend fun approve(id: String) {
-        sendKeys(id, listOf(when (shapeNow(id)) { is PromptShape.YesNo -> "y"; else -> "1" }))
+        sendKeys(id, listOf(when (answerableShape(id)) { is PromptShape.YesNo -> "y"; else -> "1" }))
     }
 
     override suspend fun deny(id: String) {
-        sendKeys(id, listOf(when (shapeNow(id)) { is PromptShape.YesNo -> "n"; else -> "esc" }))
+        sendKeys(id, listOf(when (answerableShape(id)) { is PromptShape.YesNo -> "n"; else -> "esc" }))
     }
 
-    private suspend fun shapeNow(id: String): PromptShape =
-        runCatching { PromptShape.classify(read(id, "recent", 30).text) }.getOrElse { prompts[id] ?: PromptShape.Free }
+    /** The prompt on screen right now, read fresh. Throws unless it is one a key answers: a stale cache or a free-form screen must never get a "1" or an Esc. */
+    private suspend fun answerableShape(id: String): PromptShape {
+        val shape = PromptShape.classify(read(id, "recent", 30).text)
+        if (shape is PromptShape.YesNo || shape is PromptShape.Numbered) return shape
+        throw PromptChanged("The agent is no longer asking a yes or no question")
+    }
 
     /** No "start agent" call exists without a pane, so: a new workspace (not focused), then the command typed into its pane. */
     override suspend fun startAgent(spec: StartSpec): String {

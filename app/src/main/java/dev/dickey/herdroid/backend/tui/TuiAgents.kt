@@ -36,9 +36,10 @@ internal class TuiAgents(private val machineId: String, private val nowMs: () ->
                 cwd = a.foregroundCwd ?: a.cwd.orEmpty(),
                 state = state,
                 kind = if (state == AgentState.Blocked) kind(shape) else null,
-                message = when (shape) { is PromptShape.YesNo -> shape.question; is PromptShape.Numbered -> shape.question; else -> "" },
+                message = when (shape) { is PromptShape.YesNo -> shape.question; is PromptShape.Numbered -> shape.question; is PromptShape.Menu -> shape.question; else -> "" },
                 sinceMs = since,
                 turn = a.completionSeq ?: 0,
+                promptKey = if (state == AgentState.Blocked) "${a.stateChangeSeq}|${when (shape) { is PromptShape.YesNo -> shape.question; is PromptShape.Numbered -> shape.question; is PromptShape.Menu -> shape.question; else -> "" }}" else "",
             )
         }
     }
@@ -55,6 +56,7 @@ internal class TuiAgents(private val machineId: String, private val nowMs: () ->
         /** Approve/Deny only appear for a prompt this client can answer with keys; everything else is [BlockedKind.Other]: "needs you". */
         fun kind(shape: PromptShape?): BlockedKind = when (shape) {
             is PromptShape.YesNo, is PromptShape.Numbered -> BlockedKind.Permission
+            is PromptShape.Menu -> BlockedKind.Question
             else -> BlockedKind.Other
         }
     }

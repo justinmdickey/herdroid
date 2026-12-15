@@ -51,6 +51,8 @@ class FakeCoreServer(private val scope: CoroutineScope) {
     var seq = 0L
     /** The real core refuses a hello for another generation with an error (kind unsupported_generation), it does not answer. */
     var refuseHello: String? = null
+    /** What the framed-mode hello answers for `framed`. */
+    var helloFramed: Boolean = true
     /** When set, `terminal.send` is held until this completes, like a core waiting out a desk draft. */
     var holdSend: CompletableDeferred<Unit>? = null
     /** Every request received: method to params, in order. */
@@ -107,7 +109,7 @@ class FakeCoreServer(private val scope: CoroutineScope) {
         framedLines += hello
         val hid = CoreJson.parseToJsonElement(hello).jsonObject["id"]!!
         if (refuseHello != null) { l.serverWrite((reply(hid, null, refuseHello) + "\n").toByteArray()); return }
-        l.serverWrite((reply(hid, buildJsonObject { put("generation", 1); put("version", "0.4.0"); put("framed", true); put("features", JsonArray(emptyList())) }, null) + "\n").toByteArray())
+        l.serverWrite((reply(hid, buildJsonObject { put("generation", 1); put("version", "0.4.0"); put("framed", helloFramed); put("features", JsonArray(emptyList())) }, null) + "\n").toByteArray())
         while (true) {
             val f = takeFrame() ?: return
             frames += f
