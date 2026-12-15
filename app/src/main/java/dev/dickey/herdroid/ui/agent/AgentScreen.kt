@@ -59,8 +59,8 @@ import dev.dickey.herdroid.ui.theme.TextSecondary
 import dev.dickey.herdroid.ui.theme.Track
 import dev.dickey.herdroid.ui.theme.Warning
 
-/** The live terminal view is a later phase. Flip this when it lands; the button is already wired in [AgentContent]. */
-const val SHOW_LIVE_TERMINAL = false
+/** The Terminal button on the Agent screen; it also needs a server that can attach ([AgentUi.canTerminal]). */
+const val SHOW_LIVE_TERMINAL = true
 
 /** The quick keys, in the order of the row. Labels are what the user reads, [keys] what the server is sent. */
 val QuickKeys: List<Pair<String, String>> = listOf(
@@ -80,6 +80,8 @@ data class AgentUi(
     val nowMs: Long = 0,
     /** A send is in flight: Send is off until it answers, so a slow answer cannot become a second prompt. */
     val sending: Boolean = false,
+    /** The connection's backend can open a live terminal. */
+    val canTerminal: Boolean = false,
 )
 
 class AgentCallbacks(
@@ -102,7 +104,7 @@ fun AgentContent(ui: AgentUi, cb: AgentCallbacks) {
     Column(Modifier.fillMaxSize()) {
         var menu by remember { mutableStateOf(false) }
         ScreenHeader(row?.agent?.name ?: "Agent", row?.machineName, onBack = cb.onBack) {
-            if (SHOW_LIVE_TERMINAL) IconAction(HerdroidIcons.Terminal, "Live terminal", enabled = ui.connected, onClick = cb.onLiveTerminal)
+            if (SHOW_LIVE_TERMINAL && ui.canTerminal) IconAction(HerdroidIcons.Terminal, "Live terminal", enabled = ui.connected, onClick = cb.onLiveTerminal)
             Box {
                 IconAction(HerdroidIcons.More, "More") { menu = true }
                 DropdownMenu(menu, { menu = false }, containerColor = Raised) {

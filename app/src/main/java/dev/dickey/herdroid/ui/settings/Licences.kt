@@ -20,6 +20,8 @@ object Licences {
         LicenceEntry("OkHttp", "Apache 2.0"),
         LicenceEntry("JSch (mwiede fork)", "BSD"),
         LicenceEntry("Bouncy Castle", "MIT"),
+        LicenceEntry("ConnectBot termlib", "Apache 2.0"),
+        LicenceEntry("libvterm", "MIT"),
         LicenceEntry("Inter typeface", "SIL OFL 1.1"),
     )
 }

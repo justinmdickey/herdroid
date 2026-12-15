@@ -105,6 +105,9 @@ dependencies {
     implementation(libs.jsch)
     implementation(libs.bouncycastle)
 
+    // Live terminal: ConnectBot's Compose terminal view (libvterm over JNI), Apache-2.0.
+    implementation(libs.termlib)
+
     testImplementation(libs.junit)
     testImplementation(libs.okhttp.mockwebserver3)
     testImplementation(libs.kotlinx.coroutines.test)

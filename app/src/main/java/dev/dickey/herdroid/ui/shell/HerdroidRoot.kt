@@ -79,7 +79,11 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
     val p = pushed
     if (p != null) {
         when {
-            p.startsWith("agent:") -> AgentRef.decode(p.removePrefix("agent:"))?.let { AgentRoute(it) { pushed = null } } ?: run { pushed = null }
+            p.startsWith("agent:") -> AgentRef.decode(p.removePrefix("agent:"))?.let { r -> AgentRoute(r, onBack = { pushed = null }, onTerminal = { pushed = "terminal:" + r.encode() }) } ?: run { pushed = null }
+            p.startsWith("terminal:") -> AgentRef.decode(p.removePrefix("terminal:"))?.let { r ->
+                BackHandler { pushed = "agent:" + r.encode() }
+                dev.dickey.herdroid.ui.terminal.TerminalRoute(r) { pushed = "agent:" + r.encode() }
+            } ?: run { pushed = null }
             p.startsWith("machine:") -> MachineEditScreen(p.removePrefix("machine:").takeIf { it != "new" }, onBack = { pushed = null }, onShowKey = { pushed = "key" })
             p == "key" -> KeyScreen { pushed = null }
         }

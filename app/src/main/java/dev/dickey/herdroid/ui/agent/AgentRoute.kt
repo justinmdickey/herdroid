@@ -20,7 +20,7 @@ import kotlinx.coroutines.launch
 
 /** The live Agent screen: reads the agent and its screen from the connection, keeps the draft, runs the actions. */
 @Composable
-fun AgentRoute(ref: AgentRef, onBack: () -> Unit) {
+fun AgentRoute(ref: AgentRef, onBack: () -> Unit, onTerminal: () -> Unit = {}) {
     val c = LocalContainer.current
     val scope = rememberCoroutineScope()
     val rows by c.connections.rows.collectAsState()
@@ -35,6 +35,7 @@ fun AgentRoute(ref: AgentRef, onBack: () -> Unit) {
     var notice by remember(ref) { mutableStateOf<String?>(null) }
     var needsForce by remember(ref) { mutableStateOf(false) }
     var sending by remember(ref) { mutableStateOf(false) }
+    val canTerminal = c.connections.backend(ref.machineId)?.canAttach == true
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     val latestDraft by rememberUpdatedState(draft)
 
@@ -85,9 +86,10 @@ fun AgentRoute(ref: AgentRef, onBack: () -> Unit) {
     }
 
     AgentContent(
-        AgentUi(row, screen, connected, draft, if (sending) "Sending…" else notice, needsForce && !sending, now, sending),
+        AgentUi(row, screen, connected, draft, if (sending) "Sending…" else notice, needsForce && !sending, now, sending, canTerminal = canTerminal),
         AgentCallbacks(
             onBack = onBack,
+            onLiveTerminal = onTerminal,
             onDraft = { draft = it; if (notice != null) { notice = null; needsForce = false } },
             onSend = { send(false) },
             onSendAnyway = { send(true) },

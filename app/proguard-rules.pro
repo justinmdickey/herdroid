@@ -30,3 +30,7 @@
 
 # Components the system instantiates by name from the manifest.
 -keep class dev.dickey.herdroid.update.UpdateInstallReceiver { <init>(); }
+
+# Live terminal (ConnectBot termlib): its JNI layer finds Kotlin classes, fields and methods by name.
+-keep class org.connectbot.terminal.** { *; }
+-dontwarn org.connectbot.terminal.**

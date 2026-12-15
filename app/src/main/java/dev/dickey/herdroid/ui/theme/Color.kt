@@ -69,3 +69,17 @@ private val groundArgb: Int get() = palette.background
 val AccentDim: Color get() = Color(AccentColor.shade(AccentState.argb, AccentColor.DIM, groundArgb))
 
 val PillRadius = 17.dp
+
+/** The live terminal is dark in both themes (programs draw for dark terminals); colours as ARGB ints so a JVM test can pin them. */
+object TerminalPalette {
+    const val BACKGROUND = 0xFF000000.toInt()
+    const val FOREGROUND = 0xFFE6E6E6.toInt()
+    const val SELECTION = 0xFF3B4C6B.toInt()
+    /** ANSI 0-7 then bright 8-15. */
+    val ANSI = intArrayOf(
+        0xFF1E1E1E.toInt(), 0xFFE06C75.toInt(), 0xFF7FD18B.toInt(), 0xFFE5C07B.toInt(),
+        0xFF6CA8F0.toInt(), 0xFFC678DD.toInt(), 0xFF56B6C2.toInt(), 0xFFCFCFCF.toInt(),
+        0xFF6B6B6B.toInt(), 0xFFFF8A94.toInt(), 0xFF9BE8A6.toInt(), 0xFFF5D48F.toInt(),
+        0xFF8FC1FF.toInt(), 0xFFDB9BF0.toInt(), 0xFF7ADBE6.toInt(), 0xFFFFFFFF.toInt(),
+    )
+}

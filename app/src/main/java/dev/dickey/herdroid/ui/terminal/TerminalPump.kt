@@ -1,0 +1,95 @@
+package dev.dickey.herdroid.ui.terminal
+
+import dev.dickey.herdroid.backend.BackendException
+import dev.dickey.herdroid.backend.TerminalSession
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+sealed interface TermState {
+    /** Waiting for the view's size, or for the server to answer. */
+    data object Connecting : TermState
+    data object Live : TermState
+    /** The program ended or the stream was closed by the server; [reason] is the server's word for it ("exited", ...) or null. */
+    data class Ended(val reason: String?) : TermState
+    data class Failed(val message: String) : TermState
+}
+
+/**
+ * Glue between a view and a [TerminalSession], free of Android so a JVM test can drive it: opens the session at the size the
+ * view reports first, pours output into [sink], forwards later size changes once each, and closes everything on [close].
+ * [reconnect] starts over (the next [onSize] opens a fresh session).
+ */
+class TerminalPump(
+    private val scope: CoroutineScope,
+    private val open: suspend (cols: Int, rows: Int) -> TerminalSession,
+    private val sink: (ByteArray) -> Unit,
+) {
+    private val _state = MutableStateFlow<TermState>(TermState.Connecting)
+    val state: StateFlow<TermState> = _state.asStateFlow()
+
+    private val lock = Mutex()
+    private var job: Job? = null
+    @Volatile private var session: TerminalSession? = null
+    private var size: Pair<Int, Int>? = null
+    private var sent: Pair<Int, Int>? = null
+    private var generation = 0
+
+    /** The view's size in cells. The first call opens the session at that size. */
+    fun onSize(cols: Int, rows: Int) {
+        if (cols <= 0 || rows <= 0) return
+        val first = size == null
+        size = cols to rows
+        if (first) start()
+        else session?.let { s -> if (sent != size) { sent = size; scope.launch { runCatching { s.resize(cols, rows) } } } }
+    }
+
+    private fun start() {
+        val (cols, rows) = size ?: return
+        val gen = ++generation
+        _state.value = TermState.Connecting
+        job = scope.launch {
+            var s: TerminalSession? = null
+            try {
+                s = open(cols, rows)
+                if (gen != generation) { s.close(); return@launch }
+                session = s; sent = cols to rows
+                // The view may have changed size while the attach was in flight.
+                size?.let { if (it != sent) { sent = it; s.resize(it.first, it.second) } }
+                _state.value = TermState.Live
+                s.output.collect { sink(it) }
+                if (gen == generation) _state.value = TermState.Ended(s.endReason)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: BackendException) {
+                if (gen == generation) _state.value = TermState.Failed(e.message ?: "Connection failed")
+            } catch (e: Exception) {
+                if (gen == generation) _state.value = TermState.Failed(e.message ?: "Connection failed")
+            } finally {
+                if (session === s) session = null
+                s?.close()
+            }
+        }
+    }
+
+    fun write(bytes: ByteArray) {
+        val s = session ?: return
+        scope.launch { lock.withLock { runCatching { s.write(bytes) } } }
+    }
+
+    fun reconnect() {
+        job?.cancel(); session?.close(); session = null; sent = null
+        if (size != null) start()
+    }
+
+    fun close() {
+        generation++
+        job?.cancel(); session?.close(); session = null
+    }
+}
