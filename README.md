@@ -32,7 +32,7 @@ Works and tested: both backends (herdr-core and the Herdr terminal app, with aut
 
 Not planned: cloud accounts or relays.
 
-Not verified: behaviour against every Herdr version other than herdr-core 0.1.23 and Herdr 0.9.5 (the live terminal and alerts were exercised on an emulator against both, real servers), Windows hosts, hosts with SSH certificates or jump hosts.
+Verified on an emulator against real servers (herdr-core 0.1.23, Herdr TUI 0.9.5): on the minified release build, the live terminal on both (open, typing, Enter), Ctrl+C and rotate on core, and Approve from a notification on core; on the debug build, the TUI terminal's arrows, 1/2/3, Ctrl+C and rotate. Not verified: touch scrollback, long-press select and copy, pinch zoom, close and reopen, Approve from a notification on the TUI, other Herdr versions, Windows hosts, hosts with SSH certificates or jump hosts.
 
 ## Notifications and battery
 
