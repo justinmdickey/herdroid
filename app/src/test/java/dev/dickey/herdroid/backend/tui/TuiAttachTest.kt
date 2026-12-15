@@ -29,7 +29,7 @@ class TuiAttachTest {
     @Test fun `runs herdr agent attach on a pty of the viewer's size`() = runBlocking {
         val r = Rig()
         backend(r).attach("w1:p2", 62, 31).close()
-        assertTrue(r.command, r.command.contains("exec herdr agent attach w1:p2"))
+        assertTrue(r.command, r.command.contains("exec herdr agent attach --takeover w1:p2"))
         assertTrue(r.command.startsWith("sh -c '"))
         assertEquals(62 to 31, r.cols to r.rows)
     }
