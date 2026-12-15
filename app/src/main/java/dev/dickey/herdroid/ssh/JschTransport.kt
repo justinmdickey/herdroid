@@ -60,7 +60,7 @@ class JschTransport : SshTransport {
         seen.changed && seen.key != null -> HostKeyChanged(seen.fingerprint, seen.key!!)
         seen.unknown && seen.key != null -> HostKeyUnknown(seen.fingerprint, seen.key!!)
         e.message?.contains("Auth", true) == true -> AuthFailed("Sign-in refused")
-        else -> LinkLost(e.message ?: "SSH failed", e)
+        else -> LinkLost(friendlyLinkMessage(e.message), e)
     }
 
     private class Seen { var key: String? = null; var fingerprint: String = ""; var unknown = false; var changed = false }
@@ -146,7 +146,7 @@ private class ExecLines(
     /** A blocked socket read cannot be interrupted, so cancelling the caller closes the channel, which ends the read. */
     override suspend fun readLine(): String? {
         val read = ioScope.async {
-            val line = try { reader.readLine() } catch (e: Exception) { throw LinkLost(e.message ?: "read failed", e) }
+            val line = try { reader.readLine() } catch (e: Exception) { throw LinkLost(friendlyLinkMessage(e.message), e) }
             if (line == null) {
                 val msg = stderr.toString().trim()
                 if (msg.isNotEmpty()) throw LinkLost(msg.lines().last())
@@ -165,6 +165,19 @@ private class ExecLines(
     }
 
     override fun close() { runCatching { ch.disconnect() } }
+}
+
+/** JSch's own wording ("Session.connect: java.net.SocketException: Connection reset") turned into words for a status line. */
+internal fun friendlyLinkMessage(raw: String?): String {
+    val m = raw.orEmpty()
+    return when {
+        m.contains("refused", true) -> "Connection refused"
+        m.contains("reset", true) || m.contains("broken pipe", true) || m.contains("closed", true) -> "Connection lost"
+        m.contains("timed out", true) || m.contains("timeout", true) -> "Timed out"
+        m.contains("unreachable", true) || m.contains("UnknownHost", true) -> "Host not reachable"
+        m.isBlank() -> "SSH failed"
+        else -> m.substringAfterLast(": ").take(80)
+    }
 }
 
 /** The pinned "<type> <base64>" as a JSch HostKey, or null when nothing is pinned or the text is malformed. */

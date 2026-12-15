@@ -68,4 +68,10 @@ class AgentActionsTest {
         val r = AgentActions({ b }, "t1").send("x")
         assertFalse(r.ok); assertTrue(r.notice!!.contains("may still"))
     }
+
+    @Test fun `the local guard stops a send into a blocked agent unless forced`() {
+        assertTrue(sendGuard(agentBlocked = true, force = false)!!.needsForce)
+        assertEquals(null, sendGuard(agentBlocked = true, force = true))
+        assertEquals(null, sendGuard(agentBlocked = false, force = false))
+    }
 }

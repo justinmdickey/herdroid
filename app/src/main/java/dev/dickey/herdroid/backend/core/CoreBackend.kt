@@ -184,7 +184,7 @@ class CoreBackend(
         }
         SendResult.Sent
     } catch (e: RpcFailure) {
-        if (e.kind == "blocked") SendResult.Refused(e.hint.ifBlank { e.message.orEmpty() }) else throw e
+        if (e.kind == "blocked") SendResult.Refused(dev.dickey.herdroid.backend.BLOCKED_NOTICE) else throw e
     }
 
     override suspend fun sendKeys(id: String, keys: List<String>) {

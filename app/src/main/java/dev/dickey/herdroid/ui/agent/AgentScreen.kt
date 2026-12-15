@@ -138,9 +138,11 @@ fun AgentContent(ui: AgentUi, cb: AgentCallbacks) {
         }
         val permission = row?.agent?.let { it.state == AgentState.Blocked && it.kind == BlockedKind.Permission } == true
         if (permission) {
+            // Light-theme success/error fills are dark: white text there, black on the bright dark-theme fills.
+            val onSolid = if (dev.dickey.herdroid.ui.theme.ThemeState.isDark) androidx.compose.ui.graphics.Color.Black else androidx.compose.ui.graphics.Color.White
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SolidButton("Approve", Modifier.weight(1f), fill = Success, onFill = androidx.compose.ui.graphics.Color.Black, enabled = ui.connected, onClick = cb.onApprove)
-                SolidButton("Deny", Modifier.weight(1f), fill = Error, onFill = androidx.compose.ui.graphics.Color.Black, enabled = ui.connected, onClick = cb.onDeny)
+                SolidButton("Approve", Modifier.weight(1f), fill = Success, onFill = onSolid, enabled = ui.connected, onClick = cb.onApprove)
+                SolidButton("Deny", Modifier.weight(1f), fill = Error, onFill = onSolid, enabled = ui.connected, onClick = cb.onDeny)
             }
         }
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

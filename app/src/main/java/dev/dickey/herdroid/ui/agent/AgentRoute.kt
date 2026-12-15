@@ -13,6 +13,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import dev.dickey.herdroid.LocalContainer
 import dev.dickey.herdroid.backend.AgentRef
+import dev.dickey.herdroid.backend.AgentState
 import dev.dickey.herdroid.conn.LinkState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -65,6 +66,7 @@ fun AgentRoute(ref: AgentRef, onBack: () -> Unit) {
     fun send(force: Boolean) {
         if (sending) return
         val sent = draft.trim()
+        sendGuard(row?.agent?.state == AgentState.Blocked, force)?.let { notice = it.notice; needsForce = true; return }
         sending = true
         scope.launch {
             try {

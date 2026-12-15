@@ -51,6 +51,9 @@ data class AgentRow(val agent: Agent, val machineName: String) {
 /** The text of an agent's screen, as read just now. */
 data class ScreenText(val text: String, val complete: Boolean = true)
 
+/** What the guard says when typing would answer a prompt. The core's own hint is a command-line one, so the app words it itself. */
+const val BLOCKED_NOTICE = "It is waiting on a prompt. Typing now would answer it."
+
 /** What a send did. [Refused] is the guard: the program is blocked and [force] was not set. */
 sealed interface SendResult {
     data object Sent : SendResult

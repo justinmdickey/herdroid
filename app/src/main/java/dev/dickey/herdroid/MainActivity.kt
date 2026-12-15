@@ -11,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -31,6 +32,13 @@ class MainActivity : ComponentActivity() {
         deepLink = parse(intent)
         val container = (application as HerdroidApp).container
         setContent {
+            val dark = ThemeState.isDark
+            // Bar icons follow the in-app theme, not the phone's: dark icons on the light theme.
+            DisposableEffect(dark) {
+                val style = if (dark) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                enableEdgeToEdge(style, style)
+                onDispose {}
+            }
             HerdroidTheme {
                 Box(Modifier.fillMaxSize().background(Background).safeDrawingPadding()) {
                     HerdroidRoot(container, deepLink) { deepLink = null }

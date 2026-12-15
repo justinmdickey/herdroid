@@ -66,4 +66,12 @@ class IdentityTest {
         assertEquals("ssh-ed25519", pinnedKey(line, "h")!!.type)
         assertEquals(null, pinnedKey(null, "h")); assertEquals(null, pinnedKey("junk", "h")); assertEquals(null, pinnedKey("ssh-rsa " + line.substringAfter(' '), "h"))
     }
+
+    @Test fun `jsch error text becomes a short status`() {
+        assertEquals("Connection lost", friendlyLinkMessage("Session.connect: java.net.SocketException: Connection reset"))
+        assertEquals("Connection refused", friendlyLinkMessage("java.net.ConnectException: Connection refused"))
+        assertEquals("Timed out", friendlyLinkMessage("connect timed out"))
+        assertEquals("SSH failed", friendlyLinkMessage(null))
+        assertEquals("weird thing", friendlyLinkMessage("X: weird thing"))
+    }
 }

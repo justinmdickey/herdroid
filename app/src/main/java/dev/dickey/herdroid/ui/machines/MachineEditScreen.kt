@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import dev.dickey.herdroid.ui.rememberLocalNetworkAsker
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -71,11 +72,13 @@ fun MachineEditScreen(machineId: String?, onBack: () -> Unit, onShowKey: () -> U
     fun commit(m: Machine) {
         scope.launch {
             c.machines.save(m, password = if (auth == AuthMode.Password && password.isNotEmpty()) password else if (auth == AuthMode.Key) "" else null)
+            // A stopped machine (sign-in refused, host key) only retries when asked: saving is that ask.
+            c.connections.reconnect(m.id)
             onBack()
         }
     }
 
-    fun save() {
+    fun doSave() {
         val (h, p) = parsed ?: return
         val moved = existing == null || existing.host != h || existing.port != p
         val m = (existing ?: Machine(MachineStore.newId(), name, h, p, user.trim())).copy(
@@ -90,13 +93,16 @@ fun MachineEditScreen(machineId: String?, onBack: () -> Unit, onShowKey: () -> U
             } catch (e: HostKeyUnknown) {
                 trust = e to m
             } catch (e: LinkLost) {
-                error = "Can't reach $h"
+                error = "Can't reach $h" + (e.message?.takeIf { it.isNotBlank() }?.let { ": $it" } ?: "")
             } catch (e: Exception) {
                 error = e.message ?: "Failed"
             }
             busy = false
         }
     }
+
+    val askLocalNetwork = rememberLocalNetworkAsker(androidx.compose.ui.platform.LocalContext.current)
+    fun save() = askLocalNetwork { doSave() }
 
     Column(Modifier.fillMaxSize()) {
         SettingsHeader(if (existing == null) "Add machine" else "Edit machine", onBack)

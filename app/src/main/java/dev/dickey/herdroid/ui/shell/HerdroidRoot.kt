@@ -22,6 +22,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import dev.dickey.herdroid.ui.rememberLocalNetworkAsker
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -86,6 +87,10 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
     }
 
     val machines by c.connections.machines.collectAsState()
+    // Saved machines on a phone with Android 17: ask for LAN access once, so reconnecting after an update just works.
+    val askLocalNetwork = rememberLocalNetworkAsker(androidx.compose.ui.platform.LocalContext.current)
+    val hasRealMachine = machines.any { !it.demo }
+    LaunchedEffect(hasRealMachine) { if (hasRealMachine) askLocalNetwork { } }
     val status by c.connections.status.collectAsState()
     val rows by c.connections.rows.collectAsState()
     val showAll by c.settings.showAll.collectAsState(initial = false)
