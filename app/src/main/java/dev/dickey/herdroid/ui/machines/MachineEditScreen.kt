@@ -25,6 +25,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.dickey.herdroid.LocalContainer
+import dev.dickey.herdroid.backend.BackendKind
 import dev.dickey.herdroid.backend.LinkLost
 import dev.dickey.herdroid.data.AuthMode
 import dev.dickey.herdroid.data.Machine
@@ -59,6 +60,8 @@ fun MachineEditScreen(machineId: String?, onBack: () -> Unit, onShowKey: () -> U
     var password by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var server by rememberSaveable { mutableStateOf(existing?.server ?: BackendKind.Auto) }
+    var pickServer by remember { mutableStateOf(false) }
     var pickAuth by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var trust by remember { mutableStateOf<Pair<HostKeyUnknown, Machine>?>(null) }
@@ -78,7 +81,7 @@ fun MachineEditScreen(machineId: String?, onBack: () -> Unit, onShowKey: () -> U
         val (h, p) = parsed ?: return
         val moved = existing == null || existing.host != h || existing.port != p
         val m = (existing ?: Machine(MachineStore.newId(), name, h, p, user.trim())).copy(
-            name = name.trim(), host = h, port = p, username = user.trim(), auth = auth,
+            name = name.trim(), host = h, port = p, username = user.trim(), auth = auth, server = server,
             hostKey = if (moved) null else existing?.hostKey,
         )
         busy = true; error = null
@@ -111,6 +114,9 @@ fun MachineEditScreen(machineId: String?, onBack: () -> Unit, onShowKey: () -> U
                 ChoiceRow("Method", if (auth == AuthMode.Key) "SSH key" else "Password") { pickAuth = true }
                 if (auth == AuthMode.Key) OpenRow("Show SSH key", onClick = onShowKey)
             }
+            SettingsSection("Server") {
+                ChoiceRow("Herdr", if (server == BackendKind.Auto) "Auto-detect" else server.label) { pickServer = true }
+            }
             if (auth == AuthMode.Password) {
                 Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
                     SettingsField(password, { password = it }, "Password", placeholder = if (existing?.sealedPassword != null) "Saved. Type to change." else null, secret = true)
@@ -126,6 +132,7 @@ fun MachineEditScreen(machineId: String?, onBack: () -> Unit, onShowKey: () -> U
         }
     }
 
+    if (pickServer) PickerDialog("Herdr", BackendKind.entries, server, { if (it == BackendKind.Auto) "Auto-detect" else it.label }, { server = it }, { pickServer = false }, note = "Auto-detect uses herdr-core when it is installed, else the Herdr TUI.")
     if (pickAuth) PickerDialog("Method", AuthMode.entries, auth, { if (it == AuthMode.Key) "SSH key" else "Password" }, { auth = it }, { pickAuth = false })
     if (confirmDelete && existing != null) {
         ConfirmDialog("Delete ${existing.name}?", "Its saved sign-in and trusted host key go with it.", "Delete", onConfirm = { scope.launch { c.machines.remove(existing.id); onBack() } }, onDismiss = { confirmDelete = false })
