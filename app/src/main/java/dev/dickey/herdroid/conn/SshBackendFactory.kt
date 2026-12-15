@@ -32,7 +32,7 @@ class SshBackendFactory(
             val link = SshTuiLink(session)
             val kind = if (machine.server == BackendKind.Auto) BackendDetector.detect(session, link) else machine.server
             val inner: HerdrBackend = when (kind) {
-                BackendKind.Tui -> TuiBackend(machine.id, link, ptyOpener = dev.dickey.herdroid.backend.PtyOpener { cmd, c, r -> session.execPty(cmd, c, r) })
+                BackendKind.Tui -> TuiBackend(machine.id, link, ptyOpener = dev.dickey.herdroid.backend.PtyOpener { cmd, c, r -> openOwnedPty(::open, machine, cmd, c, r) })
                 else -> CoreBackend(machine.id, CoreLinkOpener { session.exec(CoreCommand.command) }, byteOpener = dev.dickey.herdroid.backend.ByteLinkOpener { session.execBytes(CoreCommand.command) })
             }
             return SessionBackend(inner, session)
@@ -57,4 +57,32 @@ private class SessionBackend(private val inner: HerdrBackend, private val sessio
         runCatching { inner.close() }
         session.close()
     }
+}
+
+/**
+ * A live terminal gets its own SSH connection. Opening a pseudo-terminal channel on the session the Herdr TUI backend keeps busy
+ * (its events stream is always open) made the server drop the whole connection with "message authentication code incorrect",
+ * which took the status feed down with it. The connection is closed together with the link.
+ */
+internal suspend fun openOwnedPty(
+    connect: suspend (Machine) -> SshSession,
+    machine: Machine,
+    command: String,
+    cols: Int,
+    rows: Int,
+): dev.dickey.herdroid.backend.ByteLink {
+    val own = connect(machine)
+    try {
+        return OwnedLink(own.execPty(command, cols, rows), own)
+    } catch (t: Throwable) {
+        runCatching { own.close() }
+        throw t
+    }
+}
+
+private class OwnedLink(private val link: dev.dickey.herdroid.backend.ByteLink, private val session: SshSession) : dev.dickey.herdroid.backend.ByteLink {
+    override suspend fun read(buf: ByteArray) = link.read(buf)
+    override suspend fun write(data: ByteArray) = link.write(data)
+    override suspend fun resize(cols: Int, rows: Int) = link.resize(cols, rows)
+    override fun close() { runCatching { link.close() }; runCatching { session.close() } }
 }
