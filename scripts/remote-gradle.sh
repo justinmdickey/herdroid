@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run Gradle on a remote Docker host that has the Android toolchain image, the way Justin's builds run on his build desktop
+# Run Gradle on a remote Docker host that has the Android toolchain image, the way the maintainer's builds run on a build desktop
 # (never Gradle on the small production server). Generic: set BUILD_HOST (ssh target) and it works on any Docker box.
 #   BUILD_HOST=user@host scripts/remote-gradle.sh testDebugUnitTest
 #   BUILD_HOST=user@host scripts/remote-gradle.sh --tests '*FooTest' testDebugUnitTest      (any Gradle args)
@@ -28,13 +28,13 @@ if [ "$MODE" = ci ]; then
   SEQ="./gradlew --stacktrace clean && ./gradlew --stacktrace testDebugUnitTest && ./gradlew --stacktrace assembleDebug && ./gradlew --stacktrace assembleRelease"
 else
   LIMITS="--memory=8g --cpus=8"
-  SEQ="./gradlew -Dorg.gradle.jvmargs='-Xmx4g -XX:MaxMetaspaceSize=768m' -Dorg.gradle.workers.max=6 -Dorg.gradle.parallel=true -Dorg.gradle.caching=true --stacktrace ${*:-testDebugUnitTest}"
+  SEQ="./gradlew -Dorg.gradle.jvmargs='-Xmx4g -XX:MaxMetaspaceSize=768m' -Dorg.gradle.workers.max=4 --max-workers=4 -Dorg.gradle.parallel=true -Dorg.gradle.caching=true --stacktrace ${*:-testDebugUnitTest}"
 fi
 
 set +e
 { printf 'TAG=%q IMAGE=%q VOLUME=%q RD="$HOME/"%q LIMITS=%q SEQ=%q\n' "$TAG" "$IMAGE" "$VOLUME" "$REMOTE_DIR" "$LIMITS" "$SEQ"
   cat <<'REMOTE'
-exec 9>"$RD/.lock"; flock -w 3600 9 || { echo "could not get the build lock (another build is running)"; exit 99; }   # ONE build at a time
+exec 9>"$HOME/.android-build.lock"; flock -w 3600 9 || { echo "could not get the build lock (another build is running)"; exit 99; }   # ONE build at a time
 EXISTING=$(docker images --format '{{.Repository}}:{{.Tag}}' | grep -m1 ":$TAG$" || true)
 [ -n "$EXISTING" ] && IMAGE=$EXISTING
 docker image inspect "$IMAGE" >/dev/null 2>&1 || docker build -q -t "$IMAGE" "$RD/ci-ctx" || exit 98
