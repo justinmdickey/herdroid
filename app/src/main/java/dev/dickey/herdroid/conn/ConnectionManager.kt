@@ -3,6 +3,7 @@ package dev.dickey.herdroid.conn
 import dev.dickey.herdroid.backend.Agent
 import dev.dickey.herdroid.backend.AgentRow
 import dev.dickey.herdroid.backend.BackendFactory
+import dev.dickey.herdroid.backend.BackendKind
 import dev.dickey.herdroid.backend.HerdrBackend
 import dev.dickey.herdroid.backend.LinkLost
 import dev.dickey.herdroid.backend.RpcFailure
@@ -35,6 +36,8 @@ data class MachineStatus(
     val detail: String = "",
     val latencyMs: Long? = null,
     val version: String = "",
+    /** Which Herdr the machine turned out to run (detected or chosen); null until first connected. */
+    val kind: BackendKind? = null,
     val agents: List<Agent> = emptyList(),
     /** For [LinkState.NeedsTrust] and [LinkState.KeyChanged]: what the host showed. */
     val fingerprint: String = "",
@@ -113,7 +116,7 @@ class ConnectionManager(
                     launch(start = CoroutineStart.UNDISPATCHED) { b.agents.collect { a -> if (b.ready.value) set(m.id) { it.copy(agents = a) } } }
                     launch(start = CoroutineStart.UNDISPATCHED) { b.ready.collect { r -> if (r) { val a = b.agents.value; set(m.id) { it.copy(agents = a) } } } }
                     launch(start = CoroutineStart.UNDISPATCHED) { b.latencyMs.collect { l -> set(m.id) { it.copy(latencyMs = l) } } }
-                    launch(start = CoroutineStart.UNDISPATCHED) { b.serverInfo.collect { i -> if (i != null) { attempt = 0; synchronized(live) { live[m.id] = b }; set(m.id) { it.copy(state = LinkState.Connected, version = i.version, detail = "") } } } }
+                    launch(start = CoroutineStart.UNDISPATCHED) { b.serverInfo.collect { i -> if (i != null) { attempt = 0; synchronized(live) { live[m.id] = b }; set(m.id) { it.copy(state = LinkState.Connected, version = i.version, kind = b.kind, detail = "") } } } }
                 }
                 try { b.run() } finally { feeder.cancel() }
             } catch (e: CancellationException) {

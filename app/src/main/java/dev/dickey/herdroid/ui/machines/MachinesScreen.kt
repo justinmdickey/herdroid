@@ -65,7 +65,7 @@ fun MachinesContent(
         ScreenHeader("Machines") { IconAction(HerdroidIcons.Plus, "Add a machine", onClick = onAdd) }
         if (machines.isEmpty()) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                EmptyState("No machines", "A machine is any computer you can SSH into that runs herdr-core.") {
+                EmptyState("No machines", "A machine is any computer you can SSH into that runs Herdr.") {
                     Column(Modifier.width(240.dp)) { PillButton("Add a machine", onClick = onAdd) }
                 }
             }
@@ -79,7 +79,7 @@ fun MachinesContent(
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text(m.name, color = TextPrimary, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(if (m.demo) "Demo data" else m.target, color = TextSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(if (m.demo) "Demo data" else m.target + (st?.kind?.let { " · ${it.label}" } ?: ""), color = TextSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Spacer(Modifier.height(6.dp))
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Box(Modifier.size(8.dp).clip(CircleShape).background(linkColor(st?.state)))

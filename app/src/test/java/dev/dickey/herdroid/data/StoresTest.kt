@@ -51,7 +51,7 @@ class StoresTest {
         assertEquals("enc:hunter2", m.sealedPassword)
         assertTrue(kv.get(MachineStore.KEY)!!.contains("enc:hunter2")); assertTrue(!kv.get(MachineStore.KEY)!!.contains("\"hunter2\""))
         val back = s.list().single()
-        assertEquals("me@host.example:2222", back.target); assertEquals("hunter2", s.password(back)); assertEquals(BackendKind.Core, back.backend)
+        assertEquals("me@host.example:2222", back.target); assertEquals("hunter2", s.password(back)); assertEquals(BackendKind.Auto, back.server)
         // saving without a password keeps the sealed one; "" removes it
         s.save(back.copy(name = "Renamed")); assertEquals("hunter2", s.password(s.get("a")!!))
         s.save(s.get("a")!!, password = ""); assertNull(s.get("a")!!.sealedPassword)

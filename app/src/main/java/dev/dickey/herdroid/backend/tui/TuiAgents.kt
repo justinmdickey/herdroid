@@ -1,0 +1,61 @@
+package dev.dickey.herdroid.backend.tui
+
+import dev.dickey.herdroid.backend.Agent
+import dev.dickey.herdroid.backend.AgentState
+import dev.dickey.herdroid.backend.BlockedKind
+
+/**
+ * Turns a `session.snapshot` into the shared [Agent] model. The TUI has no clock for state changes (only an ordering number,
+ * `state_change_seq`), so [Agent.sinceMs] is when this client first saw the state: null for what was already there.
+ */
+internal class TuiAgents(private val machineId: String, private val nowMs: () -> Long = System::currentTimeMillis) {
+    private data class Seen(val status: String, val seq: Long, val sinceMs: Long?)
+
+    private val seen = HashMap<String, Seen>()
+
+    fun map(snap: TuiSnapshot, prompts: Map<String, PromptShape>): List<Agent> {
+        val labels = snap.workspaces.associate { it.workspaceId to it.label.orEmpty() }
+        val live = snap.agents.map { it.paneId }.toSet()
+        seen.keys.retainAll(live)
+        return snap.agents.map { a ->
+            val prev = seen[a.paneId]
+            val since = when {
+                prev == null -> null
+                prev.status == a.agentStatus && prev.seq == a.stateChangeSeq -> prev.sinceMs
+                else -> nowMs()
+            }
+            seen[a.paneId] = Seen(a.agentStatus, a.stateChangeSeq, since)
+            val state = state(a.agentStatus)
+            val shape = if (state == AgentState.Blocked) prompts[a.paneId] else null
+            Agent(
+                machineId = machineId,
+                id = a.paneId,
+                name = a.name?.takeIf { it.isNotBlank() } ?: labels[a.workspaceId]?.takeIf { it.isNotBlank() } ?: a.agent ?: a.paneId,
+                task = a.title ?: a.stateLabels[a.agentStatus] ?: a.terminalTitleStripped ?: a.terminalTitle.orEmpty(),
+                app = a.agent ?: a.displayAgent.orEmpty(),
+                cwd = a.foregroundCwd ?: a.cwd.orEmpty(),
+                state = state,
+                kind = if (state == AgentState.Blocked) kind(shape) else null,
+                message = when (shape) { is PromptShape.YesNo -> shape.question; is PromptShape.Numbered -> shape.question; else -> "" },
+                sinceMs = since,
+                turn = a.completionSeq ?: 0,
+            )
+        }
+    }
+
+    companion object {
+        fun state(status: String) = when (status) {
+            TuiStatus.BLOCKED -> AgentState.Blocked
+            TuiStatus.DONE -> AgentState.Done
+            TuiStatus.WORKING -> AgentState.Working
+            TuiStatus.IDLE -> AgentState.Idle
+            else -> AgentState.None
+        }
+
+        /** Approve/Deny only appear for a prompt this client can answer with keys; everything else is [BlockedKind.Other]: "needs you". */
+        fun kind(shape: PromptShape?): BlockedKind = when (shape) {
+            is PromptShape.YesNo, is PromptShape.Numbered -> BlockedKind.Permission
+            else -> BlockedKind.Other
+        }
+    }
+}

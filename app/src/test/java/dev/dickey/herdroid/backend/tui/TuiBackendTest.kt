@@ -1,0 +1,189 @@
+package dev.dickey.herdroid.backend.tui
+
+import dev.dickey.herdroid.backend.AgentState
+import dev.dickey.herdroid.backend.BlockedKind
+import dev.dickey.herdroid.backend.LinkLost
+import dev.dickey.herdroid.backend.RpcFailure
+import dev.dickey.herdroid.backend.SendResult
+import dev.dickey.herdroid.backend.StartSpec
+import dev.dickey.herdroid.backend.Unsupported
+import dev.dickey.herdroid.testing.FakePane
+import dev.dickey.herdroid.testing.FakeTuiServer
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class TuiBackendTest {
+    private class Rig(val scope: TestScope, val timing: TuiTiming = TuiTiming(callTimeoutMs = 5_000, pingEveryMs = 30_000)) {
+        val server = FakeTuiServer(scope.backgroundScope)
+        val backend = TuiBackend("m1", server.opener, timing, nowMs = { scope.testScheduler.currentTime })
+        val job = scope.backgroundScope.async { runCatching { backend.run() }.exceptionOrNull() }
+        fun pane(p: FakePane) { server.panes[p.id] = p }
+    }
+
+    private fun Rig.settle(ms: Long = 1_000) { scope.advanceTimeBy(ms); scope.runCurrent() }
+
+    @Test fun `snapshot becomes agents with mapped state, names and no early empty list`() = runTest {
+        val r = Rig(this)
+        r.pane(FakePane("w1:p1", "working", title = "Refactor auth"))
+        r.pane(FakePane("w1:p2", "done", name = "docs"))
+        r.pane(FakePane("w1:p3", "unknown", agent = null))
+        // Before the first reply nothing is published: no empty list, no server info.
+        runCurrent()
+        assertNull(r.backend.serverInfo.value); assertTrue(r.backend.agents.value.isEmpty())
+        r.settle()
+        val a = r.backend.agents.value.associateBy { it.id }
+        assertEquals(AgentState.Working, a["w1:p1"]!!.state); assertEquals("Refactor auth", a["w1:p1"]!!.task)
+        assertEquals("herdroid", a["w1:p1"]!!.name) // workspace label when the pane has no name
+        assertEquals("docs", a["w1:p2"]!!.name); assertEquals(AgentState.Done, a["w1:p2"]!!.state)
+        assertEquals(AgentState.None, a["w1:p3"]!!.state)
+        assertEquals("0.9.5", r.backend.serverInfo.value!!.version)
+    }
+
+    @Test fun `a status event re-reads the snapshot`() = runTest {
+        val r = Rig(this); r.pane(FakePane("w1:p1", "working")); r.settle()
+        r.server.panes["w1:p1"]!!.apply { status = "idle"; seq = 2 }
+        r.server.emit("pane_agent_status_changed", buildJsonObject { put("pane_id", "w1:p1"); put("agent_status", "idle") })
+        r.settle()
+        assertEquals(AgentState.Idle, r.backend.agents.value.single().state)
+        assertNotNull(r.backend.agents.value.single().sinceMs) // seen change: stamped
+    }
+
+    @Test fun `events_lost resubscribes and resyncs from the snapshot`() = runTest {
+        val r = Rig(this); r.pane(FakePane("w1:p1", "working")); r.settle()
+        assertEquals(1, r.server.subscribes)
+        // An event was missed: the state changed with nothing pushed, then the server reports events_lost.
+        r.server.panes["w1:p1"]!!.apply { status = "done"; seq = 2 }
+        r.server.loseEvents()
+        r.settle()
+        assertEquals(2, r.server.subscribes)
+        assertEquals(AgentState.Done, r.backend.agents.value.single().state)
+        assertTrue(r.job.isActive) // not a link failure
+    }
+
+    @Test fun `a new pane resubscribes so its status changes are heard`() = runTest {
+        val r = Rig(this); r.pane(FakePane("w1:p1", "idle")); r.settle()
+        r.pane(FakePane("w1:p2", "working"))
+        r.server.emit("pane_created")
+        r.settle()
+        assertEquals(2, r.server.subscribes)
+        val last = r.server.sent("events.subscribe").last()["subscriptions"]!!.jsonArray.map { it.toString() }
+        assertTrue(last.any { it.contains("w1:p2") && it.contains("pane.agent_status_changed") })
+        assertEquals(2, r.backend.agents.value.size)
+    }
+
+    @Test fun `yes-no prompt is a permission and approve sends y`() = runTest {
+        val r = Rig(this)
+        r.pane(FakePane("w1:p1", "blocked", screen = "Edit file?\nOverwrite config.toml (y/n)"))
+        r.settle()
+        val a = r.backend.agents.value.single()
+        assertEquals(AgentState.Blocked, a.state); assertEquals(BlockedKind.Permission, a.kind); assertTrue(a.message.contains("Overwrite"))
+        r.backend.approve("w1:p1"); r.backend.deny("w1:p1")
+        val keys = r.server.sent("pane.send_keys").map { it["keys"]!!.jsonArray.single().jsonPrimitive.content }
+        assertEquals(listOf("y", "n"), keys)
+    }
+
+    @Test fun `numbered prompt approves with 1 and denies with esc`() = runTest {
+        val r = Rig(this)
+        r.pane(FakePane("w1:p1", "blocked", screen = "Do you want to proceed?\n  1. Yes\n  2. Yes, and don't ask again\n  3. No\n"))
+        r.settle()
+        assertEquals(BlockedKind.Permission, r.backend.agents.value.single().kind)
+        r.backend.approve("w1:p1"); r.backend.deny("w1:p1")
+        assertEquals(listOf("1", "esc"), r.server.sent("pane.send_keys").map { it["keys"]!!.jsonArray.single().jsonPrimitive.content })
+    }
+
+    @Test fun `an unrecognised blocked screen is a generic needs-you with no approve`() = runTest {
+        val r = Rig(this)
+        r.pane(FakePane("w1:p1", "blocked", screen = "What should the migration be called"))
+        r.settle()
+        val a = r.backend.agents.value.single()
+        assertEquals(BlockedKind.Other, a.kind); assertEquals("", a.message)
+    }
+
+    @Test fun `send into a blocked agent is refused until forced`() = runTest {
+        val r = Rig(this); r.pane(FakePane("w1:p1", "blocked", screen = "name?")); r.pane(FakePane("w1:p2", "idle")); r.settle()
+        assertTrue(r.backend.sendText("w1:p1", "hello") is SendResult.Refused)
+        assertEquals(0, r.server.sent("pane.send_input").size)
+        assertEquals(SendResult.Sent, r.backend.sendText("w1:p1", "hello", force = true))
+        assertEquals(SendResult.Sent, r.backend.sendText("w1:p2", "go"))
+        val sent = r.server.sent("pane.send_input")
+        assertEquals("hello", sent[0]["text"]!!.jsonPrimitive.content)
+        assertEquals("enter", sent[0]["keys"]!!.jsonArray.single().jsonPrimitive.content)
+        assertEquals(2, sent.size)
+    }
+
+    @Test fun `read, interrupt, kill and start use the pane calls`() = runTest {
+        val r = Rig(this); r.pane(FakePane("w1:p1", "idle", screen = "hello screen")); r.settle()
+        assertEquals("hello screen", r.backend.readScreen("w1:p1").text)
+        r.backend.interrupt("w1:p1")
+        assertEquals("ctrl+c", r.server.sent("pane.send_keys").single()["keys"]!!.jsonArray.single().jsonPrimitive.content)
+        assertEquals("w2:p1", r.backend.startAgent(StartSpec("claude", cwd = "/work")))
+        r.backend.kill("w1:p1")
+        assertEquals("w1:p1", r.server.sent("pane.close").single()["pane_id"]!!.jsonPrimitive.content)
+    }
+
+    @Test fun `cancelling the backend closes every channel it opened`() = runTest {
+        val r = Rig(this); r.pane(FakePane("w1:p1", "idle")); r.settle()
+        assertTrue(r.server.opened.any { !it.closed }) // the event stream is held open, blocked in a read
+        r.job.cancelAndJoin()
+        runCurrent()
+        assertTrue("open channels: ${r.server.opened.count { !it.closed }}", r.server.opened.all { it.closed })
+    }
+
+    @Test fun `one slow call is a timeout, not a lost link`() = runTest {
+        val r = Rig(this); r.pane(FakePane("w1:p1", "idle", screen = "x")); r.settle()
+        r.server.methodDelay["pane.read"] = 60_000
+        val read = async { runCatching { r.backend.readScreen("w1:p1") }.exceptionOrNull() }
+        advanceTimeBy(6_000); runCurrent()
+        val e = read.await()
+        assertTrue("got $e", e is RpcFailure && e.kind == TIMEOUT)
+        assertTrue(r.job.isActive)
+        r.server.methodDelay.clear()
+        assertEquals("x", r.backend.readScreen("w1:p1").text) // the link still works
+    }
+
+    @Test fun `two missed pings in a row end the connection`() = runTest {
+        val r = Rig(this); r.pane(FakePane("w1:p1", "idle")); r.settle()
+        r.server.methodDelay["ping"] = 120_000
+        advanceTimeBy(200_000); runCurrent()
+        assertTrue(r.job.await() is LinkLost)
+    }
+
+    @Test fun `unreadable payloads keep the last list instead of throwing`() = runTest {
+        val r = Rig(this)
+        r.pane(FakePane("w1:p1", "working"))
+        r.pane(FakePane("w1:p2", "idle", raw = buildJsonObject { put("pane_id", 5); put("agent_status", JsonPrimitive(true)) }))
+        r.settle()
+        assertEquals(listOf("w1:p1"), r.backend.agents.value.map { it.id }) // the odd entry is skipped
+        r.server.snapshotOverride = JsonPrimitive("garbage")
+        r.server.emit("pane_updated")
+        r.settle()
+        assertEquals(listOf("w1:p1"), r.backend.agents.value.map { it.id }) // kept
+        assertTrue(r.job.isActive)
+    }
+
+    @Test fun `a server that refuses the handshake is unsupported, not retried`() = runTest {
+        val r = Rig(this); r.server.failing["session.snapshot"] = "unknown_method"
+        r.settle()
+        val e = r.job.await()
+        assertTrue("got $e", e is Unsupported)
+    }
+}

@@ -30,6 +30,13 @@ interface SshSession {
     /** Runs [command] and returns its stdin/stdout as lines. */
     suspend fun exec(command: String): LineChannel
 
+    /**
+     * Opens a stream to the Unix socket at [path] on the host (SSH `direct-streamlocal@openssh.com`, what `ssh -L` to a socket
+     * uses). Throws [dev.dickey.herdroid.backend.LinkLost] when the server refuses the channel (AllowStreamLocalForwarding off,
+     * or no such socket).
+     */
+    suspend fun openSocket(path: String): LineChannel
+
     fun close()
 }
 
@@ -49,4 +56,35 @@ object CoreCommand {
         "else echo \"herdr-core not found on PATH\" >&2; exit 127; fi"
 
     val command: String = "sh -c '$SCRIPT'"
+}
+
+/** Remote commands for the Herdr TUI backend. Each runs under `sh -c` so a fish login shell does not matter. */
+object TuiCommand {
+    /** Where the API socket is: the same resolution the server uses (HERDR_SOCKET_PATH, then the XDG config dir). */
+    const val SOCKET_PATH = "sh -c 'printf \"%s\\n\" \"\${HERDR_SOCKET_PATH:-\${XDG_CONFIG_HOME:-\$HOME/.config}/herdr/herdr.sock}\"'"
+
+    /** Fallback when stream-local forwarding is refused: bridge stdin/stdout to the socket with socat, else python3. No quotes or backslashes inside, for any login shell. */
+    val BRIDGE: String = "sh -c '" +
+        "S=\"\${HERDR_SOCKET_PATH:-\${XDG_CONFIG_HOME:-\$HOME/.config}/herdr/herdr.sock}\"; " +
+        "if command -v socat >/dev/null 2>&1; then exec socat - \"UNIX-CONNECT:\$S\"; " +
+        "elif command -v python3 >/dev/null 2>&1; then exec python3 -c \"" +
+        "import socket,sys,threading,os;" +
+        "s=socket.socket(socket.AF_UNIX);s.connect(sys.argv[1])\n" +
+        "def up():\n" +
+        " while True:\n" +
+        "  d=os.read(0,65536)\n" +
+        "  if not d: break\n" +
+        "  s.sendall(d)\n" +
+        " s.shutdown(socket.SHUT_WR)\n" +
+        "threading.Thread(target=up,daemon=True).start()\n" +
+        "while True:\n" +
+        " d=s.recv(65536)\n" +
+        " if not d: break\n" +
+        " os.write(1,d)\n" +
+        "\" \"\$S\"; " +
+        "else echo \"need socat or python3 to reach the Herdr socket\" >&2; exit 127; fi'"
+
+    /** Prints "core" when herdr-core (or hc) is installed, else "none". Used to pick the server kind. */
+    val PROBE_CORE: String = "sh -c 'PATH=\"\$HOME/.local/bin:\$HOME/.cargo/bin:/usr/local/bin:\$PATH\"; " +
+        "if command -v herdr-core >/dev/null 2>&1 || command -v hc >/dev/null 2>&1; then echo core; else echo none; fi'"
 }

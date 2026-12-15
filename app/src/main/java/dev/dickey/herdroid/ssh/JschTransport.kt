@@ -1,5 +1,6 @@
 package dev.dickey.herdroid.ssh
 
+import com.jcraft.jsch.ChannelDirectStreamLocal
 import com.jcraft.jsch.ChannelExec
 import com.jcraft.jsch.HostKey
 import com.jcraft.jsch.HostKeyRepository
@@ -128,6 +129,15 @@ private class JschSession(private val s: Session) : SshSession {
         ch.connect(15_000)
         Thread { runCatching { err.bufferedReader().forEachLine { if (stderr.length < 2000) stderr.appendLine(it) } } }.apply { isDaemon = true }.start()
         ExecLines(ch, BufferedReader(InputStreamReader(out, Charsets.UTF_8)), inp, stderr)
+    }
+
+    override suspend fun openSocket(path: String): LineChannel = withContext(Dispatchers.IO) {
+        val ch = try { s.openChannel("direct-streamlocal@openssh.com") as ChannelDirectStreamLocal } catch (e: JSchException) { throw LinkLost(e.message ?: "channel refused", e) }
+        ch.setSocketPath(path)
+        val out = ch.inputStream
+        val inp = ch.outputStream
+        try { ch.connect(15_000) } catch (e: JSchException) { runCatching { ch.disconnect() }; throw LinkLost("Stream-local forwarding refused: ${e.message}", e) }
+        SocketLines(ch, BufferedReader(InputStreamReader(out, Charsets.UTF_8)), inp)
     }
 
     override fun close() = s.disconnect()

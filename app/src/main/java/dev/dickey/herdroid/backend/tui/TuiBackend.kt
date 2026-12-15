@@ -1,0 +1,252 @@
+package dev.dickey.herdroid.backend.tui
+
+import dev.dickey.herdroid.backend.Agent
+import dev.dickey.herdroid.backend.AgentState
+import dev.dickey.herdroid.backend.BackendKind
+import dev.dickey.herdroid.backend.HerdrBackend
+import dev.dickey.herdroid.backend.LinkLost
+import dev.dickey.herdroid.backend.RpcFailure
+import dev.dickey.herdroid.backend.ScreenText
+import dev.dickey.herdroid.backend.SendResult
+import dev.dickey.herdroid.backend.ServerInfo
+import dev.dickey.herdroid.backend.StartSpec
+import dev.dickey.herdroid.backend.Unsupported
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+
+/** Timings, injectable so tests run in virtual time. The TUI sends no heartbeat, so a ping every [pingEveryMs] is the liveness check. */
+data class TuiTiming(
+    val callTimeoutMs: Long = 20_000,
+    val pingEveryMs: Long = 30_000,
+    val resubscribeDelayMs: Long = 500,
+    val settleMs: Long = 100,
+)
+
+/**
+ * The Herdr TUI's JSON API (newline-delimited JSON over its Unix socket). Request/response calls each use a fresh connection;
+ * one more carries `events.subscribe`. Events are only a signal: the truth is always a re-read of `session.snapshot`
+ * (the docs: "treat incoming events as invalidation signals"). `events_lost` and any pane-set change resubscribe and resync.
+ */
+class TuiBackend(
+    private val machineId: String,
+    private val opener: TuiLinkOpener,
+    private val timing: TuiTiming = TuiTiming(),
+    nowMs: () -> Long = System::currentTimeMillis,
+) : HerdrBackend {
+    override val kind = BackendKind.Tui
+
+    private val _agents = MutableStateFlow<List<Agent>>(emptyList())
+    override val agents: StateFlow<List<Agent>> = _agents.asStateFlow()
+    private val _info = MutableStateFlow<ServerInfo?>(null)
+    override val serverInfo: StateFlow<ServerInfo?> = _info.asStateFlow()
+    private val _latency = MutableStateFlow<Long?>(null)
+    override val latencyMs: StateFlow<Long?> = _latency.asStateFlow()
+
+    private val client = TuiClient(opener, timing.callTimeoutMs)
+    private val mapper = TuiAgents(machineId, nowMs)
+    private val refreshLock = Mutex()
+    private val prompts = HashMap<String, PromptShape>()
+    private val promptKeys = HashMap<String, String>() // pane -> "<seq>" the shape was read at
+    @Volatile private var paneIds: List<String> = emptyList()
+
+    override suspend fun run() {
+        // A server that answers but refuses these two calls speaks something this client does not: stop, do not retry forever.
+        val version = try {
+            val pong = client.call("ping")
+            refresh()
+            (pong["version"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+        } catch (e: RpcFailure) {
+            if (e.kind == TIMEOUT) throw LinkLost("Herdr TUI did not answer", e)
+            throw Unsupported("This Herdr version is not supported: ${e.message}")
+        }
+        _info.value = ServerInfo(version, "Herdr TUI")
+        coroutineScope {
+            val kick = Channel<Unit>(Channel.CONFLATED)
+            launch { pingLoop(kick) }
+            launch {
+                for (k in kick) {
+                    delay(timing.settleMs)
+                    // A late or unreadable answer is not a dead link: keep the last list and try again soon.
+                    try { refresh() } catch (e: RpcFailure) { delay(timing.resubscribeDelayMs); kick.trySend(Unit) }
+                }
+            }
+            subscribeLoop(kick)
+        }
+    }
+
+    private suspend fun pingLoop(kick: Channel<Unit>) {
+        var missed = 0
+        while (true) {
+            val t0 = System.nanoTime()
+            try {
+                client.call("ping")
+                missed = 0
+                _latency.value = (System.nanoTime() - t0) / 1_000_000
+            } catch (e: RpcFailure) {
+                // One slow answer is tolerated; two in a row mean the host stopped responding.
+                if (++missed >= 2) throw LinkLost("Herdr TUI stopped answering", e)
+            }
+            delay(timing.pingEveryMs)
+            kick.trySend(Unit) // a slow safety net in case an event was never delivered
+        }
+    }
+
+    /** Re-reads the snapshot and, for blocked agents, the screen tail (once per state change) to tell what they ask. */
+    private suspend fun refresh() = refreshLock.withLock {
+        val snap = decodeSnapshot(client.call("session.snapshot")["snapshot"]) ?: return@withLock // unreadable: keep the last list
+        paneIds = (snap.panes.map { it.paneId } + snap.agents.map { it.paneId }).distinct()
+        val agentIds = snap.agents.map { it.paneId }.toSet()
+        prompts.keys.retainAll(agentIds); promptKeys.keys.retainAll(agentIds)
+        for (a in snap.agents) {
+            if (a.agentStatus != TuiStatus.BLOCKED) { prompts.remove(a.paneId); promptKeys.remove(a.paneId); continue }
+            val key = a.stateChangeSeq.toString()
+            if (promptKeys[a.paneId] == key) continue
+            val shape = runCatching { PromptShape.classify(read(a.paneId, "recent", 30).text) }.getOrDefault(PromptShape.Free)
+            prompts[a.paneId] = shape; promptKeys[a.paneId] = key
+        }
+        _agents.value = mapper.map(snap, prompts)
+    }
+
+    /** [refresh] that treats a late answer as "not now" (the next event or ping tries again) instead of an error. */
+    private suspend fun softRefresh() { try { refresh() } catch (e: RpcFailure) { if (e.kind != TIMEOUT) throw e } }
+
+    private suspend fun subscribeLoop(kick: Channel<Unit>) {
+        while (true) {
+            softRefresh()
+            val subscribed = paneIds.toSet()
+            val ch = opener.open()
+            val subId = client.newId("sub")
+            try {
+                coroutineScope {
+                    // The read below blocks and cannot be cancelled; closing the channel is what ends it.
+                    val closer = launch { try { awaitCancellation() } finally { ch.close() } }
+                    try {
+                        ch.writeLine(TuiWire.subscribe(subId, subscribed))
+                        var resubscribe = false
+                        while (!resubscribe) {
+                            val line = ch.readLine() ?: throw LinkLost("event stream closed")
+                            when (val m = TuiWire.parse(line)) {
+                                is TuiIncoming.Response -> {
+                                    val err = m.error
+                                    when {
+                                        // Fell behind, or a pane vanished between the snapshot and the subscribe: both end this connection.
+                                        err != null && (err.code == "events_lost" || err.code == "not_found") -> resubscribe = true
+                                        err != null -> throw RpcFailure(err.code, err.message.ifBlank { err.code })
+                                        else -> {
+                                            // Acknowledged. Anything that happened before this point is only in a fresh snapshot.
+                                            softRefresh()
+                                            if (paneIds.toSet() != subscribed) resubscribe = true
+                                        }
+                                    }
+                                }
+                                is TuiIncoming.Event -> { kick.trySend(Unit); if (TuiWire.changesPanes(m.name)) resubscribe = true }
+                                TuiIncoming.Ignored -> Unit
+                            }
+                        }
+                    } finally {
+                        closer.cancel()
+                    }
+                }
+            } finally {
+                ch.close()
+            }
+            delay(timing.resubscribeDelayMs)
+        }
+    }
+
+    private suspend fun read(paneId: String, source: String, lines: Int): TuiRead {
+        val r = client.call("pane.read", buildJsonObject {
+            put("pane_id", paneId); put("source", source)
+            if (lines > 0) put("lines", lines)
+            put("format", "text"); put("strip_ansi", true)
+        })
+        return runCatching { TuiJson.decodeFromJsonElement(TuiRead.serializer(), r["read"] ?: JsonObject(emptyMap())) }.getOrDefault(TuiRead())
+    }
+
+    override suspend fun readScreen(id: String, historyLines: Int): ScreenText {
+        val r = if (historyLines > 0) read(id, "recent", historyLines) else read(id, "visible", 0)
+        return ScreenText(r.text, !r.truncated)
+    }
+
+    override suspend fun sendText(id: String, text: String, force: Boolean): SendResult {
+        if (!force && _agents.value.firstOrNull { it.id == id }?.state == AgentState.Blocked) {
+            return SendResult.Refused("This agent is waiting for you. A reply may land in the wrong place.")
+        }
+        // pane.send_input pastes the text (bracketed when the program asked for it) and then presses the keys, in one write.
+        client.call("pane.send_input", buildJsonObject {
+            put("pane_id", id); put("text", text)
+            putJsonArray("keys") { add(JsonPrimitive("enter")) }
+        })
+        return SendResult.Sent
+    }
+
+    override suspend fun sendKeys(id: String, keys: List<String>) {
+        client.call("pane.send_keys", buildJsonObject {
+            put("pane_id", id)
+            putJsonArray("keys") { keys.forEach { add(JsonPrimitive(it)) } }
+        })
+    }
+
+    override suspend fun interrupt(id: String) = sendKeys(id, listOf("ctrl+c"))
+
+    /** Reads the screen again at the moment of the tap, so the key matches the prompt that is there now. */
+    override suspend fun approve(id: String) {
+        sendKeys(id, listOf(when (shapeNow(id)) { is PromptShape.YesNo -> "y"; else -> "1" }))
+    }
+
+    override suspend fun deny(id: String) {
+        sendKeys(id, listOf(when (shapeNow(id)) { is PromptShape.YesNo -> "n"; else -> "esc" }))
+    }
+
+    private suspend fun shapeNow(id: String): PromptShape =
+        runCatching { PromptShape.classify(read(id, "recent", 30).text) }.getOrElse { prompts[id] ?: PromptShape.Free }
+
+    /** No "start agent" call exists without a pane, so: a new workspace (not focused), then the command typed into its pane. */
+    override suspend fun startAgent(spec: StartSpec): String {
+        val ws = client.call("workspace.create", buildJsonObject {
+            put("focus", false)
+            spec.cwd?.let { put("cwd", it) }
+            spec.name?.let { put("label", it) }
+        })
+        val pane = ((ws["root_pane"] as? JsonObject)?.get("pane_id") as? JsonPrimitive)?.contentOrNull
+            ?: throw RpcFailure("bad_response", "workspace.create returned no pane")
+        client.call("pane.send_input", buildJsonObject {
+            put("pane_id", pane); put("text", spec.command)
+            putJsonArray("keys") { add(JsonPrimitive("enter")) }
+        })
+        return pane
+    }
+
+    override suspend fun kill(id: String) {
+        client.call("pane.close", buildJsonObject { put("pane_id", id) })
+    }
+}
+
+/** Decodes a snapshot entry by entry: one agent with a shape this client does not know is skipped, not fatal. Null when unreadable as a whole. */
+internal fun decodeSnapshot(el: JsonElement?): TuiSnapshot? {
+    val obj = el as? JsonObject ?: return null
+    fun <T> list(key: String, ser: kotlinx.serialization.KSerializer<T>): List<T> =
+        (obj[key] as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { runCatching { TuiJson.decodeFromJsonElement(ser, it) }.getOrNull() }
+    return TuiSnapshot(
+        version = (obj["version"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
+        workspaces = list("workspaces", TuiWorkspaceInfo.serializer()),
+        panes = list("panes", TuiPaneInfo.serializer()),
+        agents = list("agents", TuiAgentInfo.serializer()),
+    )
+}
