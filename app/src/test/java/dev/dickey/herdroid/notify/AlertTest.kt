@@ -152,6 +152,8 @@ class AlertActionsTest {
         assertEquals(AlertOutcome.NotConnected, actions(blocked, backend = null).perform(AlertAction.Approve, ref, token))
         assertEquals(AlertOutcome.NotConnected, actions(blocked, backend = Recording(LinkLost("x"))).perform(AlertAction.Approve, ref, token))
         assertTrue(actions(blocked, backend = Recording(CallTimeout("late"))).perform(AlertAction.Approve, ref, token) is AlertOutcome.Failed)
+        // a dead link can surface as a raw exception from the transport: never a crash
+        assertEquals(AlertOutcome.NotConnected, actions(blocked, backend = Recording(IllegalStateException("session is down"))).perform(AlertAction.Approve, ref, token))
     }
 }
 

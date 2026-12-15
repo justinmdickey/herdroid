@@ -27,16 +27,25 @@ The first time you connect to a host, Herdroid shows its key fingerprint and ask
 
 ## Status
 
-Phase 1. Works and tested: the herdr-core protocol client (handshake, subscribe, resync after `missed`, heartbeat timeout), the inbox ordering, drafts, the send guard, host-key trust, key generation.
+Works and tested: both backends (herdr-core and the Herdr terminal app, with auto-detect), the inbox ordering, drafts, the send guard, host-key trust, key generation, and notifications with Approve / Deny / Reply.
 
 Not done yet:
 
 - a live terminal view (the button is hidden until it lands),
-- notifications and a background service,
-- the Herdr TUI backend (the seam exists in `backend/BackendFactory.kt`),
 - cloud accounts or relays: not planned.
 
-Not verified: behaviour against every Herdr version (written against the protocol generation 1 schema), Windows hosts, hosts with SSH certificates or jump hosts.
+Not verified: behaviour against every Herdr version, Windows hosts, hosts with SSH certificates or jump hosts.
+
+## Notifications and battery
+
+While alerts are on and a machine is configured, Herdroid runs a foreground service (type `remoteMessaging`: a long-lived link relaying messages from other machines) with a quiet "Watching N machines" notification. Alerts come from the open SSH connection, with a keepalive, not from polling.
+
+What that means in practice:
+
+- It holds no wake lock. Android Doze can still pause the network when the phone is idle and unplugged, so an alert may arrive late. When the link comes back Herdroid compares what changed and alerts for anything that became blocked meanwhile.
+- Exempting Herdroid from battery optimisation (Settings, Battery) makes alerts more prompt, at some battery cost.
+- There is no boot receiver. After a reboot or if Android kills the app, open Herdroid once to start watching again.
+- Permissions: notifications (asked on first run, Android 13+), and the foreground service ones. Notification buttons use private, explicit intents, not a public link.
 
 ## Build
 

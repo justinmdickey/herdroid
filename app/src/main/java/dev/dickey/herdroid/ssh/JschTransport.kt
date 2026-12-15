@@ -120,15 +120,21 @@ class JschTransport : SshTransport {
 
 private class JschSession(private val s: Session) : SshSession {
     override suspend fun exec(command: String): LineChannel = withContext(Dispatchers.IO) {
-        val ch = s.openChannel("exec") as ChannelExec
+        // JSch throws JSchException ("session is down", a refused channel) for a dead link: that is LinkLost, never a crash.
+        val ch = try { s.openChannel("exec") as ChannelExec } catch (e: JSchException) { throw LinkLost(friendlyLinkMessage(e.message), e) }
         ch.setCommand(command)
         val stderr = StringBuilder()
-        val err = ch.errStream
-        val out = ch.inputStream
-        val inp = ch.outputStream
-        ch.connect(15_000)
-        Thread { runCatching { err.bufferedReader().forEachLine { if (stderr.length < 2000) stderr.appendLine(it) } } }.apply { isDaemon = true }.start()
-        ExecLines(ch, BufferedReader(InputStreamReader(out, Charsets.UTF_8)), inp, stderr)
+        try {
+            val err = ch.errStream
+            val out = ch.inputStream
+            val inp = ch.outputStream
+            ch.connect(15_000)
+            Thread { runCatching { err.bufferedReader().forEachLine { if (stderr.length < 2000) stderr.appendLine(it) } } }.apply { isDaemon = true }.start()
+            ExecLines(ch, BufferedReader(InputStreamReader(out, Charsets.UTF_8)), inp, stderr)
+        } catch (e: JSchException) {
+            runCatching { ch.disconnect() }
+            throw LinkLost(friendlyLinkMessage(e.message), e)
+        }
     }
 
     override suspend fun openSocket(path: String): LineChannel = withContext(Dispatchers.IO) {
@@ -187,7 +193,7 @@ internal fun friendlyLinkMessage(raw: String?): String {
     val m = raw.orEmpty()
     return when {
         m.contains("refused", true) -> "Connection refused"
-        m.contains("reset", true) || m.contains("broken pipe", true) || m.contains("closed", true) -> "Connection lost"
+        m.contains("reset", true) || m.contains("broken pipe", true) || m.contains("closed", true) || m.contains("is down", true) -> "Connection lost"
         m.contains("timed out", true) || m.contains("timeout", true) -> "Timed out"
         m.contains("unreachable", true) || m.contains("UnknownHost", true) -> "Host not reachable"
         m.isBlank() -> "SSH failed"

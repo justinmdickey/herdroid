@@ -36,6 +36,11 @@ class AgentActions(private val backend: () -> HerdrBackend?, private val agentId
             ActionResult(false, "Connection lost")
         } catch (e: BackendException) {
             ActionResult(false, e.message ?: "Failed")
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // A tap must never crash the app, whatever the transport throws.
+            ActionResult(false, "Connection lost")
         }
     }
 

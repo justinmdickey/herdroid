@@ -56,6 +56,10 @@ class AlertActions(
             AlertOutcome.NotConnected
         } catch (e: BackendException) {
             AlertOutcome.Failed(e.message ?: "Failed")
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            AlertOutcome.NotConnected
         }
     }
 }

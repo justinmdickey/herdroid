@@ -6,6 +6,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -96,6 +97,7 @@ class AgentCallbacks(
     val onLiveTerminal: () -> Unit = {},
 )
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun AgentContent(ui: AgentUi, cb: AgentCallbacks) {
     val row = ui.row
@@ -145,7 +147,7 @@ fun AgentContent(ui: AgentUi, cb: AgentCallbacks) {
                 SolidButton("Deny", Modifier.weight(1f), fill = Error, onFill = onSolid, enabled = ui.connected, onClick = cb.onDeny)
             }
         }
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        FlowRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             QuickKeys.forEach { (label, key) -> KeyChip(label, enabled = ui.connected) { cb.onKey(key) } }
         }
         ReplyBar(ui, cb)
