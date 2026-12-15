@@ -83,7 +83,7 @@ fun SettingsContent(ui: SettingsUi, cb: SettingsCallbacks) {
         SettingsHeader("Settings")
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
             SettingsSection("Agents") {
-                ToggleRow("Show all terminals", ui.showAll, second = "Include terminals that never report a status", onChange = cb.onShowAll)
+                ToggleRow("Show all terminals", ui.showAll, second = "Include ones with no status", onChange = cb.onShowAll)
             }
             SettingsSection("Access") {
                 OpenRow("SSH key", onClick = cb.onKey)

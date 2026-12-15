@@ -37,6 +37,7 @@ import dev.dickey.herdroid.backend.AgentState
 import dev.dickey.herdroid.ui.theme.AccentText
 import dev.dickey.herdroid.ui.theme.Error
 import dev.dickey.herdroid.ui.theme.HerdroidIcons
+import dev.dickey.herdroid.ui.theme.Info
 import dev.dickey.herdroid.ui.theme.Success
 import dev.dickey.herdroid.ui.theme.TextMuted
 import dev.dickey.herdroid.ui.theme.TextPrimary
@@ -50,7 +51,7 @@ fun stateColor(s: AgentState): Color = when (s) {
     AgentState.Blocked -> Warning
     AgentState.Error -> Error
     AgentState.Done -> Success
-    AgentState.Working -> AccentText
+    AgentState.Working -> Info
     AgentState.Idle, AgentState.None -> TextMuted
 }
 

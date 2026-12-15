@@ -53,5 +53,7 @@ mkdir -p build-out
 for p in app/build/outputs/apk app/build/outputs/mapping app/build/reports/tests app/build/test-results; do
   mkdir -p "build-out/$p"; rsync -a --delete --ignore-missing-args "$BUILD_HOST:$REMOTE_DIR/src/$p/" "build-out/$p/" 2>/dev/null || true
 done
+# Roborazzi goldens: pulled into the working tree so a record run (-Proborazzi.test.record=true) can be committed.
+mkdir -p app/src/test/screenshots; rsync -a --ignore-missing-args "$BUILD_HOST:$REMOTE_DIR/src/app/src/test/screenshots/" app/src/test/screenshots/ 2>/dev/null || true
 echo "== exit $rc; APKs/reports under build-out/ (test XML: build-out/app/build/test-results/)"
 exit $rc
