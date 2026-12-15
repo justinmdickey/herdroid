@@ -32,7 +32,7 @@ Works and tested: both backends (herdr-core and the Herdr terminal app, with aut
 
 Not planned: cloud accounts or relays.
 
-Not verified: the live terminal against a real Herdr server (checked against a stand-in herdr-core; the TUI attach path is JVM-tested only), behaviour against every Herdr version, Windows hosts, hosts with SSH certificates or jump hosts.
+Not verified: behaviour against every Herdr version other than herdr-core 0.1.23 and Herdr 0.9.5 (the live terminal and alerts were exercised on an emulator against both, real servers), Windows hosts, hosts with SSH certificates or jump hosts.
 
 ## Notifications and battery
 
