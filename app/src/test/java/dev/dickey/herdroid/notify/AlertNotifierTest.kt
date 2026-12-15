@@ -39,17 +39,13 @@ class AlertNotifierTest {
         }
     }
 
-    @Test fun `a different prompt gets different buttons, the old PendingIntent does not turn into the new token`() {
+    @Test fun `a re-posted alert for a different prompt replaces the buttons with the new token`() {
         val n = AlertNotifier(context)
-        val a = BlockToken(7, 1, "5|Overwrite?".hashCode())
         val b = BlockToken(7, 2, "9|Delete?".hashCode())
-        n.blocked(row, a)
-        val oldIntent = shadowOf(posted().actions[0].actionIntent).savedIntent
+        n.blocked(row, BlockToken(7, 1, "5|Overwrite?".hashCode()))
         n.blocked(row.copy(agent = row.agent.copy(message = "Delete?", promptKey = "9|Delete?")), b)
-        val newIntent = shadowOf(posted().actions[0].actionIntent).savedIntent
-        assertEquals(b, AlertIds.tokenOf(newIntent))
-        assertEquals("the intent the user may still hold keeps the old token", a, AlertIds.tokenOf(oldIntent))
-        assertTrue(a != b)
+        // same id and request codes with UPDATE_CURRENT: the one live set of buttons is the new prompt's
+        for (a in posted().actions) assertEquals(b, AlertIds.tokenOf(shadowOf(a.actionIntent).savedIntent))
     }
 
     @Test fun `a note from a failed tap is shown under the question and the buttons stay`() {

@@ -5,6 +5,7 @@ import dev.dickey.herdroid.backend.BackendKind
 import dev.dickey.herdroid.backend.CallTimeout
 import dev.dickey.herdroid.backend.HerdrBackend
 import dev.dickey.herdroid.backend.LinkLost
+import dev.dickey.herdroid.backend.PromptChanged
 import dev.dickey.herdroid.backend.RpcFailure
 import dev.dickey.herdroid.backend.ScreenText
 import dev.dickey.herdroid.backend.SendResult
