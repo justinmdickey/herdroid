@@ -1,0 +1,136 @@
+package dev.dickey.herdroid.ui.terminal
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.sp
+import dev.dickey.herdroid.LocalContainer
+import dev.dickey.herdroid.backend.AgentRef
+import dev.dickey.herdroid.backend.LinkLost
+import dev.dickey.herdroid.data.TERM_FONT_DEFAULT
+import dev.dickey.herdroid.data.TERM_FONT_MAX
+import dev.dickey.herdroid.data.TERM_FONT_MIN
+import dev.dickey.herdroid.ui.theme.TerminalPalette
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import org.connectbot.terminal.ModifierManager
+import org.connectbot.terminal.SelectionController
+import org.connectbot.terminal.Terminal
+import org.connectbot.terminal.TerminalEmulator
+import org.connectbot.terminal.TerminalEmulatorFactory
+import org.connectbot.terminal.VTermKey
+
+private const val CTRL = 4 // libvterm's VTERM_MOD_CTRL
+
+/** The full-screen live terminal of one agent: attaches at the view's cell size and keeps it in step. */
+@Composable
+fun TerminalRoute(ref: AgentRef, onBack: () -> Unit) {
+    val c = LocalContainer.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val rows by c.connections.rows.collectAsState()
+    val row = rows.firstOrNull { it.ref == ref }
+    val fontSp by c.settings.terminalFontSp.collectAsState(initial = TERM_FONT_DEFAULT)
+
+    var ctrl by remember { mutableStateOf(false) }
+    var selection by remember { mutableStateOf<SelectionController?>(null) }
+    val holder = remember { arrayOfNulls<TerminalPump>(1) }
+    val modifiers = remember {
+        object : ModifierManager {
+            override fun isCtrlActive() = ctrl
+            override fun isAltActive() = false
+            override fun isShiftActive() = false
+            override fun clearTransients() { ctrl = false }
+        }
+    }
+    val emulator: TerminalEmulator = remember {
+        TerminalEmulatorFactory.create(
+            initialRows = 24, initialCols = 80,
+            defaultForeground = Color(TerminalPalette.FOREGROUND), defaultBackground = Color(TerminalPalette.BACKGROUND),
+            onKeyboardInput = { holder[0]?.write(it) },
+            onResize = { d -> holder[0]?.onSize(d.columns, d.rows) },
+            onClipboardCopy = { copyToClipboard(context, it) },
+        ).also { it.applyColorScheme(TerminalPalette.ANSI, TerminalPalette.FOREGROUND, TerminalPalette.BACKGROUND) }
+    }
+    val pump = remember {
+        TerminalPump(
+            scope,
+            open = { cols, rws -> (c.connections.backend(ref.machineId) ?: throw LinkLost("Not connected")).attach(ref.agentId, cols, rws) },
+            sink = { runCatching { emulator.writeInput(it) } },
+        ).also { holder[0] = it }
+    }
+    DisposableEffect(Unit) { onDispose { holder[0] = null; pump.close(); runCatching { emulator.close() } } }
+    // If the view never reports a size (it normally does on first layout), attach at what the emulator has.
+    LaunchedEffect(Unit) { delay(1_500); emulator.dimensions.let { pump.onSize(it.columns, it.rows) } }
+    val state by pump.state.collectAsState()
+
+    fun press(key: Int) = emulator.dispatchKey(if (ctrl) CTRL else 0, key).also { ctrl = false }
+    fun typeChar(ch: Char) = emulator.dispatchCharacter(if (ctrl) CTRL else 0, ch.code).also { ctrl = false }
+
+    TerminalContent(
+        TerminalUi(row?.agent?.name ?: "Terminal", row?.machineName, state, ctrl, fontSp, canCopy = true),
+        TerminalCallbacks(
+            onBack = onBack,
+            onKey = { k ->
+                when (k) {
+                    ExtraKey.Esc -> press(VTermKey.ESCAPE)
+                    ExtraKey.Tab -> press(VTermKey.TAB)
+                    ExtraKey.Ctrl -> ctrl = !ctrl
+                    ExtraKey.Left -> press(VTermKey.LEFT)
+                    ExtraKey.Down -> press(VTermKey.DOWN)
+                    ExtraKey.Up -> press(VTermKey.UP)
+                    ExtraKey.Right -> press(VTermKey.RIGHT)
+                    ExtraKey.One -> typeChar('1')
+                    ExtraKey.Two -> typeChar('2')
+                    ExtraKey.Three -> typeChar('3')
+                    ExtraKey.Enter -> press(VTermKey.ENTER)
+                }
+            },
+            onCopy = {
+                val sel = selection
+                val text = runCatching { sel?.copySelection() }.getOrNull().orEmpty()
+                if (text.isNotEmpty()) { copyToClipboard(context, text); sel?.clearSelection() } else sel?.startSelection()
+            },
+            onSmaller = { scope.launch { c.settings.setTerminalFontSp((fontSp - 1).coerceAtLeast(TERM_FONT_MIN)) } },
+            onLarger = { scope.launch { c.settings.setTerminalFontSp((fontSp + 1).coerceAtMost(TERM_FONT_MAX)) } },
+            onReconnect = { pump.reconnect() },
+        ),
+    ) {
+        // Pinching inside the view zooms for this visit; A- / A+ above is the saved setting.
+        key(fontSp) {
+            Terminal(
+                terminalEmulator = emulator,
+                modifier = Modifier,
+                initialFontSize = fontSp.sp,
+                minFontSize = 6.sp,
+                maxFontSize = 32.sp,
+                backgroundColor = Color(TerminalPalette.BACKGROUND),
+                foregroundColor = Color(TerminalPalette.FOREGROUND),
+                selectionBackgroundColor = Color(TerminalPalette.SELECTION),
+                keyboardEnabled = true,
+                showSoftKeyboard = true,
+                modifierManager = modifiers,
+                onSelectionControllerAvailable = { selection = it },
+                onHyperlinkClick = {},
+            )
+        }
+    }
+}
+
+private fun copyToClipboard(context: Context, text: String) {
+    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    cm.setPrimaryClip(ClipData.newPlainText("terminal", text))
+}

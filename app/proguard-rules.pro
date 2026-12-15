@@ -32,3 +32,7 @@
 -keep class dev.dickey.herdroid.update.UpdateInstallReceiver { <init>(); }
 -keep class dev.dickey.herdroid.notify.AlertReceiver { <init>(); }
 -keep class dev.dickey.herdroid.notify.WatchService { <init>(); }
+
+# Live terminal (ConnectBot termlib): its JNI layer finds Kotlin classes, fields and methods by name.
+-keep class org.connectbot.terminal.** { *; }
+-dontwarn org.connectbot.terminal.**

@@ -8,6 +8,7 @@ import com.jcraft.jsch.JSch
 import com.jcraft.jsch.JSchException
 import com.jcraft.jsch.Session
 import com.jcraft.jsch.UserInfo
+import dev.dickey.herdroid.backend.ByteLink
 import dev.dickey.herdroid.backend.LinkLost
 import dev.dickey.herdroid.backend.core.LineChannel
 import kotlinx.coroutines.Dispatchers
@@ -137,6 +138,29 @@ private class JschSession(private val s: Session) : SshSession {
         }
     }
 
+    override suspend fun execBytes(command: String): ByteLink = withContext(Dispatchers.IO) {
+        val ch = s.openChannel("exec") as ChannelExec
+        ch.setCommand(command)
+        val err = ch.errStream
+        val stderr = StringBuilder()
+        val out = ch.inputStream
+        val inp = ch.outputStream
+        ch.connect(15_000)
+        Thread { runCatching { err.bufferedReader().forEachLine { if (stderr.length < 2000) stderr.appendLine(it) } } }.apply { isDaemon = true }.start()
+        JschByteLink(ch, out, inp, stderr)
+    }
+
+    override suspend fun execPty(command: String, cols: Int, rows: Int): ByteLink = withContext(Dispatchers.IO) {
+        val ch = s.openChannel("exec") as ChannelExec
+        ch.setCommand(command)
+        ch.setPty(true)
+        ch.setPtyType("xterm-256color", cols, rows, 0, 0)
+        val out = ch.inputStream
+        val inp = ch.outputStream
+        ch.connect(15_000)
+        JschByteLink(ch, out, inp, null)
+    }
+
     override suspend fun openSocket(path: String): LineChannel = withContext(Dispatchers.IO) {
         val ch = try { s.openChannel("direct-streamlocal@openssh.com") as ChannelDirectStreamLocal } catch (e: JSchException) { throw LinkLost(e.message ?: "channel refused", e) }
         ch.setSocketPath(path)
@@ -184,6 +208,38 @@ private class ExecLines(
     override suspend fun writeLine(line: String) = withContext(Dispatchers.IO) {
         synchronized(writeLock) { out.write((line + "\n").toByteArray(Charsets.UTF_8)); out.flush() }
     }
+
+    override fun close() { runCatching { ch.disconnect() } }
+}
+
+/** Raw bytes over a JSch channel. Blocking I/O runs on [ioScope]; a cancelled caller closes the channel, which ends a stuck read. */
+private class JschByteLink(
+    private val ch: ChannelExec,
+    private val input: java.io.InputStream,
+    private val out: OutputStream,
+    private val stderr: StringBuilder?,
+) : ByteLink {
+    private val writeLock = Any()
+
+    private suspend fun <T> blocking(block: () -> T): T {
+        val job = ioScope.async { block() }
+        try { return job.await() } catch (e: kotlinx.coroutines.CancellationException) { close(); job.cancel(); throw e }
+    }
+
+    override suspend fun read(buf: ByteArray): Int = blocking {
+        val n = try { input.read(buf) } catch (e: Exception) { throw LinkLost(friendlyLinkMessage(e.message), e) }
+        if (n < 0) {
+            val msg = stderr?.toString()?.trim().orEmpty()
+            if (msg.isNotEmpty()) throw LinkLost(msg.lines().last())
+        }
+        n
+    }
+
+    override suspend fun write(data: ByteArray) = blocking {
+        try { synchronized(writeLock) { out.write(data); out.flush() } } catch (e: Exception) { throw LinkLost(friendlyLinkMessage(e.message), e) }
+    }
+
+    override suspend fun resize(cols: Int, rows: Int) = blocking { runCatching { ch.setPtySize(cols, rows, 0, 0) }; Unit }
 
     override fun close() { runCatching { ch.disconnect() } }
 }

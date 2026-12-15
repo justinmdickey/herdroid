@@ -7,9 +7,18 @@ import dev.dickey.herdroid.ui.theme.ThemeState
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
+const val TERM_FONT_MIN = 8
+const val TERM_FONT_MAX = 24
+const val TERM_FONT_DEFAULT = 12
+
 /** App settings, saved at once. Theme and accent are applied live through [ThemeState] and [AccentState]. */
 class Settings(private val kv: KeyValueStore) {
     val showAll: Flow<Boolean> = kv.flow(SHOW_ALL).map { it == "1" }
+
+    /** Live terminal text size in sp (pinching in the terminal changes it for that visit only). */
+    val terminalFontSp: Flow<Int> = kv.flow(TERM_FONT).map { it?.toIntOrNull()?.coerceIn(TERM_FONT_MIN, TERM_FONT_MAX) ?: TERM_FONT_DEFAULT }
+
+    suspend fun setTerminalFontSp(sp: Int) = kv.put(TERM_FONT, sp.coerceIn(TERM_FONT_MIN, TERM_FONT_MAX).toString())
 
     suspend fun setShowAll(on: Boolean) = kv.put(SHOW_ALL, if (on) "1" else null)
 
@@ -51,5 +60,6 @@ class Settings(private val kv: KeyValueStore) {
         const val ALERTS = "alerts"
         const val ALERTS_DONE = "alerts_done"
         const val NOTIF_ASKED = "notif_asked"
+        const val TERM_FONT = "terminal_font_sp"
     }
 }

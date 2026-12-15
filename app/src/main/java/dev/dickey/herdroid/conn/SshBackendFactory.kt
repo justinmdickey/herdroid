@@ -32,8 +32,8 @@ class SshBackendFactory(
             val link = SshTuiLink(session)
             val kind = if (machine.server == BackendKind.Auto) BackendDetector.detect(session, link) else machine.server
             val inner: HerdrBackend = when (kind) {
-                BackendKind.Tui -> TuiBackend(machine.id, link)
-                else -> CoreBackend(machine.id, CoreLinkOpener { session.exec(CoreCommand.command) })
+                BackendKind.Tui -> TuiBackend(machine.id, link, ptyOpener = dev.dickey.herdroid.backend.PtyOpener { cmd, c, r -> session.execPty(cmd, c, r) })
+                else -> CoreBackend(machine.id, CoreLinkOpener { session.exec(CoreCommand.command) }, byteOpener = dev.dickey.herdroid.backend.ByteLinkOpener { session.execBytes(CoreCommand.command) })
             }
             return SessionBackend(inner, session)
         } catch (e: Throwable) {
