@@ -69,7 +69,7 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit) {
         TerminalPump(
             scope,
             open = { cols, rws -> (c.connections.backend(ref.machineId) ?: throw LinkLost("Not connected")).attach(ref.agentId, cols, rws) },
-            sink = { runCatching { emulator.writeInput(it) } },
+            sink = { runCatching { emulator.writeInput(ReplayFix.patch(it)) } },
         ).also { holder[0] = it }
     }
     DisposableEffect(Unit) { onDispose { holder[0] = null; pump.close(); runCatching { emulator.close() } } }

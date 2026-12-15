@@ -105,3 +105,19 @@ class TerminalPump(
         resizeJob?.cancel(); job?.cancel(); session?.close(); session = null
     }
 }
+
+/**
+ * herdr-core opens an attach with a replay that first leaves the alternate screen (ESC [ ? 1049 l, 1047 l, 47 l) although the
+ * view is already on the main one. In the terminal view's emulator that makes the whole replayed screen stay unpainted until
+ * the rows change again, so those three resets are dropped; the replay's clear and redraw do the rest.
+ */
+object ReplayFix {
+    private val ALT_SCREEN_OFF = listOf("\u001b[?1049l", "\u001b[?1047l", "\u001b[?47l")
+
+    fun patch(data: ByteArray): ByteArray {
+        if (data.none { it == 0x1b.toByte() }) return data
+        var s = String(data, Charsets.ISO_8859_1)
+        for (seq in ALT_SCREEN_OFF) s = s.replace(seq, "")
+        return s.toByteArray(Charsets.ISO_8859_1)
+    }
+}
