@@ -85,3 +85,29 @@ class TerminalTableTest {
         assertEquals(11L, t.seq); assertEquals(1, t.terminals.size)
     }
 }
+
+class TerminalTableResilienceTest {
+    private fun table() = TerminalTable().also { it.reset(SnapshotDto(10, listOf(CoreJson.decodeFromJsonElement(TerminalDto.serializer(), Fixtures.working("t1"))))) }
+    private fun p(s: String) = CoreJson.parseToJsonElement(s) as JsonObject
+
+    @Test fun `an event it cannot decode does not throw and asks for a resync`() {
+        val t = table()
+        val applied = t.apply(p("""{"seq":11,"type":"status","terminal":"t1","data":{"status":{"state":{"x":1}}}}"""))
+        assertFalse(applied); assertTrue(t.needsResync)
+        assertEquals(1, t.terminals.size)
+    }
+
+    @Test fun `a skipped seq asks for a resync, consecutive seqs do not`() {
+        val t = table()
+        t.apply(p("""{"seq":11,"type":"title","terminal":"t1","data":{"title":"a"}}"""))
+        assertFalse(t.needsResync)
+        t.apply(p("""{"seq":13,"type":"title","terminal":"t1","data":{"title":"b"}}"""))
+        assertTrue(t.needsResync)
+        t.replaceTerminals(emptyList()); assertFalse(t.needsResync)
+    }
+
+    @Test fun `a snapshot skips the one terminal it cannot read`() {
+        val snap = decodeSnapshot(p("""{"seq":4,"terminals":[{"address":"t1"},{"address":{"bad":true}},{"address":"t3"}]}"""))
+        assertEquals(listOf("t1", "t3"), snap.terminals.map { it.address }); assertEquals(4L, snap.seq)
+    }
+}

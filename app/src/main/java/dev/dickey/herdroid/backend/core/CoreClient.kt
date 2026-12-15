@@ -1,5 +1,6 @@
 package dev.dickey.herdroid.backend.core
 
+import dev.dickey.herdroid.backend.CallTimeout
 import dev.dickey.herdroid.backend.LinkLost
 import dev.dickey.herdroid.backend.RpcFailure
 import kotlinx.coroutines.CompletableDeferred
@@ -15,9 +16,10 @@ import java.util.concurrent.atomic.AtomicLong
 /**
  * One JSON-RPC connection. [pump] reads lines for the life of the connection (run it in a child coroutine);
  * [call] sends a request and waits for its answer. Notifications arrive on [notes]. When the stream ends or breaks,
- * every waiting call fails with [LinkLost] and [notes] closes with it.
+ * every waiting call fails with [LinkLost] and [notes] closes with it. A call that gets no answer in time fails with
+ * [CallTimeout], not [LinkLost]: the link is not proven dead and the request may still be running on the server.
  */
-class CoreClient(private val channel: LineChannel, private val callTimeoutMs: Long = 20_000) {
+class CoreClient(private val channel: LineChannel, val callTimeoutMs: Long = 20_000) {
     private val nextId = AtomicLong(1)
     private val pending = ConcurrentHashMap<Long, CompletableDeferred<JsonElement>>()
     val notes = Channel<Notification>(Channel.UNLIMITED)
@@ -72,11 +74,11 @@ class CoreClient(private val channel: LineChannel, private val callTimeoutMs: Lo
             withTimeout(timeoutMs) { d.await() }
         } catch (e: TimeoutCancellationException) {
             pending.remove(id)
-            throw LinkLost("no answer to $method")
+            throw CallTimeout("No answer to $method in ${timeoutMs / 1000} s")
         }
     }
 
-    suspend inline fun <reified T> callAs(method: String, params: JsonObject = JsonObject(emptyMap()), timeoutMs: Long = 20_000): T =
+    suspend inline fun <reified T> callAs(method: String, params: JsonObject = JsonObject(emptyMap()), timeoutMs: Long = callTimeoutMs): T =
         CoreJson.decodeFromJsonElement(kotlinx.serialization.serializer<T>(), call(method, params, timeoutMs))
 
     fun close() = channel.close()

@@ -32,14 +32,14 @@ class CoreBackendTest {
         suspend fun start() { scope.runCurrent() }
     }
 
-    @Test fun `connects over two connections and shows the snapshot`() = runTest {
+    @Test fun `connects over three connections and shows the snapshot`() = runTest {
         val r = Rig(this)
         r.server.add(Fixtures.blocked()); r.server.add(Fixtures.working()); r.server.seq = 10
         r.start()
-        assertEquals(2, r.server.opens) // requests and events are separate connections
+        assertEquals(3, r.server.opens) // quick requests, events and the slow send are separate connections
         assertEquals(setOf("t1", "t2"), r.backend.agents.value.map { it.id }.toSet())
         assertEquals("0.4.0", r.backend.serverInfo.value!!.version)
-        assertEquals(2, r.server.calls.count { it.first == "hello" })
+        assertEquals(3, r.server.calls.count { it.first == "hello" })
         val hello = r.server.calls.first { it.first == "hello" }.second
         assertEquals(1, hello["generation"]!!.jsonPrimitive.content.toInt())
         assertEquals(false, hello["framed"]!!.jsonPrimitive.boolean)
@@ -86,7 +86,12 @@ class CoreBackendTest {
     }
 
     @Test fun `an unsupported protocol generation is refused`() = runTest {
-        val r = Rig(this); r.server.generation = 2; r.start()
+        val r = Rig(this); r.server.refuseHello = "unsupported_generation"; r.start()
+        assertTrue(r.result.await() is Unsupported)
+    }
+
+    @Test fun `a core that denies the handshake is unsupported, not retried`() = runTest {
+        val r = Rig(this); r.server.refuseHello = "denied"; r.start()
         assertTrue(r.result.await() is Unsupported)
     }
 
@@ -125,5 +130,79 @@ class CoreBackendTest {
         r.server.add(CoreJson.parseToJsonElement("""{"address":"rohan/t7","name":"far","state":"live","reported":true,"status":{"state":"idle"}}""") as JsonObject)
         r.start()
         assertEquals("rohan/t7", r.backend.agents.value.single().id)
+    }
+
+    @Test fun `a send the core holds does not block polling, pings or the screen`() = runTest {
+        val r = Rig(this); r.server.add(Fixtures.working("t1")); r.server.seq = 1; r.start()
+        val hold = kotlinx.coroutines.CompletableDeferred<Unit>(); r.server.holdSend = hold
+        val send = async { r.backend.sendText("t1", "hello") }; runCurrent()
+        // 50 s pass: a ping is due (30 s) and the screen is read meanwhile
+        repeat(3) { advanceTimeBy(15_000); r.server.heartbeat(); runCurrent() }
+        advanceTimeBy(1_000); runCurrent()
+        assertEquals("screen text", r.backend.readScreen("t1").text)
+        assertTrue("run survived the slow send", r.result.isActive)
+        assertTrue("the send is still waiting", send.isActive)
+        hold.complete(Unit); runCurrent()
+        assertEquals(SendResult.Sent, send.await())
+        assertEquals(1, r.server.calls.count { it.first == "terminal.send" })
+    }
+
+    @Test fun `a send nobody answers times out as CallTimeout and leaves the link alone`() = runTest {
+        val r = Rig(this); r.server.add(Fixtures.working("t1")); r.server.seq = 1; r.start()
+        r.server.holdSend = kotlinx.coroutines.CompletableDeferred()
+        val send = async { runCatching { r.backend.sendText("t1", "hello") }.exceptionOrNull() }; runCurrent()
+        repeat(4) { advanceTimeBy(15_000); r.server.heartbeat(); runCurrent() }
+        assertTrue("still waiting at 60 s", send.isActive)
+        advanceTimeBy(11_000); r.server.heartbeat(); runCurrent()
+        val e = send.await()
+        assertTrue("CallTimeout, got $e", e is dev.dickey.herdroid.backend.CallTimeout)
+        assertTrue("the link is not torn down", r.result.isActive)
+    }
+
+    @Test fun `cancelling run closes every channel even though reads cannot be interrupted`() = runTest {
+        val r = Rig(this); r.start()
+        assertEquals(3, r.server.pipes.size)
+        r.result.cancel(); runCurrent()
+        assertTrue("all channels closed", r.server.pipes.all { it.closed })
+    }
+
+    @Test fun `silence closes the channels too`() = runTest {
+        val r = Rig(this); r.server.seq = 1; r.start()
+        advanceTimeBy(36_000); runCurrent()
+        assertTrue(r.result.await() is LinkLost)
+        assertTrue(r.server.pipes.all { it.closed })
+    }
+
+    @Test fun `not ready until the first snapshot is in, then ready`() = runTest {
+        val r = Rig(this)
+        assertEquals(false, r.backend.ready.value)
+        r.start()
+        assertEquals(true, r.backend.ready.value)
+    }
+
+    @Test fun `an event this client cannot read is skipped and the list is refetched`() = runTest {
+        val r = Rig(this); r.server.add(Fixtures.working("t1")); r.server.seq = 10; r.start()
+        r.server.event("status", "t1", CoreJson.parseToJsonElement("""{"status":{"state":{"nested":1}}}""") as JsonObject)
+        runCurrent()
+        assertTrue("run survived", r.result.isActive)
+        assertTrue("refetched", r.server.calls.any { it.first == "terminal.list" })
+        assertEquals(listOf("t1"), r.backend.agents.value.map { it.id })
+    }
+
+    @Test fun `a skipped seq refetches the list`() = runTest {
+        val r = Rig(this); r.server.add(Fixtures.working("t1")); r.server.seq = 10; r.start()
+        r.server.seq = 14 // events 11-13 were lost
+        r.server.event("created", "t5", Fixtures.working("t5", "new"))
+        runCurrent()
+        assertTrue(r.server.calls.any { it.first == "terminal.list" })
+    }
+
+    @Test fun `one unreadable terminal in the snapshot does not cost the inbox`() = runTest {
+        val r = Rig(this)
+        r.server.add(Fixtures.working("t1"))
+        r.server.add(CoreJson.parseToJsonElement("""{"address":7}""") as JsonObject)
+        r.server.seq = 3; r.start()
+        assertTrue(r.result.isActive)
+        assertEquals(listOf("t1"), r.backend.agents.value.map { it.id })
     }
 }

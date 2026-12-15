@@ -10,6 +10,7 @@ import com.jcraft.jsch.UserInfo
 import dev.dickey.herdroid.backend.LinkLost
 import dev.dickey.herdroid.backend.core.LineChannel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
 import java.io.BufferedReader
 import java.io.InputStreamReader
@@ -23,7 +24,7 @@ class JschTransport : SshTransport {
     override suspend fun connect(target: SshTarget): SshSession = withContext(Dispatchers.IO) {
         val seen = Seen()
         val jsch = JSch()
-        jsch.hostKeyRepository = TrustedKey(target.hostKey, seen, jsch)
+        jsch.hostKeyRepository = TrustedKey(target.hostKey, target.host, seen, jsch)
         target.privateKey?.let { jsch.addIdentity("herdroid", it, null, null) }
         val s = jsch.getSession(target.user, target.host, target.port)
         s.setConfig("StrictHostKeyChecking", "yes")
@@ -43,7 +44,7 @@ class JschTransport : SshTransport {
     override suspend fun probeHostKey(host: String, port: Int): Nothing = withContext(Dispatchers.IO) {
         val seen = Seen()
         val jsch = JSch()
-        jsch.hostKeyRepository = TrustedKey(null, seen, jsch)
+        jsch.hostKeyRepository = TrustedKey(null, host, seen, jsch)
         val s = jsch.getSession("probe", host, port)
         s.setConfig("StrictHostKeyChecking", "yes")
         try {
@@ -65,7 +66,7 @@ class JschTransport : SshTransport {
     private class Seen { var key: String? = null; var fingerprint: String = ""; var unknown = false; var changed = false }
 
     /** Accepts exactly the one trusted key. Everything else is recorded and rejected, so [translate] can say why. */
-    private class TrustedKey(private val trusted: String?, private val seen: Seen, private val jsch: JSch) : HostKeyRepository {
+    private class TrustedKey(private val trusted: String?, private val host: String, private val seen: Seen, private val jsch: JSch) : HostKeyRepository {
         override fun check(host: String, key: ByteArray): Int {
             val hk = HostKey(host, key)
             val line = hk.type + " " + hk.key
@@ -81,8 +82,12 @@ class JschTransport : SshTransport {
         override fun remove(host: String, type: String) = Unit
         override fun remove(host: String, type: String, key: ByteArray) = Unit
         override fun getKnownHostsRepositoryID(): String = "herdroid"
-        override fun getHostKey(): Array<HostKey> = emptyArray()
-        override fun getHostKey(host: String, type: String): Array<HostKey> = emptyArray()
+        // Tell JSch which key type is pinned so it offers exactly that algorithm. Empty here would let a server that gained
+        // another key type win the negotiation and look like a changed host key.
+        override fun getHostKey(): Array<HostKey> = pinned()
+        override fun getHostKey(host: String, type: String?): Array<HostKey> = pinned().filter { type == null || it.type == type }.toTypedArray()
+
+        private fun pinned(): Array<HostKey> = pinnedKey(trusted, host)?.let { arrayOf(it) } ?: emptyArray()
     }
 
     private object NoPrompt : UserInfo {
@@ -128,6 +133,8 @@ private class JschSession(private val s: Session) : SshSession {
     override fun close() = s.disconnect()
 }
 
+private val ioScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
+
 private class ExecLines(
     private val ch: ChannelExec,
     private val reader: BufferedReader,
@@ -136,13 +143,21 @@ private class ExecLines(
 ) : LineChannel {
     private val writeLock = Any()
 
-    override suspend fun readLine(): String? = withContext(Dispatchers.IO) {
-        val line = try { reader.readLine() } catch (e: Exception) { throw LinkLost(e.message ?: "read failed", e) }
-        if (line == null) {
-            val msg = stderr.toString().trim()
-            if (msg.isNotEmpty()) throw LinkLost(msg.lines().last())
+    /** A blocked socket read cannot be interrupted, so cancelling the caller closes the channel, which ends the read. */
+    override suspend fun readLine(): String? {
+        val read = ioScope.async {
+            val line = try { reader.readLine() } catch (e: Exception) { throw LinkLost(e.message ?: "read failed", e) }
+            if (line == null) {
+                val msg = stderr.toString().trim()
+                if (msg.isNotEmpty()) throw LinkLost(msg.lines().last())
+            }
+            line
         }
-        line
+        try {
+            return read.await()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            close(); read.cancel(); throw e
+        }
     }
 
     override suspend fun writeLine(line: String) = withContext(Dispatchers.IO) {
@@ -150,6 +165,13 @@ private class ExecLines(
     }
 
     override fun close() { runCatching { ch.disconnect() } }
+}
+
+/** The pinned "<type> <base64>" as a JSch HostKey, or null when nothing is pinned or the text is malformed. */
+internal fun pinnedKey(trusted: String?, host: String): HostKey? {
+    val parts = trusted?.trim()?.split(' ') ?: return null
+    if (parts.size != 2) return null
+    return runCatching { HostKey(host, Base64.getDecoder().decode(parts[1])) }.getOrNull()?.takeIf { it.type == parts[0] }
 }
 
 /** Ed25519 identity helpers shared by tests and the key store. */

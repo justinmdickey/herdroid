@@ -13,6 +13,9 @@ interface HerdrBackend {
     /** The agents as of now. Empty until [run] has its first snapshot. */
     val agents: StateFlow<List<Agent>>
 
+    /** True once [agents] holds a real first snapshot. Until then an empty list means "not known", not "no agents". */
+    val ready: StateFlow<Boolean> get() = kotlinx.coroutines.flow.MutableStateFlow(true)
+
     /** Set once the handshake passed; null before. */
     val serverInfo: StateFlow<ServerInfo?>
 

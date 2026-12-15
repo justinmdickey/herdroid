@@ -22,18 +22,33 @@ class TerminalTable {
 
     val terminals: List<TerminalDto> get() = map.values.toList()
 
+    /** Set when an event was not understood or seqs skipped: the owner refetches the list and calls [replaceTerminals]. */
+    var needsResync = false
+        private set
+
+    /** Replaces the terminals from a fresh `terminal.list`, keeping the seq; clears [needsResync]. */
+    fun replaceTerminals(list: List<TerminalDto>) {
+        map.clear(); list.forEach { map[it.address] = it }; needsResync = false
+    }
+
     /** A full snapshot (the subscribe reply, or `missed`): replace everything, and ignore older events from now on. */
     fun reset(snapshot: SnapshotDto) {
         map.clear()
         snapshot.terminals.forEach { map[it.address] = it }
         seq = snapshot.seq
+        needsResync = false
     }
 
     /** Applies one `event` notification. Returns false when it was stale or not understood. */
     fun apply(params: JsonObject): Boolean {
         val s = (params["seq"] as? JsonPrimitive)?.longOrNull ?: return false
         if (s <= seq) return false
+        if (seq > 0 && s > seq + 1) needsResync = true // seq rises by one per event: a skip means events were lost
         seq = s
+        return try { applyEvent(params) } catch (e: Exception) { needsResync = true; false }
+    }
+
+    private fun applyEvent(params: JsonObject): Boolean {
         val type = (params["type"] as? JsonPrimitive)?.contentOrNull ?: return true
         val id = (params["terminal"] as? JsonPrimitive)?.contentOrNull
         val data = params["data"] as? JsonObject ?: JsonObject(emptyMap())

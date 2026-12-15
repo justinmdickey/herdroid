@@ -73,3 +73,17 @@ sealed interface Incoming {
     data class Note(val notification: Notification) : Incoming
     data object Ignored : Incoming
 }
+
+/** Decodes a snapshot terminal by terminal: one entry this client cannot read is skipped, it never costs the whole inbox. */
+fun decodeSnapshot(e: JsonElement): SnapshotDto {
+    val o = e as? JsonObject ?: return SnapshotDto()
+    return SnapshotDto(
+        seq = (o["seq"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toLongOrNull() ?: 0,
+        terminals = decodeTerminals(o["terminals"]),
+    )
+}
+
+fun decodeTerminals(e: JsonElement?): List<TerminalDto> =
+    (e as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull {
+        runCatching { CoreJson.decodeFromJsonElement(TerminalDto.serializer(), it) }.getOrNull()
+    }

@@ -72,6 +72,9 @@ open class BackendException(message: String, cause: Throwable? = null) : Excepti
 /** The link dropped or went silent: the supervisor reconnects. */
 class LinkLost(message: String, cause: Throwable? = null) : BackendException(message, cause)
 
+/** A request got no answer in time. The link may be fine and the request may still run on the server: never retry blindly. */
+class CallTimeout(message: String) : BackendException(message)
+
 /** The server answered with an error. [kind] is its stable word ("not_found", "blocked", ...). */
 class RpcFailure(val kind: String, message: String, val hint: String = "", val code: Int = 0) : BackendException(message)
 

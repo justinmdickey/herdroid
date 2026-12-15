@@ -10,7 +10,11 @@ import dev.dickey.herdroid.backend.SendResult
 import dev.dickey.herdroid.backend.ServerInfo
 import dev.dickey.herdroid.backend.StartSpec
 import dev.dickey.herdroid.backend.Unsupported
+import dev.dickey.herdroid.backend.CallTimeout
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.coroutineScope
@@ -33,11 +37,16 @@ data class CoreTiming(
     val heartbeatTimeoutMs: Long = 35_000,
     val pingEveryMs: Long = 30_000,
     val callTimeoutMs: Long = 20_000,
+    /** `terminal.send` may be held by the core for up to 60 s while a human is typing at the desk. */
+    val sendTimeoutMs: Long = 70_000,
 )
 
+private val REFUSED = setOf("unsupported_generation", "denied", "usage", "invalid_params", "method_not_found")
+
 /**
- * herdr-core over two connections. A connection that has subscribed to events carries notifications only and ignores
- * input, so requests go over a second one. [machineId] tags the agents so the inbox can tell machines apart.
+ * herdr-core over three connections. A connection that has subscribed to events carries notifications only and ignores
+ * input, so requests go over a second one, and the slow `terminal.send` over a third so it never blocks polling or pings.
+ * (One framed link with parallel calls would do the same; it comes with terminal.attach.) [machineId] tags the agents so the inbox can tell machines apart.
  */
 class CoreBackend(
     private val machineId: String,
@@ -54,39 +63,62 @@ class CoreBackend(
     override val latencyMs: StateFlow<Long?> = _latency.asStateFlow()
 
     private val table = TerminalTable()
-    private val requests = CompletableDeferred<CoreClient>()
+    private val links = CompletableDeferred<Links>()
+    private val _ready = MutableStateFlow(false)
+    override val ready: StateFlow<Boolean> = _ready.asStateFlow()
+    private val sendLock = Mutex()
+
+    /** [quick] carries everything fast; [slow] only `terminal.send`, which the core may hold for up to a minute (a desk draft). */
+    private class Links(val quick: CoreClient, val slow: CoreClient)
 
     override suspend fun run() {
-        val reqChannel = opener.open()
-        val req = CoreClient(reqChannel, timing.callTimeoutMs)
+        var reqChannel: LineChannel? = null
         var evChannel: LineChannel? = null
+        var slowChannel: LineChannel? = null
         try {
             coroutineScope {
+                // Cancelling (edit, remove, reconnect, heartbeat timeout) must close the streams: a blocked read cannot be
+                // interrupted, and this scope waits for its readers. Closing is what unblocks them.
+                launch { try { awaitCancellation() } finally { reqChannel?.close(); evChannel?.close(); slowChannel?.close() } }
+
+                val rc = opener.open().also { reqChannel = it }
+                val req = CoreClient(rc, timing.callTimeoutMs)
                 launch { req.pump() }
                 val hello = handshake(req)
-                requests.complete(req)
                 _info.value = ServerInfo(hello.version, hello.core?.name.orEmpty(), hello.features.toSet())
 
                 val ec = opener.open().also { evChannel = it }
                 val ev = CoreClient(ec, timing.callTimeoutMs)
                 launch { ev.pump() }
                 handshake(ev)
-                val snap = ev.callAs<SnapshotDto>("events.subscribe")
+                val snap = decodeSnapshot(ev.call("events.subscribe"))
                 table.reset(snap)
                 publish()
+                _ready.value = true
+
+                val sc = opener.open().also { slowChannel = it }
+                val slow = CoreClient(sc, timing.sendTimeoutMs)
+                launch { slow.pump() }
+                handshake(slow)
+                links.complete(Links(req, slow))
 
                 launch { pingLoop(req) }
                 eventLoop(ev, req)
             }
         } finally {
-            req.close()
-            evChannel?.close()
-            if (!requests.isCompleted) requests.completeExceptionally(LinkLost("closed"))
+            reqChannel?.close(); evChannel?.close(); slowChannel?.close()
+            if (!links.isCompleted) links.completeExceptionally(LinkLost("closed"))
         }
     }
 
     private suspend fun handshake(c: CoreClient): HelloResult {
-        val hello = c.callAs<HelloResult>("hello", buildJsonObject { put("generation", 1); put("framed", false) })
+        val hello = try {
+            c.callAs<HelloResult>("hello", buildJsonObject { put("generation", 1); put("framed", false) })
+        } catch (e: RpcFailure) {
+            // The real core answers a wrong generation with an error, not a result. None of these get better by retrying.
+            if (e.kind in REFUSED || e.code == -32601) throw Unsupported(e.message.orEmpty().ifBlank { "The server refused this client" })
+            throw e
+        }
         if (hello.generation != 1) throw Unsupported("server speaks protocol generation ${hello.generation}")
         return hello
     }
@@ -100,13 +132,13 @@ class CoreBackend(
             }
             val n = note.getOrNull() ?: throw (note.exceptionOrNull() as? LinkLost ?: LinkLost("event stream closed"))
             when (n.method) {
-                "event" -> if (table.apply(n.params)) publish()
+                "event" -> {
+                    if (table.apply(n.params)) publish()
+                    if (table.needsResync) resync(req)
+                }
                 "missed" -> {
                     val seq = (n.params["seq"] as? JsonPrimitive)?.content?.toLongOrNull() ?: table.seq
-                    val ts = (n.params["terminals"] as? JsonArray)?.let {
-                        CoreJson.decodeFromJsonElement(ListSerializer(TerminalDto.serializer()), it)
-                    } ?: emptyList()
-                    table.reset(SnapshotDto(seq, ts))
+                    table.reset(SnapshotDto(seq, decodeTerminals(n.params["terminals"])))
                     publish()
                 }
                 else -> Unit // heartbeat: its arrival is the signal
@@ -114,10 +146,16 @@ class CoreBackend(
         }
     }
 
+    private suspend fun resync(req: CoreClient) {
+        val list = try { req.call("terminal.list") } catch (e: CallTimeout) { throw LinkLost("resync timed out") }
+        table.replaceTerminals(decodeTerminals((list as? JsonObject)?.get("terminals")))
+        publish()
+    }
+
     private suspend fun pingLoop(req: CoreClient) {
         while (true) {
             val t0 = System.nanoTime()
-            req.call("server.status")
+            try { req.call("server.status") } catch (e: CallTimeout) { throw LinkLost("no answer to the health check") }
             _latency.value = (System.nanoTime() - t0) / 1_000_000
             delay(timing.pingEveryMs)
         }
@@ -125,7 +163,7 @@ class CoreBackend(
 
     private fun publish() { _agents.value = table.agents(machineId) }
 
-    private suspend fun client(): CoreClient = requests.await()
+    private suspend fun client(): CoreClient = links.await().quick
 
     override suspend fun readScreen(id: String, historyLines: Int): ScreenText {
         val r = client().callAs<ReadDto>("terminal.read", buildJsonObject {
@@ -136,10 +174,14 @@ class CoreBackend(
     }
 
     override suspend fun sendText(id: String, text: String, force: Boolean): SendResult = try {
-        client().call("terminal.send", buildJsonObject {
-            put("terminal", id); put("text", text)
-            if (force) put("force", true)
-        })
+        val slow = links.await().slow
+        // One send at a time, so the long timeout counts from when this one is on the wire, not while another is held.
+        sendLock.withLock {
+            slow.call("terminal.send", buildJsonObject {
+                put("terminal", id); put("text", text)
+                if (force) put("force", true)
+            }, timing.sendTimeoutMs)
+        }
         SendResult.Sent
     } catch (e: RpcFailure) {
         if (e.kind == "blocked") SendResult.Refused(e.hint.ifBlank { e.message.orEmpty() }) else throw e

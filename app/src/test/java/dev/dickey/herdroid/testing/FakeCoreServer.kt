@@ -3,7 +3,10 @@ package dev.dickey.herdroid.testing
 import dev.dickey.herdroid.backend.core.CoreJson
 import dev.dickey.herdroid.backend.core.CoreLinkOpener
 import dev.dickey.herdroid.backend.core.LineChannel
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonArray
@@ -22,10 +25,16 @@ class MemoryPipe {
     private val toClient = Channel<String>(Channel.UNLIMITED)
     private val toServer = Channel<String>(Channel.UNLIMITED)
 
+    @Volatile var closed = false
+
+    /**
+     * Like a socket read: it ends only when data arrives or the channel is closed, and cancelling the caller does NOT end it.
+     * (A cancellable in-memory pipe hid the bug where a cancelled backend never closed its SSH channels.)
+     */
     val client = object : LineChannel {
-        override suspend fun readLine(): String? = toClient.receiveCatching().getOrNull()
+        override suspend fun readLine(): String? = withContext(NonCancellable) { toClient.receiveCatching().getOrNull() }
         override suspend fun writeLine(line: String) { toServer.send(line) }
-        override fun close() { toClient.close(); toServer.close() }
+        override fun close() { closed = true; toClient.close(); toServer.close() }
     }
     suspend fun serverRead(): String? = toServer.receiveCatching().getOrNull()
     fun serverWrite(line: String) { toClient.trySend(line) }
@@ -40,11 +49,14 @@ class MemoryPipe {
 class FakeCoreServer(private val scope: CoroutineScope) {
     val terminals = LinkedHashMap<String, JsonObject>()
     var seq = 0L
-    var generation = 1
+    /** The real core refuses a hello for another generation with an error (kind unsupported_generation), it does not answer. */
+    var refuseHello: String? = null
+    /** When set, `terminal.send` is held until this completes, like a core waiting out a desk draft. */
+    var holdSend: CompletableDeferred<Unit>? = null
     /** Every request received: method to params, in order. */
     val calls = mutableListOf<Pair<String, JsonObject>>()
     var opens = 0
-    private val pipes = mutableListOf<MemoryPipe>()
+    val pipes = mutableListOf<MemoryPipe>()
     private val subscribers = mutableListOf<MemoryPipe>()
     var screen = "screen text"
 
@@ -64,6 +76,7 @@ class FakeCoreServer(private val scope: CoroutineScope) {
             val method = req["method"]!!.jsonPrimitive.content
             val params = req["params"] as? JsonObject ?: JsonObject(emptyMap())
             calls += method to params
+            if (method == "terminal.send") holdSend?.await()
             p.serverWrite(respond(p, id, method, params))
         }
     }
@@ -75,12 +88,13 @@ class FakeCoreServer(private val scope: CoroutineScope) {
             put("error", buildJsonObject { put("code", code); put("message", msg); put("data", buildJsonObject { put("kind", kind); put("hint", "hint for $kind") }) })
         }.toString()
         return when (method) {
-            "hello" -> ok(buildJsonObject {
-                put("generation", generation); put("version", "0.4.0"); put("framed", false)
+            "hello" -> if (refuseHello != null) err(refuseHello!!, "protocol generation not supported") else ok(buildJsonObject {
+                put("generation", 1); put("version", "0.4.0"); put("framed", false)
                 put("features", JsonArray(listOf(JsonPrimitive("size_control"))))
                 put("core", buildJsonObject { put("id", "core1"); put("name", "box") })
             })
             "events.subscribe" -> { subscribers += p; ok(buildJsonObject { put("seq", seq); put("terminals", JsonArray(terminals.values.toList())) }) }
+            "terminal.list" -> ok(buildJsonObject { put("terminals", JsonArray(terminals.values.toList())); put("hidden_finished", 0) })
             "server.status" -> ok(buildJsonObject { })
             "terminal.read" -> ok(buildJsonObject { put("text", screen); put("complete", true); put("how", "screen") })
             "terminal.send" -> {
