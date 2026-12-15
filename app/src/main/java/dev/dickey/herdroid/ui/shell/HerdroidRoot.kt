@@ -123,7 +123,7 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
 
     trust?.let { m ->
         TrustDialog(m.host, status[m.id]?.fingerprint.orEmpty(),
-            onTrust = { val key = status[m.id]?.offeredHostKey.orEmpty(); trust = null; scope.launch { c.machines.trust(m.id, key) } },
+            onTrust = { val key = status[m.id]?.offeredHostKey.orEmpty(); trust = null; if (key.isNotBlank()) scope.launch { c.machines.trust(m.id, key) } },
             onCancel = { trust = null })
     }
     changed?.let { m ->

@@ -57,4 +57,15 @@ class AgentActionsTest {
         assertEquals("Not connected", AgentActions({ null }, "t1").send("x").notice)
         assertEquals("Connection lost", AgentActions({ Recorder(drop = true) }, "t1").send("x").notice)
     }
+
+    @Test fun `the draft is cleared after a send only if the user typed nothing more`() {
+        assertEquals("", draftAfterSend("hello ", "hello"))
+        assertEquals("hello and more", draftAfterSend("hello and more", "hello"))
+    }
+
+    @Test fun `a call that got no answer says it may still go through`() = runTest {
+        val b = object : HerdrBackend by Recorder() { override suspend fun sendText(id: String, text: String, force: Boolean): SendResult = throw dev.dickey.herdroid.backend.CallTimeout("late") }
+        val r = AgentActions({ b }, "t1").send("x")
+        assertFalse(r.ok); assertTrue(r.notice!!.contains("may still"))
+    }
 }

@@ -32,9 +32,11 @@ object PlainCipher : SecretCipher {
     override fun decrypt(sealed: String) = sealed.removePrefix("enc:")
 }
 
-private class ScriptedBackend(val id: String, val agents0: List<Agent>, val failWith: Throwable?) : HerdrBackend {
+private class ScriptedBackend(val id: String, val agents0: List<Agent>, val failWith: Throwable?, ready0: Boolean = true) : HerdrBackend {
     override val kind = BackendKind.Core
     override val agents: StateFlow<List<Agent>> = MutableStateFlow(agents0)
+    val readyFlow = MutableStateFlow(ready0)
+    override val ready: StateFlow<Boolean> = readyFlow
     override val serverInfo: StateFlow<ServerInfo?> = MutableStateFlow(ServerInfo("1"))
     override val latencyMs: StateFlow<Long?> = MutableStateFlow(5L)
     var closed = false
@@ -104,5 +106,28 @@ class ConnectionManagerTest {
         cm.start(); runCurrent()
         st.remove("m1"); runCurrent()
         assertNull(cm.status.value["m1"]); assertEquals(0, cm.rows.value.size)
+    }
+
+    @Test fun `a reconnect does not blank the inbox before the new snapshot`() = runTest {
+        val st = store()
+        var n = 0
+        val second = ScriptedBackend("m1", listOf(agent.copy(name = "fresh")), null, ready0 = false)
+        val cm = ConnectionManager(backgroundScope, st, { if (++n == 1) ScriptedBackend("m1", listOf(agent), LinkLost("dropped")) else second }, backoffMs = listOf(1_000))
+        cm.start(); runCurrent()
+        advanceTimeBy(1_001); runCurrent()
+        assertEquals("old list kept while the new link has no snapshot", "docs", cm.rows.value.single().agent.name)
+        second.readyFlow.value = true; runCurrent()
+        assertEquals("fresh", cm.rows.value.single().agent.name)
+    }
+
+    @Test fun `reconnect now leaves the new backend registered once the old one is gone`() = runTest {
+        val st = store()
+        val made = mutableListOf<ScriptedBackend>()
+        val cm = ConnectionManager(backgroundScope, st, { ScriptedBackend("m1", listOf(agent), null).also { made += it } })
+        cm.start(); runCurrent()
+        cm.reconnect("m1"); runCurrent()
+        assertEquals(2, made.size)
+        assertEquals(true, made[0].closed)
+        assertEquals(true, cm.backend("m1") === made[1])
     }
 }

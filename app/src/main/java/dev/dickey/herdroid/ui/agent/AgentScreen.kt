@@ -78,6 +78,8 @@ data class AgentUi(
     /** The guard refused: show "Send anyway" next to the notice. */
     val needsForce: Boolean = false,
     val nowMs: Long = 0,
+    /** A send is in flight: Send is off until it answers, so a slow answer cannot become a second prompt. */
+    val sending: Boolean = false,
 )
 
 class AgentCallbacks(
@@ -175,7 +177,7 @@ private fun ReplyBar(ui: AgentUi, cb: AgentCallbacks) {
             )
         }
         Spacer(Modifier.width(8.dp))
-        val can = ui.connected && ui.draft.isNotBlank()
+        val can = ui.connected && ui.draft.isNotBlank() && !ui.sending
         Box(
             Modifier.height(48.dp).width(48.dp).clip(RoundedCornerShape(24.dp)).background(if (can) Accent else Track)
                 .then(if (can) Modifier.clickable(onClick = cb.onSend) else Modifier),

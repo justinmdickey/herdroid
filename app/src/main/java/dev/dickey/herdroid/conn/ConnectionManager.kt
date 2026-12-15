@@ -109,7 +109,9 @@ class ConnectionManager(
                 val b = factory.create(m)
                 backend = b
                 val feeder = scope.launch(start = CoroutineStart.UNDISPATCHED) {
-                    launch(start = CoroutineStart.UNDISPATCHED) { b.agents.collect { a -> set(m.id) { it.copy(agents = a) } } }
+                    // An empty list before the first snapshot means "not known yet": keep the last agents rather than blank the inbox.
+                    launch(start = CoroutineStart.UNDISPATCHED) { b.agents.collect { a -> if (b.ready.value) set(m.id) { it.copy(agents = a) } } }
+                    launch(start = CoroutineStart.UNDISPATCHED) { b.ready.collect { r -> if (r) { val a = b.agents.value; set(m.id) { it.copy(agents = a) } } } }
                     launch(start = CoroutineStart.UNDISPATCHED) { b.latencyMs.collect { l -> set(m.id) { it.copy(latencyMs = l) } } }
                     launch(start = CoroutineStart.UNDISPATCHED) { b.serverInfo.collect { i -> if (i != null) { attempt = 0; synchronized(live) { live[m.id] = b }; set(m.id) { it.copy(state = LinkState.Connected, version = i.version, detail = "") } } } }
                 }
@@ -127,7 +129,7 @@ class ConnectionManager(
             } catch (e: Exception) {
                 set(m.id) { it.copy(state = LinkState.Reconnecting, detail = (e as? LinkLost)?.message ?: (e as? RpcFailure)?.message ?: e.message.orEmpty(), latencyMs = null) }
             } finally {
-                synchronized(live) { live.remove(m.id) }
+                synchronized(live) { if (live[m.id] === backend) live.remove(m.id) }
                 runCatching { backend?.close() }
             }
             delay(backoffMs[minOf(attempt, backoffMs.lastIndex)])

@@ -56,7 +56,8 @@ fun MachineEditScreen(machineId: String?, onBack: () -> Unit, onShowKey: () -> U
     var host by rememberSaveable { mutableStateOf(existing?.let { if (it.port != 22) "${it.host}:${it.port}" else it.host }.orEmpty()) }
     var user by rememberSaveable { mutableStateOf(existing?.username.orEmpty()) }
     var auth by rememberSaveable { mutableStateOf(existing?.auth ?: AuthMode.Key) }
-    var password by rememberSaveable { mutableStateOf("") }
+    // remember, not rememberSaveable: saved state would put the plaintext password in the instance-state bundle.
+    var password by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var pickAuth by remember { mutableStateOf(false) }

@@ -33,6 +33,7 @@ fun AgentRoute(ref: AgentRef, onBack: () -> Unit) {
     var loaded by remember(ref) { mutableStateOf(false) }
     var notice by remember(ref) { mutableStateOf<String?>(null) }
     var needsForce by remember(ref) { mutableStateOf(false) }
+    var sending by remember(ref) { mutableStateOf(false) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     val latestDraft by rememberUpdatedState(draft)
 
@@ -61,13 +62,33 @@ fun AgentRoute(ref: AgentRef, onBack: () -> Unit) {
         }
     }
 
+    fun send(force: Boolean) {
+        if (sending) return
+        val sent = draft.trim()
+        sending = true
+        scope.launch {
+            try {
+                val r = actions.send(sent, force)
+                notice = if (r.ok) null else r.notice
+                needsForce = r.needsForce
+                if (r.ok) {
+                    // Keep what was typed while the send was in flight.
+                    val keep = draftAfterSend(draft, sent)
+                    draft = keep
+                    if (keep.isEmpty()) c.drafts.clear(ref)
+                    refresh()
+                }
+            } finally { sending = false }
+        }
+    }
+
     AgentContent(
-        AgentUi(row, screen, connected, draft, notice, needsForce, now),
+        AgentUi(row, screen, connected, draft, if (sending) "Sending…" else notice, needsForce && !sending, now, sending),
         AgentCallbacks(
             onBack = onBack,
             onDraft = { draft = it; if (notice != null) { notice = null; needsForce = false } },
-            onSend = { val t = draft.trim(); act({ actions.send(t) }) { if (it.ok) { draft = ""; scope.launch { c.drafts.clear(ref) } } } },
-            onSendAnyway = { val t = draft.trim(); act({ actions.send(t, force = true) }) { if (it.ok) { draft = ""; scope.launch { c.drafts.clear(ref) } } } },
+            onSend = { send(false) },
+            onSendAnyway = { send(true) },
             onDismissNotice = { notice = null; needsForce = false },
             onKey = { k -> act({ actions.keys(k) }) },
             onApprove = { act({ actions.approve() }) },

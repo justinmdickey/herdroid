@@ -1,6 +1,7 @@
 package dev.dickey.herdroid.ui.agent
 
 import dev.dickey.herdroid.backend.BackendException
+import dev.dickey.herdroid.backend.CallTimeout
 import dev.dickey.herdroid.backend.HerdrBackend
 import dev.dickey.herdroid.backend.LinkLost
 import dev.dickey.herdroid.backend.SendResult
@@ -8,6 +9,9 @@ import dev.dickey.herdroid.ui.Format
 
 /** What one tap did, in words for the notice line. [needsForce] means the guard stopped a send into a blocked agent. */
 data class ActionResult(val ok: Boolean, val notice: String? = null, val needsForce: Boolean = false)
+
+/** What the draft box holds after a send of [sent] succeeded: cleared only if the user did not type more meanwhile. */
+fun draftAfterSend(current: String, sent: String): String = if (current.trim() == sent) "" else current
 
 /**
  * The agent screen's actions against whichever backend is live right now. Kept apart from the composables so the guard and the
@@ -18,6 +22,8 @@ class AgentActions(private val backend: () -> HerdrBackend?, private val agentId
         val b = backend() ?: return ActionResult(false, "Not connected")
         return try {
             block(b)
+        } catch (e: CallTimeout) {
+            ActionResult(false, "No answer yet. It may still go through: check the screen before sending again.")
         } catch (e: LinkLost) {
             ActionResult(false, "Connection lost")
         } catch (e: BackendException) {
