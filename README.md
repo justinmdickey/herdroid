@@ -8,6 +8,7 @@ Herdroid is an independent client. It is not affiliated with or endorsed by the 
 
 - **Agents**: one inbox across all your machines. Blocked agents come first (needs approval, has a question, needs sign-in), then errors, done, working, idle.
 - **Agent**: the agent's screen text, a reply box (drafts are kept per agent, even if the app is killed), quick keys (1, 2, 3, Enter, Esc, Ctrl+C, arrows), and Approve / Deny when an agent asks for permission. Sending into a blocked agent needs a second, explicit tap.
+- **Terminal**: a full-screen live view of the agent (button on the Agent screen): real-time output, typing with an extra-keys row (Esc, Tab, Ctrl, arrows, 1/2/3, Enter), the terminal is resized to the phone's columns and rows, scrollback, text selection and copy, pinch or A-/A+ for the font size. herdr-core servers use its `terminal.attach` stream; Herdr TUI servers run `herdr agent attach` on an SSH pseudo-terminal. The emulator is ConnectBot's termlib (Apache-2.0, libvterm MIT).
 - **Machines**: add, edit and delete machines, with connection state and latency.
 - **Settings**: theme, accent colour, your SSH key, updates.
 - A **demo mode** with fake data (no network), reachable from the empty state.
@@ -31,12 +32,10 @@ Phase 1. Works and tested: the herdr-core protocol client (handshake, subscribe,
 
 Not done yet:
 
-- a live terminal view (the button is hidden until it lands),
 - notifications and a background service,
-- the Herdr TUI backend (the seam exists in `backend/BackendFactory.kt`),
 - cloud accounts or relays: not planned.
 
-Not verified: behaviour against every Herdr version (written against the protocol generation 1 schema), Windows hosts, hosts with SSH certificates or jump hosts.
+Not verified: the live terminal against a real Herdr server (it was checked against a stand-in herdr-core), the TUI attach path (JVM-tested only), behaviour against every Herdr version (written against the protocol generation 1 schema), Windows hosts, hosts with SSH certificates or jump hosts.
 
 ## Build
 

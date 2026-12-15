@@ -38,12 +38,12 @@ class TerminalPumpTest {
         p.close()
     }
 
-    @Test fun `later sizes are forwarded once each, repeats are not`() = runBlocking {
+    @Test fun `a burst of sizes (keyboard animation) sends only the settled one, once`() = runBlocking {
         val p = pump()
         p.onSize(58, 29); eventually { p.state.value == TermState.Live }
-        p.onSize(58, 29); p.onSize(40, 20); p.onSize(40, 20)
+        p.onSize(58, 29); p.onSize(50, 25); p.onSize(44, 22); p.onSize(40, 20); p.onSize(40, 20)
         eventually(what = "resize") { links.single().resizes.isNotEmpty() }
-        kotlinx.coroutines.delay(100)
+        kotlinx.coroutines.delay(400)
         assertEquals(listOf(40 to 20), links.single().resizes)
         p.close()
     }

@@ -5,6 +5,7 @@ import dev.dickey.herdroid.backend.TerminalSession
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -26,6 +27,8 @@ sealed interface TermState {
  * view reports first, pours output into [sink], forwards later size changes once each, and closes everything on [close].
  * [reconnect] starts over (the next [onSize] opens a fresh session).
  */
+const val RESIZE_SETTLE_MS = 120L
+
 class TerminalPump(
     private val scope: CoroutineScope,
     private val open: suspend (cols: Int, rows: Int) -> TerminalSession,
@@ -40,6 +43,7 @@ class TerminalPump(
     private var size: Pair<Int, Int>? = null
     private var sent: Pair<Int, Int>? = null
     private var generation = 0
+    private var resizeJob: Job? = null
 
     /** The view's size in cells. The first call opens the session at that size. */
     fun onSize(cols: Int, rows: Int) {
@@ -47,7 +51,15 @@ class TerminalPump(
         val first = size == null
         size = cols to rows
         if (first) start()
-        else session?.let { s -> if (sent != size) { sent = size; scope.launch { runCatching { s.resize(cols, rows) } } } }
+        else session?.let { s ->
+            // The keyboard sliding in reports a dozen sizes in a row: send the last one once it settles.
+            resizeJob?.cancel()
+            resizeJob = scope.launch {
+                delay(RESIZE_SETTLE_MS)
+                val want = size
+                if (want != null && sent != want) { sent = want; runCatching { s.resize(want.first, want.second) } }
+            }
+        }
     }
 
     private fun start() {
@@ -84,12 +96,12 @@ class TerminalPump(
     }
 
     fun reconnect() {
-        job?.cancel(); session?.close(); session = null; sent = null
+        resizeJob?.cancel(); job?.cancel(); session?.close(); session = null; sent = null
         if (size != null) start()
     }
 
     fun close() {
         generation++
-        job?.cancel(); session?.close(); session = null
+        resizeJob?.cancel(); job?.cancel(); session?.close(); session = null
     }
 }
