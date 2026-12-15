@@ -48,4 +48,34 @@ object MachineInput {
         if (host.isEmpty() || port !in 1..65535) return null
         return host to port
     }
+
+    /** "user@host[:port]" typed into Host: returns (user, rest) with the user cut off, or (null, raw) when there is no "@". */
+    fun splitUserHost(raw: String): Pair<String?, String> {
+        val t = raw.trim().removePrefix("ssh://")
+        val at = t.lastIndexOf('@')
+        if (at <= 0) return null to raw
+        return t.substring(0, at) to t.substring(at + 1)
+    }
+
+    private fun hostLike(s: String): Boolean {
+        val t = s.trim()
+        if (t.isEmpty() || t.contains(' ')) return false
+        val h = if (t.startsWith("[")) t else if (t.count { it == ':' } == 1) t.substringBefore(':') else t
+        return h.contains('.') || h.contains(':') || h.startsWith("[")
+    }
+
+    /** True when Host holds a bare name (a user name) and User holds an address (host or host:port). */
+    fun looksSwapped(host: String, user: String): Boolean {
+        val h = host.trim()
+        return h.isNotEmpty() && !h.contains('.') && !h.contains(':') && !h.contains('@') && !h.contains(' ') && hostLike(user)
+    }
+
+    /** Plain-English problem with what is typed in Host, or null when it is fine or still empty. */
+    fun hostError(raw: String): String? {
+        val t = raw.trim()
+        if (t.isEmpty() || parseHost(raw) != null) return null
+        if (t.contains(' ')) return "No spaces in the host."
+        if (t.contains('@')) return "Put the user in the User field."
+        return "Use host or host:port, with a port from 1 to 65535."
+    }
 }

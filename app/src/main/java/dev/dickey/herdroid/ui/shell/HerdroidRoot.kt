@@ -21,7 +21,9 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import dev.dickey.herdroid.ui.rememberLocalNetworkAsker
 import dev.dickey.herdroid.ui.rememberNotificationAsker
 import androidx.compose.runtime.setValue
@@ -68,6 +70,12 @@ fun HerdroidRoot(container: AppContainer, deepLink: AgentRef?, onDeepLinkHandled
     }
 }
 
+/** Keeps a pushed form's typed-in state while another screen is pushed over it (the form leaves composition meanwhile). */
+@Composable
+internal fun KeptForm(holder: SaveableStateHolder, route: String, content: @Composable () -> Unit) {
+    holder.SaveableStateProvider(route, content)
+}
+
 @Composable
 private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () -> Unit) {
     val scope = rememberCoroutineScope()
@@ -75,7 +83,14 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
     // Pushed screen, saved as text: "agent:<ref>", "machine:<id>", "machine:new", "key". Null = a tab.
     var pushed by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(deepLink) { if (deepLink != null) { tab = Tab.Agents; pushed = "agent:" + deepLink.encode(); onDeepLinkHandled() } }
-    BackHandler(enabled = pushed != null) { pushed = null }
+    // The machine form that opened the key screen, so Back returns to it with its typed fields instead of a blank form.
+    var formRoute by rememberSaveable { mutableStateOf<String?>(null) }
+    val formState = rememberSaveableStateHolder()
+    BackHandler(enabled = pushed != null) {
+        val cur = pushed
+        if (cur == "key") { pushed = formRoute; formRoute = null }
+        else { if (cur != null) formState.removeState(cur); pushed = null }
+    }
 
     val p = pushed
     if (p != null) {
@@ -85,8 +100,10 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
                 BackHandler { pushed = "agent:" + r.encode() }
                 dev.dickey.herdroid.ui.terminal.TerminalRoute(r) { pushed = "agent:" + r.encode() }
             } ?: run { pushed = null }
-            p.startsWith("machine:") -> MachineEditScreen(p.removePrefix("machine:").takeIf { it != "new" }, onBack = { pushed = null }, onShowKey = { pushed = "key" })
-            p == "key" -> KeyScreen { pushed = null }
+            p.startsWith("machine:") -> KeptForm(formState, p) {
+                MachineEditScreen(p.removePrefix("machine:").takeIf { it != "new" }, onBack = { formState.removeState(p); pushed = null }, onShowKey = { formRoute = p; pushed = "key" })
+            }
+            p == "key" -> KeyScreen { pushed = formRoute; formRoute = null }
         }
         return
     }

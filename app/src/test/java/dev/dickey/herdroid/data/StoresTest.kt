@@ -71,4 +71,30 @@ class StoresTest {
         assertEquals("::1" to 2200, MachineInput.parseHost("[::1]:2200"))
         assertNull(MachineInput.parseHost("")); assertNull(MachineInput.parseHost("a b")); assertNull(MachineInput.parseHost("u@h")); assertNull(MachineInput.parseHost("h:x")); assertNull(MachineInput.parseHost("h:70000"))
     }
+
+    @Test fun `user at host typed into Host is split`() {
+        assertEquals("sam" to "box.example:2222", MachineInput.splitUserHost("sam@box.example:2222").let { it.first to it.second })
+        assertEquals("sam" to "h", MachineInput.splitUserHost("ssh://sam@h"))
+        assertNull(MachineInput.splitUserHost("box.example").first)
+    }
+
+    @Test fun `host and port in Host fill the port`() {
+        assertEquals("box.example" to 2222, MachineInput.parseHost(MachineInput.splitUserHost("sam@box.example:2222").second))
+    }
+
+    @Test fun `swapped host and user is detected, normal input is not`() {
+        assertTrue(MachineInput.looksSwapped("debian", "203.0.113.5:22"))
+        assertTrue(MachineInput.looksSwapped("debian", "box.example"))
+        assertTrue(!MachineInput.looksSwapped("box.example", "debian"))
+        assertTrue(!MachineInput.looksSwapped("localhost", "debian"))
+        assertTrue(!MachineInput.looksSwapped("", "203.0.113.5"))
+    }
+
+    @Test fun `host errors are plain and empty is not an error`() {
+        assertNull(MachineInput.hostError(""))
+        assertNull(MachineInput.hostError("h:22"))
+        assertEquals("No spaces in the host.", MachineInput.hostError("a b"))
+        assertEquals("Put the user in the User field.", MachineInput.hostError("u@h"))
+        assertEquals("Use host or host:port, with a port from 1 to 65535.", MachineInput.hostError("h:70000"))
+    }
 }

@@ -113,7 +113,13 @@ fun MachineEditScreen(machineId: String?, onBack: () -> Unit, onShowKey: () -> U
             Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                 SettingsField(name, { name = it; error = null }, "Name", placeholder = "Workstation")
                 Spacer(Modifier.height(10.dp))
-                SettingsField(host, { host = it; error = null }, "Host", placeholder = "host or host:port", keyboard = KeyboardOptions(keyboardType = KeyboardType.Uri))
+                SettingsField(host, {
+                    val (u, h) = MachineInput.splitUserHost(it)
+                    if (u != null) { user = u; host = h } else host = it
+                    error = null
+                }, "Host", placeholder = "host or host:port", keyboard = KeyboardOptions(keyboardType = KeyboardType.Uri))
+                MachineInput.hostError(host)?.let { FieldNote(it, Error) }
+                if (MachineInput.looksSwapped(host, user)) FieldNote("Looks like host and user are swapped.", TextSecondary)
                 Spacer(Modifier.height(10.dp))
                 SettingsField(user, { user = it; error = null }, "User")
             }
@@ -145,6 +151,11 @@ fun MachineEditScreen(machineId: String?, onBack: () -> Unit, onShowKey: () -> U
         ConfirmDialog("Delete ${existing.name}?", "Its saved sign-in and trusted host key go with it.", "Delete", onConfirm = { scope.launch { c.machines.remove(existing.id); onBack() } }, onDismiss = { confirmDelete = false })
     }
     trust?.let { (e, m) -> TrustDialog(m.host, e.fingerprint, onTrust = { trust = null; commit(m.copy(hostKey = e.hostKey)) }, onCancel = { trust = null }) }
+}
+
+@Composable
+private fun FieldNote(text: String, color: androidx.compose.ui.graphics.Color) {
+    Text(text, color = color, fontSize = 13.sp, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
 }
 
 /** First contact: show the fingerprint and ask. Nothing is saved or sent before a yes. */

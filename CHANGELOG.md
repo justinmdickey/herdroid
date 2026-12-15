@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: opening "Show SSH key" on the Add machine screen no longer wipes the name, host and user you already typed. Back returns to the form as you left it.
+- Add machine is more forgiving: "user@host:port" typed into Host fills in the user and the port, and a message appears under the field when the host is not valid. If Host looks like a user name and User looks like an address, a hint says they may be swapped.
+
 ## 0.1.0
 
 First release.
