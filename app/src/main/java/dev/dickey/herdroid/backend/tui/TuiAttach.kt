@@ -23,7 +23,7 @@ object TuiAttach {
 
     fun command(target: String): String {
         if (!SAFE_TARGET.matches(target)) throw Unsupported("Cannot attach to \"$target\"")
-        return "sh -c 'PATH=\"\$HOME/.local/bin:\$HOME/.cargo/bin:/usr/local/bin:\$PATH\"; exec herdr agent attach --takeover $target'"
+        return "sh -c 'PATH=\"\$HOME/.local/bin:\$HOME/.cargo/bin:/usr/local/bin:\$PATH\"; exec herdr agent attach $target --takeover'"
     }
 
     suspend fun open(opener: PtyOpener, target: String, cols: Int, rows: Int): TerminalSession =
