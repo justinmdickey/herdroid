@@ -42,7 +42,7 @@ private const val CTRL = 4 // libvterm's VTERM_MOD_CTRL
 
 /** The full-screen live terminal of one agent: attaches at the view's cell size and keeps it in step. */
 @Composable
-fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)? = null, onHop: (AgentRef, Boolean) -> Unit = { _, _ -> }, focusComposer: Boolean = false, onEnded: (String) -> Unit = {}) {
+fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)? = null, onHop: (AgentRef, Boolean) -> Unit = { _, _ -> }, focusComposer: Boolean = false, onEnded: (String) -> Unit = {}, onNext: (AgentRef) -> Unit = {}, onAllClear: () -> Unit = {}) {
     dev.dickey.herdroid.ui.agent.LeaveWhenSessionEnds(ref, onEnded)
     val c = LocalContainer.current
     val hopping = remember { booleanArrayOf(false) }
@@ -65,7 +65,7 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)
     val canView = c.connections.backend(ref.machineId)?.canView(ref.agentId) == true
     val scrollHandle = rememberTerminalScrollHandle()
     // The reply is shared with the agent screen: one draft per agent, one send path (terminal.send / pane.send_input) and its guard.
-    val reply = dev.dickey.herdroid.ui.agent.rememberReplyState(ref, actions, { row?.agent?.state == dev.dickey.herdroid.backend.AgentState.Blocked })
+    val reply = dev.dickey.herdroid.ui.agent.rememberReplyState(ref, actions, { row?.agent?.state == dev.dickey.herdroid.backend.AgentState.Blocked }, afterSend = { c.next.after(ref) })
     var composing by rememberSaveable(ref) { mutableStateOf(false) }
     val voice = dev.dickey.herdroid.voice.rememberVoiceInput { t -> reply.onDraft(dev.dickey.herdroid.voice.insertDictation(reply.draft, t)) }
     val attach = rememberAttach(ref.machineId) { path -> reply.onDraft(dev.dickey.herdroid.attach.Attachment.insertPath(reply.draft, path)) }
@@ -156,8 +156,8 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)
             onReconnect = { pump.reconnect() },
             onTakeControl = { control = true; pump.reconnect() },
             onViewOnly = { control = false; pump.reconnect() },
-            onApprove = { scope.launch { actions.approve() } },
-            onDeny = { scope.launch { actions.deny() } },
+            onApprove = { scope.launch { if (actions.approve().ok) c.next.after(ref) } },
+            onDeny = { scope.launch { if (actions.deny().ok) c.next.after(ref) } },
             onDismissNotice = { scope.launch { c.settings.setResizeNoticeSeen() } },
             onAgentScreen = onAgentScreen,
             onJumpToBottom = { scrollHandle.jumpToBottom() },
@@ -168,6 +168,7 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)
                 onToggleKeys = { keysShown = !keysShown }, onToggleTyping = { typeInTerminal = !typeInTerminal }, onHop = { hopping[0] = true; onHop(it, composerFocused) }, onFocusChange = { composerFocused = it },
             ),
         ),
+        pill = { dev.dickey.herdroid.ui.agent.NextPill(c.next, onNext, onAllClear = onAllClear) },
     ) {
         // Pinching inside the view zooms for this visit; A- / A+ above is the saved setting.
         key(fontSp, fontId) {

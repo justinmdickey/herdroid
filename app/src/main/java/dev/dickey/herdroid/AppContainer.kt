@@ -49,6 +49,9 @@ class AppContainer(private val context: Context, val scope: CoroutineScope) {
     /** The git state of project folders (branch, changes), shared by the list, the group headers and the status strip. */
     val git by lazy { dev.dickey.herdroid.backend.GitStatusCache({ connections.backend(it) }) }
 
+    /** The "Next waiting" pill: after you answer an agent, the next one that needs you. */
+    val next by lazy { dev.dickey.herdroid.ui.agent.NextWaitingState(scope, { connections.rows.value }) }
+
     val notifier by lazy { AlertNotifier(context) }
 
     /** Demo machines never alert: their agents are fake. */

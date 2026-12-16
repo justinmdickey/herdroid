@@ -124,6 +124,11 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
     // The machine form that opened the key screen, so Back returns to it with its typed fields instead of a blank form.
     var formRoute by rememberSaveable { mutableStateOf<String?>(null) }
     val formState = rememberSaveableStateHolder()
+    // The live terminal is the main view where the server can attach; the agent screen is the second view (and the fallback).
+    val openAgent: (AgentRef) -> Unit = { r ->
+        if (c.connections.backend(r.machineId)?.canAttach == true) { liveFromNew = r.encode(); pushed = "terminal:" + r.encode() }
+        else pushed = "agent:" + r.encode()
+    }
     BackHandler(enabled = pushed != null) {
         val cur = pushed
         if (cur == "key") { pushed = formRoute; formRoute = null }
@@ -135,7 +140,7 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
     val p = pushed
     if (p != null) {
         when {
-            p.startsWith("agent:") -> AgentRef.decode(p.removePrefix("agent:"))?.let { r -> AgentRoute(r, onBack = { pushed = null }, onTerminal = { pushed = "terminal:" + r.encode() }, onEnded = { m -> endedToList(m) }) } ?: run { pushed = null }
+            p.startsWith("agent:") -> AgentRef.decode(p.removePrefix("agent:"))?.let { r -> AgentRoute(r, onBack = { pushed = null }, onHop = { n -> openAgent(n) }, onTerminal = { pushed = "terminal:" + r.encode() }, onEnded = { m -> endedToList(m) }) } ?: run { pushed = null }
             p == "new" -> NewSessionRoute(
                 initialMachineId = null, onBack = { pushed = null },
                 onStarted = { r -> liveFromNew = r.encode(); pushed = "terminal:" + r.encode() },
@@ -145,7 +150,7 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
                 val back = { if (liveFromNew == r.encode()) { liveFromNew = null; pushed = null } else pushed = "agent:" + r.encode() }
                 BackHandler { back() }
                 androidx.compose.runtime.key(r.encode()) {
-                    dev.dickey.herdroid.ui.terminal.TerminalRoute(r, onBack = { back() }, onAgentScreen = { liveFromNew = null; pushed = "agent:" + r.encode() }, onHop = { h, kb -> liveFromNew = null; hopFocus = if (kb) h.encode() else null; pushed = "terminal:" + h.encode() }, focusComposer = hopFocus == r.encode(), onEnded = { m -> endedToList(m) })
+                    dev.dickey.herdroid.ui.terminal.TerminalRoute(r, onBack = { back() }, onAgentScreen = { liveFromNew = null; pushed = "agent:" + r.encode() }, onHop = { h, kb -> liveFromNew = null; hopFocus = if (kb) h.encode() else null; pushed = "terminal:" + h.encode() }, focusComposer = hopFocus == r.encode(), onEnded = { m -> endedToList(m) }, onNext = { n -> openAgent(n) }, onAllClear = { pushed = null; liveFromNew = null })
                 }
             } ?: run { pushed = null }
             p.startsWith("machine:") -> KeptForm(formState, p) {
@@ -262,12 +267,12 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
 
     // Act from the list: answer a permission without opening the agent; Reply opens the compose sheet over the list.
     var replyFor by remember { mutableStateOf<AgentRef?>(null) }
-    replyFor?.let { r -> dev.dickey.herdroid.ui.agent.ListReplySheet(r, onSent = { }, onClose = { replyFor = null }) }
+    replyFor?.let { r -> dev.dickey.herdroid.ui.agent.ListReplySheet(r, onSent = { c.next.after(r) }, onClose = { replyFor = null }) }
     val answer: (AgentRow, Boolean) -> Unit = { r, yes ->
         scope.launch {
             val a = AgentActions({ c.connections.backend(r.ref.machineId) }, r.ref.agentId)
             val res = if (yes) a.approve() else a.deny()
-            if (!res.ok) dev.dickey.herdroid.ui.agent.sayOnList(context, res.notice ?: "Failed")
+            if (!res.ok) dev.dickey.herdroid.ui.agent.sayOnList(context, res.notice ?: "Failed") else c.next.after(r.ref)
         }
     }
     val rowActions = remember { RowActions(onApprove = { answer(it, true) }, onDeny = { answer(it, false) }, onReply = { replyFor = it.ref }) }
@@ -282,10 +287,7 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
                     git = git, folded = folded, onFold = { k -> foldedRaw = (if (k in folded) folded - k else folded + k).joinToString("\n") },
                     onFilter = { f -> fQuery = f.query; fNeeds = f.needsYouOnly; fMachine = f.machineId },
                     // The live terminal is the main view where the server can attach; the agent screen is the second view (and the fallback).
-                    onOpen = { r ->
-                        if (c.connections.backend(r.machineId)?.canAttach == true) { liveFromNew = r.encode(); pushed = "terminal:" + r.encode() }
-                        else pushed = "agent:" + r.encode()
-                    },
+                    onOpen = openAgent,
                     onAddMachine = { tab = Tab.Machines; pushed = "machine:new" },
                     onDemo = { scope.launch { addDemo(c) } },
                     onNewSession = { pushed = "new" },
@@ -326,6 +328,7 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
                 )
                 Tab.Settings -> SettingsRoute(onShowKey = { pushed = "key" }, onDiagnostics = { pushed = "diagnostics" }, onSubPage = { settingsSub = it })
             }
+            if (tab == Tab.Agents) dev.dickey.herdroid.ui.agent.NextPill(c.next, onHop = openAgent, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 76.dp))
             if (tab == Tab.Agents && view is InboxView.Items) NewSessionFab(Modifier.align(Alignment.BottomEnd).padding(16.dp)) { pushed = "new" }
             val fabUp by androidx.compose.animation.core.animateDpAsState(if (tab == Tab.Agents && view is InboxView.Items) 88.dp else 12.dp, label = "snackbarLift")
             androidx.compose.material3.SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = fabUp)) { d ->

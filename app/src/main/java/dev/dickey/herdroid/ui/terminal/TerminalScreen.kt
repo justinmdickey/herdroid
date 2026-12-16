@@ -113,7 +113,7 @@ class TerminalCallbacks(
 
 /** Stateless layout: header, the terminal view in [terminal], a status line, the extra-keys row. */
 @Composable
-fun TerminalContent(ui: TerminalUi, cb: TerminalCallbacks, terminal: @Composable () -> Unit) {
+fun TerminalContent(ui: TerminalUi, cb: TerminalCallbacks, pill: @Composable () -> Unit = {}, terminal: @Composable () -> Unit) {
     Column(Modifier.fillMaxSize().background(Background)) {
         var menu by remember { mutableStateOf(false) }
         var askControl by remember { mutableStateOf(false) }
@@ -191,6 +191,7 @@ fun TerminalContent(ui: TerminalUi, cb: TerminalCallbacks, terminal: @Composable
         ui.agent?.takeIf { it.state == AgentState.Blocked && it.kind == BlockedKind.Permission }?.let { a ->
             dev.dickey.herdroid.ui.components.AskBar(a.message.ifBlank { a.task }, ui.state == TermState.Live, cb.onApprove, cb.onDeny)
         }
+        pill()
         val keyRow: @Composable () -> Unit = {
             ExtraKey.entries.forEach { k ->
                 if (k == ExtraKey.Ctrl) CtrlChip(ui.ctrlOn) { cb.onKey(k) } else KeyChip(k.label, enabled = ui.state == TermState.Live && !ui.viewOnly, minHeight = 36.dp) { cb.onKey(k) }

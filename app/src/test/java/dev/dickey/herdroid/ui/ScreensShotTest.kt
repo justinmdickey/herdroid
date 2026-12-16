@@ -4,6 +4,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -114,6 +115,14 @@ class ScreensShotTest {
         waitForIdle()
         assertEquals(listOf("approve:api-refactor"), got)
     } }
+
+    @Test fun nextWaitingPill() = with(rule) {
+        val rows = demoRows()
+        val s = dev.dickey.herdroid.ui.agent.NextWaitingState(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined), { rows }, showMs = 600_000)
+        s.after(AgentRef("demo-a", "t1"))
+        shot("next-pill") { androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.fillMaxSize(), verticalArrangement = androidx.compose.foundation.layout.Arrangement.Bottom) { dev.dickey.herdroid.ui.agent.NextPill(s, onHop = {}) } }
+        s.after(AgentRef("demo-a", "t1")); s.dismiss()
+    }
 
     @Test fun agentsEmpty() = with(rule) {
         shot("agents-empty") { AgentsContent(InboxView.NoMachines, 0, now, onOpen = {}, onAddMachine = {}, onDemo = {}) }

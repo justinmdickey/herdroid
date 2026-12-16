@@ -23,7 +23,7 @@ const val SCREEN_HISTORY_LINES = 400
 
 /** The live Agent screen: reads the agent and its screen from the connection, keeps the draft, runs the actions. */
 @Composable
-fun AgentRoute(ref: AgentRef, onBack: () -> Unit, onTerminal: () -> Unit = {}, onEnded: (String) -> Unit = {}) {
+fun AgentRoute(ref: AgentRef, onBack: () -> Unit, onTerminal: () -> Unit = {}, onEnded: (String) -> Unit = {}, onHop: (AgentRef) -> Unit = {}) {
     val c = LocalContainer.current
     LeaveWhenSessionEnds(ref, onEnded)
     dev.dickey.herdroid.ui.components.HideKeyboardOnLeave()
@@ -62,7 +62,7 @@ fun AgentRoute(ref: AgentRef, onBack: () -> Unit, onTerminal: () -> Unit = {}, o
     }
 
     // The reply (draft, send, guard) is shared with the compose sheet and the live terminal.
-    val reply = rememberReplyState(ref, actions, { row?.agent?.state == AgentState.Blocked }, afterSend = { refresh() })
+    val reply = rememberReplyState(ref, actions, { row?.agent?.state == AgentState.Blocked }, afterSend = { refresh(); c.next.after(ref) })
     var composing by rememberSaveable(ref) { mutableStateOf(false) }
     if (composing) ComposeSheet(row?.agent?.name ?: "Reply", reply, connected, onClose = { composing = false })
 
@@ -82,12 +82,13 @@ fun AgentRoute(ref: AgentRef, onBack: () -> Unit, onTerminal: () -> Unit = {}, o
             onDismissNotice = { reply.dismissNotice(); notice = null; needsForce = false },
             onCompose = { composing = true },
             onKey = { k -> act({ actions.keys(k) }) },
-            onApprove = { act({ actions.approve() }) },
-            onDeny = { act({ actions.deny() }) },
+            onApprove = { act({ actions.approve() }, after = { if (it.ok) c.next.after(ref) }) },
+            onDeny = { act({ actions.deny() }, after = { if (it.ok) c.next.after(ref) }) },
             onInterrupt = { act({ actions.interrupt() }) },
             onRename = { stage = SessionStage.Rename },
             onMarkUnread = { row?.agent?.let(Seen::unreadTarget)?.let { t -> act({ actions.setSeen(t) }) } },
             onEnd = { stage = SessionStage.End },
         ),
+        pill = { NextPill(c.next, onHop, onAllClear = onBack) },
     )
 }

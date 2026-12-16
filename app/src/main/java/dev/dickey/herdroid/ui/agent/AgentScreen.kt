@@ -101,7 +101,7 @@ class AgentCallbacks(
 )
 
 @Composable
-fun AgentContent(ui: AgentUi, cb: AgentCallbacks) {
+fun AgentContent(ui: AgentUi, cb: AgentCallbacks, pill: @Composable () -> Unit = {}) {
     val row = ui.row
     Column(Modifier.fillMaxSize()) {
         var menu by remember { mutableStateOf(false) }
@@ -137,6 +137,7 @@ fun AgentContent(ui: AgentUi, cb: AgentCallbacks) {
         val permission = row?.agent?.let { it.state == AgentState.Blocked && it.kind == BlockedKind.Permission } == true
         if (permission && row != null) dev.dickey.herdroid.ui.components.AskBar(row.agent.message.ifBlank { row.agent.task }, ui.connected, cb.onApprove, cb.onDeny)
         QuickKeyPanel(NumberedPrompt.digits(ui.screen), ui.connected, cb.onKey)
+        pill()
         ReplyBar(ui, cb)
     }
 }
