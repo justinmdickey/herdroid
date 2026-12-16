@@ -63,9 +63,15 @@ fun AgentsContent(
     previews: Map<String, String> = emptyMap(),
     onNewSession: (() -> Unit)? = null,
     onMore: ((AgentRow) -> Unit)? = null,
+    /** Search and chips: shown when [onFilter] is given and there is something to filter. */
+    filter: AgentFilter = AgentFilter(),
+    machines: List<MachineChip> = emptyList(),
+    canFilter: Boolean = false,
+    onFilter: ((AgentFilter) -> Unit)? = null,
 ) {
     Column(Modifier.fillMaxSize()) {
         ScreenHeader(if (needsYou > 0) "Agents · $needsYou waiting" else "Agents")
+        if (onFilter != null && canFilter) FilterBar(filter, machines, onFilter)
         when (view) {
             InboxView.NoMachines -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 EmptyState("No machines yet", "Add a computer running Herdr to see its agents here.") {
@@ -80,7 +86,11 @@ fun AgentsContent(
                     }
                 }
             }
-            InboxView.Empty -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            InboxView.Empty -> if (filter.active) Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                EmptyState("No matches", "Nothing fits the search or the chips. Clear them to see every agent.") {
+                    if (onFilter != null) Column(Modifier.width(240.dp)) { PillButton("Clear filters", onClick = { onFilter(AgentFilter()) }) }
+                }
+            } else Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 EmptyState("No sessions yet", "Start a shell or an agent on one of your machines. Agents that report a status show up at the top.") {
                     if (onNewSession != null) Column(Modifier.width(240.dp)) { PillButton("New session", onClick = onNewSession) }
                 }

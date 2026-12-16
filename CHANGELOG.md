@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Search and filter the agent list. A search box above the list narrows it as you type (name, task, folder, program, the question it is asking, machine and state; every word has to match), with chips for "Needs you" and, with more than one machine, one per machine. "No matches" has a Clear filters button. Blocked agents stay first. Terminal labels are not searched yet.
 - The live terminal is now the main view. Tapping an agent opens its terminal straight away, with the agent's status and question on top and Approve and Deny when it asks permission; the older text screen (with the reply box) is one tap away from the terminal's header. Servers that cannot open a live terminal still open the text screen.
 - Terminals open taking control by default; Settings has "Open terminals as" (Take control or View only) for servers that can watch without owning the size. Taking control resizes the session on your other screens too, and the app says so once.
 - Scrolling works. The live terminal now asks the machine for its earlier output when it opens (herdr-core), so dragging up shows the session's history instead of only what arrived after you opened it. The agent screen loads the last few hundred lines too and lets you scroll up through them; it stops jumping to the bottom while you read, and a "Jump to bottom" button takes you back.

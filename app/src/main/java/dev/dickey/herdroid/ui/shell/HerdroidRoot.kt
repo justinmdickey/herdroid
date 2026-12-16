@@ -46,6 +46,8 @@ import dev.dickey.herdroid.conn.LinkState
 import dev.dickey.herdroid.data.Machine
 import dev.dickey.herdroid.data.MachineStore
 import dev.dickey.herdroid.ui.agent.AgentRoute
+import dev.dickey.herdroid.ui.agents.AgentFilter
+import dev.dickey.herdroid.ui.agents.MachineChip
 import dev.dickey.herdroid.ui.agent.SessionActionDialogs
 import dev.dickey.herdroid.ui.agent.SessionStage
 import dev.dickey.herdroid.ui.agents.AgentsContent
@@ -147,7 +149,11 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
     val showAll by c.settings.showAll.collectAsState(initial = false)
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(15_000) } }
-    val view = InboxView.of(rows, hasMachines = machines.isNotEmpty(), showFinished = showAll)
+    var fQuery by rememberSaveable { mutableStateOf("") }
+    var fNeeds by rememberSaveable { mutableStateOf(false) }
+    var fMachine by rememberSaveable { mutableStateOf<String?>(null) }
+    val filter = AgentFilter(fQuery, fNeeds, fMachine)
+    val view = InboxView.of(filter.apply(rows), hasMachines = machines.isNotEmpty(), showFinished = showAll)
     // The last screen line of the quiet terminals (the few the list shows), refreshed while the Agents tab is up.
     val previews = remember { mutableStateMapOf<String, String>() }
     val quiet = (view as? InboxView.Items)?.other.orEmpty().filter { it.agent.live }.take(MAX_PREVIEWS).map { it.ref }
@@ -172,6 +178,8 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
             when (tab) {
                 Tab.Agents -> AgentsContent(
                     view = view, needsYou = AgentSort.needsYou(rows), nowMs = now, previews = previews,
+                    filter = filter, canFilter = rows.isNotEmpty(), machines = machines.map { MachineChip(it.id, it.name) },
+                    onFilter = { f -> fQuery = f.query; fNeeds = f.needsYouOnly; fMachine = f.machineId },
                     // The live terminal is the main view where the server can attach; the agent screen is the second view (and the fallback).
                     onOpen = { r ->
                         if (c.connections.backend(r.machineId)?.canAttach == true) { liveFromNew = r.encode(); pushed = "terminal:" + r.encode() }
