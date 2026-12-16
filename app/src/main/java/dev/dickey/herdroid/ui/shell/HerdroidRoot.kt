@@ -229,6 +229,15 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
             delay(30_000)
         }
     }
+    // Machine vitals (CPU, memory, disk): one short command per connected machine every 30 s, only while the Machines tab is up.
+    val vitals by c.vitals.values.collectAsState()
+    val connectedIds = machines.filter { status[it.id]?.state == LinkState.Connected }.map { it.id }
+    LaunchedEffect(connectedIds, tab) {
+        while (tab == Tab.Machines && connectedIds.isNotEmpty()) {
+            for (id in connectedIds) launch { c.vitals.refresh(id) }
+            delay(30_000)
+        }
+    }
     var foldedRaw by rememberSaveable { mutableStateOf("") }
     val folded = foldedRaw.split('\n').filter { it.isNotEmpty() }.toSet()
     var trust by remember { mutableStateOf<Machine?>(null) }
@@ -333,7 +342,8 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
                         }
                     },
                     onAdd = { pushed = "machine:new" },
-                    onRefresh = { scope.launch { c.connections.retryNow() } },
+                    onRefresh = { scope.launch { c.connections.retryNow(); connectedIds.forEach { id -> launch { c.vitals.refresh(id, maxAgeMs = 2_000) } } } },
+                    vitals = vitals,
                     onChangeServer = { serverFor = it },
                     suggest = suggest, onUse = { m, k -> suggest.remove(m.id); scope.launch { c.machines.save(m.copy(server = k)) } },
                     onRetry = { m -> c.connections.reconnect(m.id) },

@@ -455,6 +455,13 @@ class ScreensShotTest {
         onNodeWithContentDescription("Stop dictating").assertExists(); Unit
     }
 
+    @Test fun machinesWithVitals() = with(rule) {
+        val ms = listOf(Machine("a", "Laptop", "laptop.example", username = "me"), Machine("b", "Server", "server.example", username = "root"), Machine("c", "Old NAS", "nas.example", username = "admin"))
+        val st = mapOf("a" to MachineStatus(LinkState.Connected, latencyMs = 14), "b" to MachineStatus(LinkState.Connected, latencyMs = 9), "c" to MachineStatus(LinkState.Connected, latencyMs = 20))
+        val v = mapOf("a" to dev.dickey.herdroid.backend.Vitals(12, 41, 63, 0.42), "b" to dev.dickey.herdroid.backend.Vitals(97, 91, 88, 7.5))
+        shot("machines-vitals") { MachinesContent(ms, st, onOpen = {}, onAdd = {}, onExitDemo = null, vitals = v) }
+    }
+
     @Test fun machinesOfferTheOtherServer() = with(rule) {
         val m = Machine("a", "Server", "server.example", username = "me", server = dev.dickey.herdroid.backend.BackendKind.Core)
         val st = mapOf("a" to MachineStatus(LinkState.Reconnecting, detail = "herdr-core not found"))

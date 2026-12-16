@@ -51,6 +51,9 @@ class AppContainer(private val context: Context, val scope: CoroutineScope) {
     /** The git state of project folders (branch, changes), shared by the list, the group headers and the status strip. */
     val git by lazy { dev.dickey.herdroid.backend.GitStatusCache({ connections.backend(it) }) }
 
+    /** CPU, memory and disk per machine, for the Machines cards; asked only while that screen is up. */
+    val vitals by lazy { dev.dickey.herdroid.backend.VitalsCache({ connections.backend(it) }) }
+
     /** Slash commands and skills of each agent CLI: built-ins plus what the machine has. */
     val slash by lazy { dev.dickey.herdroid.backend.SlashCatalog({ connections.backend(it) }) }
 

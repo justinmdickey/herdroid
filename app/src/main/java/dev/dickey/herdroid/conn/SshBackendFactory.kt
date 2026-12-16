@@ -97,6 +97,9 @@ private class SessionBackend(private val inner: HerdrBackend, private val sessio
     /** git state of [dir] over its own exec channel; null when it is not a repository or anything fails. */
     override suspend fun gitInfo(dir: String): GitInfo? = execLines(session, GitProbe.command(dir), 420, 8_000)?.let { GitProbe.parse(it) }
 
+    /** One exec channel on this connection's login (a second sample is taken a second later on the machine itself). */
+    override suspend fun vitals(): dev.dickey.herdroid.backend.Vitals? = execLines(session, dev.dickey.herdroid.backend.VitalsProbe.command(), 20, 8_000)?.let { dev.dickey.herdroid.backend.VitalsProbe.parse(it) }
+
     override suspend fun slashCommands(program: dev.dickey.herdroid.backend.AgentProgram, cwd: String): List<dev.dickey.herdroid.backend.SlashCommand> =
         execLines(session, dev.dickey.herdroid.backend.SlashCommands.command(program, cwd), 420, 8_000)?.let { dev.dickey.herdroid.backend.SlashCommands.parse(it) } ?: emptyList()
 

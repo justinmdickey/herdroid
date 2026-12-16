@@ -23,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -78,6 +79,26 @@ private fun IssueStrip(text: String, stacked: Boolean = false, content: @Composa
     }
 }
 
+/** "CPU 12% · RAM 41% · Disk 63% · Load 0.4" under the address; a percentage above 85 turns amber. Tabular figures so it does not jitter on refresh. */
+@Composable
+private fun VitalsLine(v: dev.dickey.herdroid.backend.Vitals) {
+    val parts = listOfNotNull(
+        v.cpu?.let { Triple("CPU", "$it%", v.hot(it)) }, v.mem?.let { Triple("RAM", "$it%", v.hot(it)) }, v.disk?.let { Triple("Disk", "$it%", v.hot(it)) },
+        v.load?.let { Triple("Load", String.format(java.util.Locale.US, "%.2f", it), false) },
+    )
+    if (parts.isEmpty()) return
+    val text = androidx.compose.ui.text.buildAnnotatedString {
+        parts.forEachIndexed { i, (name, value, hot) ->
+            if (i > 0) withStyle(androidx.compose.ui.text.SpanStyle(color = TextMuted)) { append(" \u00b7 ") }
+            withStyle(androidx.compose.ui.text.SpanStyle(color = TextSecondary)) { append("$name ") }
+            withStyle(androidx.compose.ui.text.SpanStyle(color = if (hot) Warning else TextPrimary, fontWeight = if (hot) FontWeight.SemiBold else FontWeight.Normal)) { append(value) }
+        }
+    }
+    val say = parts.joinToString(", ") { (n, v, h) -> "$n $v" + if (h) ", high" else "" }
+    Text(text, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
+        modifier = Modifier.padding(top = 2.dp).semantics { contentDescription = "Machine load: $say" })
+}
+
 /** "herdr-core + TUI" with a chevron: tap to open the server sheet. */
 @Composable
 private fun ServerRow(label: String, onChange: () -> Unit) {
@@ -112,6 +133,8 @@ fun MachinesContent(
     onUse: (Machine, BackendKind) -> Unit = { _, _ -> },
     /** Pull down = retry every machine now. Null = no pull-to-refresh. */
     onRefresh: (() -> Unit)? = null,
+    /** CPU, memory and disk per machine id; shown under the address while the machine is connected. */
+    vitals: Map<String, dev.dickey.herdroid.backend.Vitals> = emptyMap(),
 ) {
     Column(Modifier.fillMaxSize()) {
         ScreenHeader("Machines") { IconAction(HerdroidIcons.Plus, "Add a machine", onClick = onAdd) }
@@ -139,6 +162,7 @@ fun MachinesContent(
                             }
                             Text(if (m.demo) "Demo data" else m.target, color = TextSecondary, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
+                        vitals[m.id]?.takeIf { st?.state == LinkState.Connected }?.let { VitalsLine(it) }
                         if (!m.demo) ServerRow(shown.label) { onChangeServer(m) } else Spacer(Modifier.height(8.dp))
                         if (suggestion != null) IssueStrip(m.server.label + " isn't answering.") { TextAction("Use " + suggestion.label) { onUse(m, suggestion) } }
                         if (needsKeyInstall(m, st)) IssueStrip("This phone's key isn't on the machine yet.", stacked = true) {
