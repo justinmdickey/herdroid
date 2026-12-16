@@ -43,6 +43,8 @@ private const val CTRL = 4 // libvterm's VTERM_MOD_CTRL
 @Composable
 fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)? = null, onHop: (AgentRef) -> Unit = {}) {
     val c = LocalContainer.current
+    val hopping = remember { booleanArrayOf(false) }
+    dev.dickey.herdroid.ui.components.HideKeyboardOnLeave { hopping[0] }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val rows by c.connections.rows.collectAsState()
@@ -158,7 +160,7 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)
             composer = ComposerCallbacks(
                 onDraft = reply::onDraft, onSend = { reply.send(false) }, onSendAnyway = { reply.send(true) }, onStop = reply::stop,
                 onDismissNotice = { reply.dismissNotice(); voice.dismissError() }, micSlot = { dev.dickey.herdroid.voice.MicButton(voice.ui, state == TermState.Live, voice.onTap) }, onExpand = { composing = true },
-                onToggleKeys = { keysShown = !keysShown }, onToggleTyping = { typeInTerminal = !typeInTerminal }, onHop = onHop,
+                onToggleKeys = { keysShown = !keysShown }, onToggleTyping = { typeInTerminal = !typeInTerminal }, onHop = { hopping[0] = true; onHop(it) },
             ),
         ),
     ) {

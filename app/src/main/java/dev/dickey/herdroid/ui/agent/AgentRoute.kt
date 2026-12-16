@@ -25,6 +25,7 @@ const val SCREEN_HISTORY_LINES = 400
 @Composable
 fun AgentRoute(ref: AgentRef, onBack: () -> Unit, onTerminal: () -> Unit = {}) {
     val c = LocalContainer.current
+    dev.dickey.herdroid.ui.components.HideKeyboardOnLeave()
     val scope = rememberCoroutineScope()
     val rows by c.connections.rows.collectAsState()
     val status by c.connections.status.collectAsState()
