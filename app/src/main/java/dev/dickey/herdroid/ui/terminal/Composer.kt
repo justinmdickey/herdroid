@@ -23,6 +23,11 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -80,6 +85,8 @@ data class ComposerUi(
     val typeInTerminal: Boolean = false,
     val chips: List<AgentRow> = emptyList(),
     val current: AgentRef? = null,
+    /** Take focus when the composer first shows (and so bring the keyboard up): set when the user hopped here with the keyboard open. */
+    val focusOnOpen: Boolean = false,
 )
 
 class ComposerCallbacks(
@@ -88,10 +95,11 @@ class ComposerCallbacks(
     val onSendAnyway: () -> Unit = {},
     val onStop: () -> Unit = {},
     val onDismissNotice: () -> Unit = {},
-    val onExpand: () -> Unit = {},
     val onToggleKeys: () -> Unit = {},
     val onToggleTyping: () -> Unit = {},
     val onHop: (AgentRef) -> Unit = {},
+    /** The text field gained or lost focus (the keyboard is up while it has it). */
+    val onFocusChange: (Boolean) -> Unit = {},
     /** An extra button inside the field row (the microphone), null = none. */
     val micSlot: (@Composable () -> Unit)? = null,
 )
@@ -103,6 +111,8 @@ class ComposerCallbacks(
  */
 @Composable
 fun Composer(ui: ComposerUi, cb: ComposerCallbacks) {
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(ui.focusOnOpen) { if (ui.focusOnOpen) runCatching { focus.requestFocus() } }
     Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp).padding(top = 4.dp, bottom = 4.dp)) {
         if (ui.notice != null) Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(ui.notice, color = if (ui.needsForce) Warning else Error, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.weight(1f))
@@ -110,6 +120,7 @@ fun Composer(ui: ComposerUi, cb: ComposerCallbacks) {
             Text("Dismiss", color = TextMuted, fontSize = 13.sp, modifier = Modifier.clickable(onClick = cb.onDismissNotice).padding(8.dp))
         }
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Raised).border(1.dp, Track, RoundedCornerShape(22.dp))) {
+            if (ui.typeInTerminal) TypingBar(cb.onToggleTyping) else {
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, top = 6.dp), verticalAlignment = Alignment.Bottom) {
                 Box(Modifier.weight(1f).heightIn(min = 40.dp).padding(vertical = 9.dp), contentAlignment = Alignment.CenterStart) {
                     if (ui.draft.isEmpty()) Text("Message agent", color = TextMuted, fontSize = 15.sp)
@@ -117,17 +128,17 @@ fun Composer(ui: ComposerUi, cb: ComposerCallbacks) {
                         value = ui.draft, onValueChange = cb.onDraft, enabled = ui.connected,
                         maxLines = 6,
                         textStyle = TextStyle(color = TextPrimary, fontSize = 15.sp, lineHeight = 21.sp), cursorBrush = SolidColor(AccentText),
-                        modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Message agent" },
+                        modifier = Modifier.fillMaxWidth().focusRequester(focus).onFocusChanged { cb.onFocusChange(it.isFocused) }.semantics { contentDescription = "Message agent" },
                     )
                 }
                 cb.micSlot?.invoke()
                 ActionButton(composerAction(ui.draft, ui.working), ui.connected && !ui.sending, cb)
             }
             Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                ToggleIcon(HerdroidIcons.Keyboard, "Type in the terminal", ui.typeInTerminal, cb.onToggleTyping)
+                TypeToggle(cb.onToggleTyping)
                 ToggleText("Keys", "Quick keys", ui.keysShown, cb.onToggleKeys)
-                Spacer(Modifier.weight(1f))
-                ToggleIcon(HerdroidIcons.Expand, "Open the full-height editor", false, cb.onExpand)
+            }
+        
             }
         }
         if (ui.chips.size > 1) Row(
@@ -160,6 +171,32 @@ private fun ToggleIcon(icon: ImageVector, desc: String, on: Boolean, onClick: ()
         Modifier.size(44.dp).clickable(onClick = onClick).semantics { contentDescription = desc; role = Role.Button },
         contentAlignment = Alignment.Center,
     ) { Icon(icon, null, tint = if (on) AccentText else TextSecondary, modifier = Modifier.size(22.dp)) }
+}
+
+/** The switch for typing straight into the terminal, labelled so it is not a mystery icon. */
+@Composable
+private fun TypeToggle(onClick: () -> Unit) {
+    Row(
+        Modifier.defaultMinSize(minHeight = 44.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick)
+            .semantics { contentDescription = "Type in terminal"; role = Role.Button }.padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(HerdroidIcons.Keyboard, null, tint = TextSecondary, modifier = Modifier.size(20.dp))
+        Text("Type in terminal", color = TextSecondary, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+    }
+}
+
+/** Shown instead of the field while the keyboard types into the terminal itself: makes the mode obvious, one tap goes back. */
+@Composable
+private fun TypingBar(onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).clickable(onClick = onClick)
+            .semantics { contentDescription = "Typing in terminal, tap to write a message"; role = Role.Button }.padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(HerdroidIcons.Keyboard, null, tint = AccentText, modifier = Modifier.size(20.dp))
+        Text("Typing in terminal · tap to write a message", color = AccentText, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
 }
 
 @Composable

@@ -10,7 +10,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -110,10 +114,7 @@ fun TerminalContent(ui: TerminalUi, cb: TerminalCallbacks, terminal: @Composable
         var menu by remember { mutableStateOf(false) }
         var askControl by remember { mutableStateOf(false) }
         ScreenHeader(ui.title, ui.subtitle, onBack = cb.onBack, leading = ui.agent?.let { a -> { AgentLogo(a, size = 36.dp) } }) {
-            if (ui.viewOnly) Text(
-                "Watching · tap to take control", color = AccentText, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2,
-                modifier = Modifier.widthIn(max = 96.dp).padding(end = 4.dp).clip(RoundedCornerShape(10.dp)).background(Raised).clickable(onClick = cb.onTakeControl).padding(horizontal = 8.dp, vertical = 5.dp),
-            )
+            if (ui.viewOnly) WatchingChip(cb.onTakeControl)
             Text("A−", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable(onClick = cb.onSmaller).defaultMinSize(minWidth = 40.dp, minHeight = 48.dp).padding(top = 12.dp))
             Text("A+", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable(onClick = cb.onLarger).defaultMinSize(minWidth = 40.dp, minHeight = 48.dp).padding(top = 12.dp))
             if (ui.canCopy) IconAction(HerdroidIcons.Copy, "Copy selection", onClick = cb.onCopy)
@@ -181,6 +182,19 @@ fun TerminalContent(ui: TerminalUi, cb: TerminalCallbacks, terminal: @Composable
                 if (ui.viewOnly) Box(Modifier.matchParentSize().clickable { askControl = true })
             }
         }
+    }
+}
+
+/** "Watching" with an eye: one short line; tapping it offers to take control. */
+@Composable
+internal fun WatchingChip(onClick: () -> Unit) {
+    Row(
+        Modifier.padding(end = 4.dp).defaultMinSize(minHeight = 40.dp).clip(RoundedCornerShape(20.dp)).background(Raised)
+            .clickable(onClick = onClick).semantics { contentDescription = "Watching, tap to take control"; role = Role.Button }.padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        androidx.compose.material3.Icon(HerdroidIcons.Eye, null, tint = AccentText, modifier = Modifier.size(16.dp))
+        Text("Watching", color = AccentText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
     }
 }
 

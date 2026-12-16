@@ -106,6 +106,8 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
     LaunchedEffect(deepLink) { if (deepLink != null) { tab = Tab.Agents; pushed = "agent:" + deepLink.encode(); onDeepLinkHandled() } }
     // The terminal opened by "New session": Back from it returns to the list.
     var liveFromNew by rememberSaveable { mutableStateOf<String?>(null) }
+    // The terminal we hopped to with the keyboard up: its composer takes focus so the keyboard stays.
+    var hopFocus by rememberSaveable { mutableStateOf<String?>(null) }
     // The machine form that opened the key screen, so Back returns to it with its typed fields instead of a blank form.
     var formRoute by rememberSaveable { mutableStateOf<String?>(null) }
     val formState = rememberSaveableStateHolder()
@@ -128,7 +130,7 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
                 val back = { if (liveFromNew == r.encode()) { liveFromNew = null; pushed = null } else pushed = "agent:" + r.encode() }
                 BackHandler { back() }
                 androidx.compose.runtime.key(r.encode()) {
-                    dev.dickey.herdroid.ui.terminal.TerminalRoute(r, onBack = { back() }, onAgentScreen = { liveFromNew = null; pushed = "agent:" + r.encode() }, onHop = { h -> liveFromNew = null; pushed = "terminal:" + h.encode() })
+                    dev.dickey.herdroid.ui.terminal.TerminalRoute(r, onBack = { back() }, onAgentScreen = { liveFromNew = null; pushed = "agent:" + r.encode() }, onHop = { h, kb -> liveFromNew = null; hopFocus = if (kb) h.encode() else null; pushed = "terminal:" + h.encode() }, focusComposer = hopFocus == r.encode())
                 }
             } ?: run { pushed = null }
             p.startsWith("machine:") -> KeptForm(formState, p) {

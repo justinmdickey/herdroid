@@ -244,6 +244,16 @@ class ScreensShotTest {
         onNodeWithContentDescription("Stop the agent").assertExists(); Unit
     }
 
+    @Test fun terminalTyping() = with(rule) {
+        val rows = demoRows().take(3)
+        val ui = dev.dickey.herdroid.ui.terminal.TerminalUi(
+            "build", "Laptop", dev.dickey.herdroid.ui.terminal.TermState.Live, agent = rows[0].agent,
+            composer = dev.dickey.herdroid.ui.terminal.ComposerUi(typeInTerminal = true, keysShown = false, chips = rows, current = rows[0].ref),
+        )
+        shot("terminal-typing") { dev.dickey.herdroid.ui.terminal.TerminalContent(ui, dev.dickey.herdroid.ui.terminal.TerminalCallbacks()) { } }
+        onNodeWithText("Typing in terminal · tap to write a message").assertExists(); Unit
+    }
+
     @Test fun terminalWatching() = with(rule) {
         val rows = demoRows().take(2)
         val ui = dev.dickey.herdroid.ui.terminal.TerminalUi(
@@ -251,7 +261,7 @@ class ScreensShotTest {
             composer = dev.dickey.herdroid.ui.terminal.ComposerUi(draft = "", chips = rows, current = rows[0].ref, keysShown = false),
         )
         shot("terminal-watching") { dev.dickey.herdroid.ui.terminal.TerminalContent(ui, dev.dickey.herdroid.ui.terminal.TerminalCallbacks()) { } }
-        onNodeWithText("Watching · tap to take control").assertExists(); Unit
+        onNodeWithText("Watching").assertExists(); Unit
     }
 
     @Test fun voiceSettings() = with(rule) {

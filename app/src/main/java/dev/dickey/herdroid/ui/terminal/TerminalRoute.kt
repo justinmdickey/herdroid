@@ -41,9 +41,10 @@ private const val CTRL = 4 // libvterm's VTERM_MOD_CTRL
 
 /** The full-screen live terminal of one agent: attaches at the view's cell size and keeps it in step. */
 @Composable
-fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)? = null, onHop: (AgentRef) -> Unit = {}) {
+fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)? = null, onHop: (AgentRef, Boolean) -> Unit = { _, _ -> }, focusComposer: Boolean = false) {
     val c = LocalContainer.current
     val hopping = remember { booleanArrayOf(false) }
+    var composerFocused by remember { mutableStateOf(false) }
     dev.dickey.herdroid.ui.components.HideKeyboardOnLeave { hopping[0] }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -120,7 +121,7 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)
             composer = ComposerUi(
                 draft = reply.draft, connected = state == TermState.Live, working = row?.agent?.state == dev.dickey.herdroid.backend.AgentState.Working,
                 sending = reply.sending, notice = reply.notice ?: voice.error, needsForce = reply.needsForce, keysShown = keysShown, typeInTerminal = typeInTerminal,
-                chips = hopChips(rows), current = ref,
+                chips = hopChips(rows), current = ref, focusOnOpen = focusComposer,
             ),
         ),
         TerminalCallbacks(
@@ -159,8 +160,8 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)
             onCompose = { composing = true },
             composer = ComposerCallbacks(
                 onDraft = reply::onDraft, onSend = { reply.send(false) }, onSendAnyway = { reply.send(true) }, onStop = reply::stop,
-                onDismissNotice = { reply.dismissNotice(); voice.dismissError() }, micSlot = { dev.dickey.herdroid.voice.MicButton(voice.ui, state == TermState.Live, voice.onTap) }, onExpand = { composing = true },
-                onToggleKeys = { keysShown = !keysShown }, onToggleTyping = { typeInTerminal = !typeInTerminal }, onHop = { hopping[0] = true; onHop(it) },
+                onDismissNotice = { reply.dismissNotice(); voice.dismissError() }, micSlot = { dev.dickey.herdroid.voice.MicButton(voice.ui, state == TermState.Live, voice.onTap) },
+                onToggleKeys = { keysShown = !keysShown }, onToggleTyping = { typeInTerminal = !typeInTerminal }, onHop = { hopping[0] = true; onHop(it, composerFocused) }, onFocusChange = { composerFocused = it },
             ),
         ),
     ) {

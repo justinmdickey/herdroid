@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Hopping between agents with the chips under the composer keeps the keyboard up: the next agent's reply box takes focus when you hopped with the keyboard open, instead of dropping the keyboard after the first hop.
+- The "Watching" chip in the live terminal's top bar is one short line (an eye and "Watching") instead of wrapping to two; tapping it still offers to take control.
+- The square full-height editor button is gone from the live terminal's reply box (the field already grows to six lines). The keyboard icon is now a labelled switch, "Type in terminal", and while it is on the reply box collapses to a slim bar, "Typing in terminal · tap to write a message", so the mode is obvious; tapping the bar goes back to writing a message.
+
 ## 0.5.0
 
 - The "Controlling / View only" banner is gone from the live terminal. Having control is the normal state and shows nothing. Switch with the menu in the top bar ("Watch only" / "Take control"). While you are only watching, a small "Watching · tap to take control" chip appears in the top bar, and tapping the terminal or the reply box offers to take control instead of silently ignoring you. The note that taking control resized the session is now a short message that fades by itself.
