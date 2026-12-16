@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.12.0
 
 - Agent cards are denser and say the state once: one line for the name and the time, one for the state in words ("Needs approval · Laptop"), one for the question or task, about 88 dp a card with a 40 dp logo. The status pill and the second dot are gone; amber now means "needs you" and nothing else (changed-file counts and helper links are plain grey), blue is working, green done, red error, and the accent dot on a logo means unread. Search is an icon next to Sort that turns the title into the search field; the chips scroll away with the list and "Needs you" shows its count. Pull down on the list to retry every machine now. Fixes #64.
 - New session is a launcher sheet that slides up over the list instead of a form. Pick the machine (the one you used last is already selected), tap an agent tile (Shell, Claude, Codex, Pi and the rest that are installed there, your Herdr templates, and "custom" for any command), pick a folder from the chips (your recent ones and the folders of sessions already running there, or "Other…" to type one), and press the button at the bottom, which says what will happen: "Start claude in ~/work/billing". It remembers the last agent and folder per machine, so starting the same thing again is two taps. Fixes #66.
