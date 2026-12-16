@@ -121,7 +121,7 @@ class TranscriptSourceTest {
 
     @Test fun `a program with no parser is unavailable without touching the machine`() = runBlocking {
         val m = Machine(tmp.newFolder())
-        val s = TranscriptSource(AgentProgram.Gemini, cwd, null, m::exec).poll()
+        val s = TranscriptSource(AgentProgram.Cursor, cwd, null, m::exec).poll()
         assertEquals(ChatStatus.Unavailable, s.status); assertEquals(0, m.calls)
     }
 

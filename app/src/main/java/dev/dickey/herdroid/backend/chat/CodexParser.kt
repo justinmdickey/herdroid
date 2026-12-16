@@ -19,7 +19,7 @@ import kotlinx.serialization.json.JsonPrimitive
 object CodexParserV1 : TranscriptParser {
     override val program = AgentProgram.Codex
     override val version = 1
-    override val verified = false
+    override val basis = Basis.Docs
 
     private val NOISE = setOf("session_meta", "turn_context", "compacted")
     private val INJECTED = listOf("<environment_context>", "<user_instructions>", "<user_action>", "# AGENTS.md instructions", "<permissions instructions>")

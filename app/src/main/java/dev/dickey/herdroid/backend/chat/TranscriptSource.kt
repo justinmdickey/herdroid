@@ -46,7 +46,9 @@ class TranscriptSource(
     private var idle = 0
     private var last: ChatSnapshot = ChatSnapshot.LOADING
 
-    private fun reset() { offset = -1; dropLeading = false; parser = null; reducer.clear(); health.reset() }
+    private var lastRows = 0
+
+    private fun reset() { offset = -1; dropLeading = false; parser = null; reducer.clear(); health.reset(); lastRows = 0 }
 
     /** One round: locate if needed, read what is new, return the picture now. Never throws on a bad link or file. */
     suspend fun poll(): ChatSnapshot {
@@ -59,12 +61,12 @@ class TranscriptSource(
                 val found = TranscriptLocator.parse(String(out, Charsets.UTF_8).lines())
                 idle = 0
                 if (found == null) { ref = null; reset(); return unavailable("no transcript") }
-                if (found.path != ref?.path) { reset() }
+                if (found.path != ref?.path || found.key != ref?.key) { reset() }
                 ref = found
             }
             val r = ref!!
             val rows = TranscriptLocator.usesRows(program)
-            val out = exec(if (rows) TranscriptLocator.rowsCommand(r, offset) else TranscriptLocator.readCommand(r.path, offset)) ?: return failed()
+            val out = exec(if (rows) TranscriptLocator.rowsCommand(r, offset, program!!) else TranscriptLocator.readCommand(r.path, offset)) ?: return failed()
             failures = 0
             val chunk = TranscriptLocator.parseRead(out)
             if (chunk == null) {
@@ -117,7 +119,7 @@ class TranscriptSource(
         }
         if (parser == null) parser = TranscriptParsers.pick(program, sample)
         val p = parser
-        for ((l, pos) in parsed) {
+        for ((l, pos) in (p?.join(parsed) ?: parsed)) {
             if (l.isBlank()) continue
             if (p == null) continue
             val r = p.parse(l.trimEnd('\r'), pos)
@@ -133,6 +135,10 @@ class TranscriptSource(
         if (offset < 0) offset = 0
         val lines = String(c.bytes, Charsets.UTF_8).lines().filter { it.isNotBlank() }
         if (lines.isEmpty()) return false
+        // A database that rewrites rows in place (Crush) sends the same tail again until something changes: nothing to do then.
+        val digest = lines.hashCode()
+        if (digest == lastRows && c.lastRow == offset) return false
+        lastRows = digest
         if (parser == null) parser = TranscriptParsers.pick(program, lines.take(20))
         val p = parser
         var at = 0L
@@ -155,7 +161,7 @@ class TranscriptSource(
     /** A line for Settings: parser, counts, and the names of record types it did not know. Never any content. */
     fun report(): String {
         val p = parser
-        return (p?.let { it.program.label + " parser v" + it.version + if (it.verified) "" else " (unverified: from source, no real capture)" } ?: "no parser") +
+        return (p?.let { it.program.label + " parser v" + it.version + " (" + it.basis.label + ")" } ?: "no parser") +
             ": " + health.lines + " lines, " + health.bad + " unreadable, " + health.conversation + " messages" +
             (if (health.unknownTypes.isNotEmpty()) ", unknown types: " + health.unknownTypes.joinToString(", ") else "") +
             ", " + health.state().name.lowercase()

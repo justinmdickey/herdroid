@@ -16,7 +16,7 @@ import kotlinx.serialization.json.JsonPrimitive
 object ClaudeParserV1 : TranscriptParser {
     override val program = AgentProgram.Claude
     override val version = 1
-    override val verified = true
+    override val basis = Basis.Captured
 
     private val NOISE = setOf(
         "summary", "queue-operation", "file-history-snapshot", "last-prompt", "attachment", "progress", "cost-state", "ai-title", "custom-title",

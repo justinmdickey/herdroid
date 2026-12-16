@@ -45,6 +45,8 @@ sealed interface ChatEvent {
     data class ToolOut(val callId: String, val output: String, val isError: Boolean, val images: List<ImageRef> = emptyList()) : ChatEvent
     data class Note(val id: String, val text: String, val atMs: Long? = null) : ChatEvent
     data class Unknown(val id: String, val kind: String, val atMs: Long? = null) : ChatEvent
+    /** Removes what an earlier line made: the items of [id] (its own id and `id:` children), or with [toEnd] everything from there on. A rewound or rewritten message. */
+    data class Cut(val id: String, val toEnd: Boolean = false) : ChatEvent
 }
 
 /** Caps on what is kept in memory of a tool's input and output. */

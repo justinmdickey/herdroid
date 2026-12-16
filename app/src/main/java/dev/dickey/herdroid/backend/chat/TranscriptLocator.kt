@@ -52,12 +52,45 @@ object TranscriptLocator {
                 cwd.trimEnd('/'),
             )
             AgentProgram.Hermes -> if (cwd.isBlank() && id == null) null else runPy(HERMES_LOCATE, cwd.trimEnd('/'), id.orEmpty())
+            AgentProgram.Qwen -> if (id != null)
+                run("q=\"\${QWEN_HOME:-\$HOME/.qwen}\"; f=\$(ls -t \"\$q\"/projects/*/chats/\"\$1\".jsonl 2>/dev/null | head -n 1); [ -n \"\$f\" ] || exit 0; $emit", id)
+            else if (cwd.isBlank()) null
+            else run(
+                // Qwen names the folder after the path with every non-alphanumeric character as `-`; `.ledger.jsonl` files are bookkeeping.
+                "q=\"\${QWEN_HOME:-\$HOME/.qwen}\"; e=\$(printf %s \"\$1\" | sed 's/[^A-Za-z0-9]/-/g'); f=\$(ls -t \"\$q/projects/\$e/chats\"/*.jsonl 2>/dev/null | grep -v '[.]ledger[.]jsonl\$' | head -n 1); [ -n \"\$f\" ] || exit 0; $emit",
+                cwd.trimEnd('/'),
+            )
+            AgentProgram.Gemini -> if (id != null)
+                run("f=\$(ls -t \"\$HOME\"/.gemini/tmp/*/chats/session-*-\"\$(printf %s \"\$1\" | cut -c1-8)\".jsonl 2>/dev/null | head -n 1); [ -n \"\$f\" ] || exit 0; $emit", id)
+            else if (cwd.isBlank()) null
+            else run(
+                // The project folder is the sha256 of the path (older Gemini) or the short name projects.json gives it (newer).
+                "g=\"\$HOME/.gemini\"; h=\$(printf %s \"\$1\" | { sha256sum 2>/dev/null || shasum -a 256; } | cut -d' ' -f1); " +
+                    "s=\$(grep -F -- \"\\\"\$1\\\":\" \"\$g/projects.json\" 2>/dev/null | head -n 1 | sed 's/.*: *\"\\([a-z0-9-]*\\)\".*/\\1/'); " +
+                    "f=\$(ls -t \"\$g/tmp/\$h\"/chats/session-*.jsonl \"\$g/tmp/\${s:-none}\"/chats/session-*.jsonl 2>/dev/null | head -n 1); [ -n \"\$f\" ] || exit 0; $emit",
+                cwd.trimEnd('/'),
+            )
+            AgentProgram.Kimi -> if (id != null)
+                run("k=\"\${KIMI_SHARE_DIR:-\$HOME/.kimi}\"; f=\$(ls -t \"\$k\"/sessions/*/\"\$1\"/context.jsonl 2>/dev/null | head -n 1); [ -n \"\$f\" ] || exit 0; $emit", id)
+            else if (cwd.isBlank()) null
+            else run(
+                "k=\"\${KIMI_SHARE_DIR:-\$HOME/.kimi}\"; h=\$(printf %s \"\$1\" | { md5sum 2>/dev/null || md5 -q; } | cut -d' ' -f1); f=\$(ls -t \"\$k/sessions/\$h\"/*/context.jsonl 2>/dev/null | head -n 1); [ -n \"\$f\" ] || exit 0; $emit",
+                cwd.trimEnd('/'),
+            )
+            // Aider has no session ids: its history file sits in the folder it was started in (the git root), so walk up a few levels.
+            AgentProgram.Aider -> if (cwd.isBlank()) null else run(
+                "d=\"\$1\"; f=; n=0; while [ \$n -lt 6 ]; do if [ -f \"\$d/.aider.chat.history.md\" ]; then f=\"\$d/.aider.chat.history.md\"; break; fi; " +
+                    "if [ \"\$d\" = / ] || [ -z \"\$d\" ]; then break; fi; d=\$(dirname \"\$d\"); n=\$((n+1)); done; [ -n \"\$f\" ] || exit 0; $emit",
+                cwd.trimEnd('/').ifEmpty { "/" },
+            )
+            AgentProgram.Crush -> if (cwd.isBlank()) null else runPy(CRUSH_LOCATE, cwd.trimEnd('/'), id.orEmpty())
+            AgentProgram.Goose -> if (cwd.isBlank() && id == null) null else runPy(GOOSE_LOCATE, cwd.trimEnd('/'), id.orEmpty())
             else -> null
         }
     }
 
     /** Programs whose conversation is rows in a database: read by [rowsCommand] (an id offset), not by byte range. */
-    fun usesRows(program: AgentProgram?): Boolean = program == AgentProgram.Hermes
+    fun usesRows(program: AgentProgram?): Boolean = program == AgentProgram.Hermes || program == AgentProgram.Crush || program == AgentProgram.Goose
 
     private fun runPy(py: String, vararg args: String): String =
         run("command -v python3 >/dev/null 2>&1 || exit 0; py=\"\$1\"; shift; exec python3 -c \"\$py\" \"\$@\"", py, *args)
@@ -92,8 +125,80 @@ for r in rows:
     sys.stdout.write(json.dumps(d, ensure_ascii=False, default=str) + '\n')
 """.trim()
 
+    /** Crush keeps one database per project (`<folder>/.crush/crush.db`) with no folder column: the newest top-level session in it. */
+    private val CRUSH_LOCATE = """
+import os, sqlite3, sys, urllib.parse
+cwd, sid = sys.argv[1], sys.argv[2]
+db = os.path.join(cwd, '.crush', 'crush.db')
+if not os.path.exists(db): sys.exit(0)
+c = sqlite3.connect('file:' + urllib.parse.quote(db) + '?mode=ro', uri=True, timeout=2)
+if sid: r = c.execute('select id from sessions where id=?', (sid,)).fetchone()
+else: r = c.execute('select id from sessions where parent_session_id is null order by updated_at desc limit 1').fetchone()
+if r: print('T\t%s\t0\t%d\t%s' % (db, int(os.path.getmtime(db)), r[0]))
+""".trim()
+
+    /**
+     * Crush rewrites a message row while the reply streams in, so rows are followed by `updated_at`, not by id: every message from the
+     * earliest one changed since the last read is sent again (the parser replaces what it showed). Header `S <newest update> 0 <same>`.
+     */
+    private val CRUSH_ROWS = """
+import json, sqlite3, sys, urllib.parse
+db, sid, off = sys.argv[1], sys.argv[2], int(sys.argv[3])
+try:
+    c = sqlite3.connect('file:' + urllib.parse.quote(db) + '?mode=ro', uri=True, timeout=2)
+    c.row_factory = sqlite3.Row
+    top = c.execute('select coalesce(max(updated_at), 0) from messages where session_id=?', (sid,)).fetchone()[0]
+    if off < 0: rows = c.execute('select * from (select * from messages where session_id=? order by created_at desc, rowid desc limit 300) order by created_at, rowid', (sid,)).fetchall()
+    else: rows = c.execute('select * from messages where session_id=? and created_at >= coalesce((select min(created_at) from messages where session_id=? and updated_at >= ?), 9223372036854775807) order by created_at, rowid limit 500', (sid, sid, off)).fetchall()
+except Exception:
+    print('E'); sys.exit(0)
+keep = ('id', 'role', 'parts', 'created_at', 'model')
+print('S %d 0 %d' % (top, max(top, off)))
+for r in rows:
+    d = {k: r[k] for k in keep if k in r.keys()}
+    if isinstance(d.get('parts'), str) and len(d['parts']) > 6000000: d['parts'] = '[]'
+    sys.stdout.write(json.dumps(d, ensure_ascii=False, default=str) + '\n')
+""".trim()
+
+    /** goose: `<data dir>/sessions/sessions.db`, the data dir being `GOOSE_PATH_ROOT/data`, the XDG data home, or macOS's Application Support. */
+    private val GOOSE_LOCATE = """
+import os, sqlite3, sys, urllib.parse
+cwd, sid = sys.argv[1], sys.argv[2]
+h = os.path.expanduser('~'); e = os.environ
+roots = []
+if e.get('GOOSE_PATH_ROOT'): roots.append(os.path.join(e['GOOSE_PATH_ROOT'], 'data'))
+roots += [os.path.join(e.get('XDG_DATA_HOME') or os.path.join(h, '.local', 'share'), 'goose'), os.path.join(h, 'Library', 'Application Support', 'Block', 'goose')]
+db = next((os.path.join(r, 'sessions', 'sessions.db') for r in roots if os.path.exists(os.path.join(r, 'sessions', 'sessions.db'))), None)
+if not db: sys.exit(0)
+c = sqlite3.connect('file:' + urllib.parse.quote(db) + '?mode=ro', uri=True, timeout=2)
+if sid: r = c.execute('select id from sessions where id=?', (sid,)).fetchone()
+else: r = c.execute('select id from sessions where working_dir=? order by updated_at desc limit 1', (cwd,)).fetchone()
+if r: print('T\t%s\t0\t%d\t%s' % (db, int(os.path.getmtime(db)), r[0]))
+""".trim()
+
+    private val GOOSE_ROWS = """
+import json, sqlite3, sys, urllib.parse
+db, sid, off = sys.argv[1], sys.argv[2], int(sys.argv[3])
+try:
+    c = sqlite3.connect('file:' + urllib.parse.quote(db) + '?mode=ro', uri=True, timeout=2)
+    c.row_factory = sqlite3.Row
+    top = c.execute('select coalesce(max(id), 0) from messages where session_id=?', (sid,)).fetchone()[0]
+    if off < 0: rows = c.execute('select * from (select * from messages where session_id=? order by id desc limit 300) order by id', (sid,)).fetchall()
+    else: rows = c.execute('select * from messages where session_id=? and id>? order by id limit 500', (sid, off)).fetchall()
+except Exception:
+    print('E'); sys.exit(0)
+keep = ('id', 'role', 'content_json', 'created_timestamp', 'metadata_json')
+last = rows[-1]['id'] if rows else max(off, 0)
+print('S %d 0 %d' % (top, last))
+for r in rows:
+    d = {k: r[k] for k in keep if k in r.keys()}
+    if isinstance(d.get('content_json'), str) and len(d['content_json']) > 6000000: d['content_json'] = '[]'
+    sys.stdout.write(json.dumps(d, ensure_ascii=False, default=str) + '\n')
+""".trim()
+
     /** Output: a header `S <newest id> 0 <last id sent>` then one JSON line per message row; `E` when unreadable. Offset -1 = the last 300 rows. */
-    fun rowsCommand(r: TranscriptRef, offset: Long): String = runPy(HERMES_ROWS, r.path, r.key.orEmpty(), offset.toString())
+    fun rowsCommand(r: TranscriptRef, offset: Long, program: AgentProgram = AgentProgram.Hermes): String =
+        runPy(when (program) { AgentProgram.Crush -> CRUSH_ROWS; AgentProgram.Goose -> GOOSE_ROWS; else -> HERMES_ROWS }, r.path, r.key.orEmpty(), offset.toString())
 
     fun parse(lines: List<String>): TranscriptRef? = lines.firstNotNullOfOrNull { l ->
         val f = l.split('\t')

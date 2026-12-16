@@ -19,7 +19,7 @@ import kotlinx.serialization.json.JsonPrimitive
 object PiParserV1 : TranscriptParser {
     override val program = AgentProgram.Pi
     override val version = 1
-    override val verified = false
+    override val basis = Basis.Source
 
     private val NOISE = setOf("session", "thinking_level_change", "model_change", "usage", "custom", "label", "session_info", "context_edit")
 

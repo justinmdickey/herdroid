@@ -19,7 +19,7 @@ import kotlinx.serialization.json.JsonPrimitive
 object HermesParserV1 : TranscriptParser {
     override val program = AgentProgram.Hermes
     override val version = 1
-    override val verified = false
+    override val basis = Basis.Source
 
     override fun sniff(lines: List<String>): Boolean = lines.any { l -> J.obj(l)?.let { it.str("role") != null && it["id"] != null } == true }
 

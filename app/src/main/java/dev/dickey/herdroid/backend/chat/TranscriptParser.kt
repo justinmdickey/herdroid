@@ -23,19 +23,33 @@ data class LineResult(val events: List<ChatEvent> = emptyList(), val kind: LineK
 
 /**
  * Reads one agent's transcript format, one line at a time, with no Android types (so JVM tests cover it). A new format version is
- * a new parser beside the old one. [verified] is false for a format written from documentation rather than a captured file: such a
- * parser is only ever trusted through [ParseHealth].
+ * a new parser beside the old one. [basis] says how the format was learned; anything but a captured file is only ever trusted
+ * through [ParseHealth].
  */
 interface TranscriptParser {
     val program: AgentProgram
     val version: Int
-    val verified: Boolean
+    val basis: Basis
+    val verified: Boolean get() = basis == Basis.Captured
 
     /** True when [lines] (the first complete lines read) have this format's structural markers. */
     fun sniff(lines: List<String>): Boolean
 
+    /**
+     * Turns the raw complete lines of one read into the lines [parse] takes, for a format that is not one record per line (Aider's
+     * markdown). Each pair is the text and the byte offset of its first raw line. The default passes them through.
+     */
+    fun join(lines: List<Pair<String, Long>>): List<Pair<String, Long>> = lines
+
     /** [at] is the byte offset of the line in the file: the fallback for an id the line lacks. */
     fun parse(line: String, at: Long): LineResult
+}
+
+/** How a parser's format was learned. Shown in Diagnostics. */
+enum class Basis(val label: String) {
+    Captured("verified against real files"),
+    Source("verified from source, no real capture"),
+    Docs("unverified: from documentation only"),
 }
 
 enum class Health { Ok, Degraded }
@@ -70,7 +84,7 @@ class ParseHealth {
 }
 
 object TranscriptParsers {
-    val all: List<TranscriptParser> = listOf(ClaudeParserV1, CodexParserV1, PiParserV1, HermesParserV1)
+    val all: List<TranscriptParser> = listOf(ClaudeParserV1, CodexParserV1, PiParserV1, HermesParserV1, QwenParserV1, GeminiParserV1, KimiParserV1, AiderParserV1, CrushParserV1, GooseParserV1)
 
     fun supports(p: AgentProgram?): Boolean = p != null && all.any { it.program == p }
 

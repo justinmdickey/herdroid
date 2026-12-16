@@ -1,0 +1,13 @@
+{"sessionId":"9c4d7e10-aaaa-4bbb-8ccc-ddddeeeeffff","projectHash":"0000000000000000000000000000000000000000000000000000000000000000","startTime":"2026-01-02T10:01:00.000Z","lastUpdated":"2026-01-02T10:01:00.000Z","kind":"main","extraField":{"x":1}}
+{"id":"m1","timestamp":"2026-01-02T10:01:01.000Z","type":"user","content":[{"text":"List the files and explain the layout."},{"hologram":{"depth":3}}],"extraField":{"x":1}}
+{"id":"m2","timestamp":"2026-01-02T10:01:02.000Z","type":"gemini","content":"Let me look.","thoughts":[{"subject":"Planning","description":"List the folder first.","timestamp":"2026-01-02T10:01:02.000Z","newKey":true}],"toolCalls":[{"id":"call_1","name":"run_shell_command","args":{"command":"ls -la"},"status":"executing","timestamp":"2026-01-02T10:01:02.000Z"}],"model":"gemini-test","tokens":{"input":10,"output":5,"cached":0,"total":15},"extraField":{"x":1}}
+{"$patch":{"updates":[{"id":"m2","toolCalls":[{"id":"call_1","result":[{"functionResponse":{"id":"call_1","name":"run_shell_command","response":{"output":"main.txt\nREADME.txt\n"}}}]}]}]},"extraField":{"x":1}}
+{"id":"m3","timestamp":"2026-01-02T10:01:03.000Z","type":"gemini","content":"Now the missing one.","toolCalls":[{"id":"call_2","name":"read_file","args":{"path":"/home/user/project/missing.txt"},"status":"executing","timestamp":"2026-01-02T10:01:03.000Z"}],"extraField":{"x":1}}
+{"id":"m3x","type":"hologram_message","timestamp":"2026-01-02T10:01:03.000Z","content":"?"}
+{"id":"m3","timestamp":"2026-01-02T10:01:03.000Z","type":"gemini","content":"Now the missing one.","toolCalls":[{"id":"call_2","name":"read_file","args":{"path":"/home/user/project/missing.txt"},"status":"error","timestamp":"2026-01-02T10:01:03.000Z","result":[{"functionResponse":{"id":"call_2","name":"read_file","response":{"error":"File not found"}}}]}],"extraField":{"x":1}}
+{"$set":{"lastUpdated":"2026-01-02T10:01:04.000Z"},"extraField":{"x":1}}
+{"id":"m4","timestamp":"2026-01-02T10:01:04.000Z","type":"gemini","content":"There are two files: `main.txt` and `README.txt`.","extraField":{"x":1}}
+{"id":"m5","timestamp":"2026-01-02T10:01:05.000Z","type":"info","content":"Request cancelled.","extraField":{"x":1}}
+{"id":"m6","timestamp":"2026-01-02T10:01:06.000Z","type":"user","content":[{"text":"Thanks."}],"extraField":{"x":1}}
+{"id":"m7","timestamp":"2026-01-02T10:01:07.000Z","type":"user","content":[{"text":"never mind this one"}],"extraField":{"x":1}}
+{"$rewindTo":"m7","extraField":{"x":1}}

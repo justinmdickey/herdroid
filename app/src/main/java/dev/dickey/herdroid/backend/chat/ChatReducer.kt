@@ -36,6 +36,13 @@ class ChatReducer(private val cap: Int = ChatLimits.ITEMS) {
             }
             is ChatEvent.Note -> { items += Notice(e.id, e.text, e.atMs); lastGroup = null }
             is ChatEvent.Unknown -> { items += Unsupported(e.id, e.kind, e.atMs); lastGroup = null }
+            is ChatEvent.Cut -> {
+                if (e.toEnd) {
+                    val from = items.indexOfFirst { it.id == e.id || it.id.startsWith(e.id + ":") }
+                    if (from >= 0) while (items.size > from) items.removeAt(items.lastIndex) else items.clear()
+                } else items.removeAll { it.id == e.id || it.id.startsWith(e.id + ":") }
+                lastGroup = null
+            }
         }
         while (items.size > cap) items.removeAt(0)
     }
