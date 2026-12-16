@@ -162,10 +162,10 @@ private fun ReplyBar(ui: AgentUi, cb: AgentCallbacks) {
             if (ui.draft.isEmpty()) Text("Reply", color = TextMuted, fontSize = 15.sp)
             BasicTextField(
                 value = ui.draft, onValueChange = cb.onDraft, textStyle = TextStyle(color = TextPrimary, fontSize = 15.sp, lineHeight = 21.sp),
-                cursorBrush = SolidColor(AccentText), maxLines = 5, modifier = Modifier.fillMaxWidth(),
+                cursorBrush = SolidColor(AccentText), maxLines = 6, modifier = Modifier.fillMaxWidth(),
             )
         }
-        IconAction(HerdroidIcons.Expand, "Expand reply", onClick = cb.onCompose)
+        Spacer(Modifier.width(8.dp))
         val can = ui.connected && ui.draft.isNotBlank() && !ui.sending
         Box(
             Modifier.height(48.dp).width(48.dp).clip(RoundedCornerShape(24.dp)).background(if (can) Accent else Track)

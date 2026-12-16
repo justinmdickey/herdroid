@@ -62,8 +62,22 @@ class TerminalMainViewTest {
         var opened = 0
         rule.setContent { TerminalContent(ui(blocked()), TerminalCallbacks(onAgentScreen = { opened++ })) {} }
         rule.onNodeWithContentDescriptionCompat("More").performClick()
-        rule.onNodeWithText("Text view").performClick()
+        rule.onNodeWithText("Chat").performClick()
         assertEquals(1, opened)
+    }
+
+    @Test fun `End session is the last item of the overflow and asks to end`() {
+        var ended = 0
+        rule.setContent { TerminalContent(ui(blocked()), TerminalCallbacks(onEnd = { ended++ })) {} }
+        rule.onNodeWithContentDescriptionCompat("More").performClick()
+        rule.onNodeWithText("End session").performClick()
+        assertEquals(1, ended)
+    }
+
+    @Test fun `no End session without a session to end`() {
+        rule.setContent { TerminalContent(ui(blocked()), TerminalCallbacks()) {} }
+        rule.onNodeWithContentDescriptionCompat("More").performClick()
+        assertTrue(runCatching { rule.onNodeWithText("End session").assertExists() }.isFailure)
     }
 
     @Test fun `text size lives in the overflow and steps the size`() {

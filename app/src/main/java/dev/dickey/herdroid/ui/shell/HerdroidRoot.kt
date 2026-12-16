@@ -20,6 +20,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -138,7 +139,12 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
     val formState = rememberSaveableStateHolder()
     // The live terminal is the main view where the server can attach; the agent screen is the second view (and the fallback).
     // The view it was last used in comes first (remembered per session); a session never opened starts in the terminal.
+    // The session just left, for the Agents list to scroll to and mark; cleared when another opens or the list is left.
+    var exited by remember { mutableStateOf<AgentRef?>(null) }
+    var exitNonce by remember { mutableIntStateOf(0) }
+    val leave: (AgentRef) -> Unit = { r -> exited = r; exitNonce++ }
     val openAgent: (AgentRef) -> Unit = { r ->
+        exited = null
         scope.launch {
             val view = dev.dickey.herdroid.data.ViewRoute.pick(
                 runCatching { c.settings.sessionView(r.encode()) }.getOrNull(), c.connections.backend(r.machineId)?.canAttach == true, dev.dickey.herdroid.data.SessionView.Terminal,
@@ -162,10 +168,10 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
                 val terminalMode = p.startsWith("terminal:")
                 val pagerRows by c.connections.rows.collectAsState()
                 // Back from a terminal opened from the list returns to the list; from the agent screen's "Live terminal" it returns there.
-                val back = { cur: AgentRef -> if (!terminalMode || liveFromNew != null) { liveFromNew = null; pushed = null } else pushed = "agent:" + cur.encode() }
+                val back = { cur: AgentRef -> if (!terminalMode || liveFromNew != null) { liveFromNew = null; pushed = null; leave(cur) } else pushed = "agent:" + cur.encode() }
                 androidx.compose.runtime.key(p) {
                     SessionPager(
-                        r, pagerRows, onBack = back, onEmpty = { pushed = null; liveFromNew = null },
+                        r, pagerRows, onBack = back, onEmpty = { pushed = null; liveFromNew = null; leave(r) },
                         page = { pr, hop, goTo ->
                             // The page the pager has settled on records which view it is shown in, so the next open comes back to it.
                             val live = terminalMode && c.connections.backend(pr.machineId)?.canAttach == true
@@ -338,6 +344,7 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
                     onDemo = { scope.launch { addDemo(c) } },
                     onNewSession = { launcher = true },
                     onRefresh = { scope.launch { c.connections.retryNow() } },
+                    marked = exited, markNonce = exitNonce,
                     onMore = { menuFor = it.ref.encode(); stage = null },
                     actions = rowActions,
                     onSwipeEnd = { r ->
@@ -389,7 +396,7 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
                 ) { Text(d.visuals.message) }
             }
         }
-        if (!(tab == Tab.Settings && settingsSub)) BottomBar(tab, needsYou = AgentSort.needsYou(shownRows)) { tab = it }
+        if (!(tab == Tab.Settings && settingsSub)) BottomBar(tab, needsYou = AgentSort.needsYou(shownRows)) { tab = it; exited = null }
     }
 
     if (launcher) dev.dickey.herdroid.ui.newsession.NewSessionSheet(onDismiss = { launcher = false }) {

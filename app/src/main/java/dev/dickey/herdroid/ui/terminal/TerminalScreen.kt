@@ -107,6 +107,8 @@ class TerminalCallbacks(
     val onAgentScreen: (() -> Unit)? = null,
     /** Opens the rename dialog. Null hides the item. */
     val onRename: (() -> Unit)? = null,
+    /** Opens the end-session confirmation. Null hides the item. */
+    val onEnd: (() -> Unit)? = null,
     val onJumpToBottom: () -> Unit = {},
     /** True while the program is on the alternate screen: vertical drags become wheel events or Page keys instead of local scrolling. */
     val altScreen: () -> Boolean = { false },
@@ -131,11 +133,12 @@ fun TerminalContent(ui: TerminalUi, cb: TerminalCallbacks, pill: @Composable () 
                     androidx.compose.material3.DropdownMenuItem(text = { Text("Text size", color = TextPrimary) }, onClick = { menu = false; sizeDialog = true })
                     cb.onRename?.let { rename -> androidx.compose.material3.DropdownMenuItem(text = { Text("Rename", color = TextPrimary) }, onClick = { menu = false; rename() }) }
                     if (ui.canCopy) androidx.compose.material3.DropdownMenuItem(text = { Text("Copy selection", color = TextPrimary) }, onClick = { menu = false; cb.onCopy() })
-                    cb.onAgentScreen?.let { open -> androidx.compose.material3.DropdownMenuItem(text = { Text("Text view", color = TextPrimary) }, onClick = { menu = false; open() }) }
+                    cb.onAgentScreen?.let { open -> androidx.compose.material3.DropdownMenuItem(text = { Text("Chat", color = TextPrimary) }, onClick = { menu = false; open() }) }
                     if (ui.canSwitch) androidx.compose.material3.DropdownMenuItem(
                         text = { Text(if (ui.viewOnly) "Take control" else "Watch only", color = TextPrimary) },
                         onClick = { menu = false; if (ui.viewOnly) cb.onTakeControl() else cb.onViewOnly() },
                     )
+                    cb.onEnd?.let { end -> androidx.compose.material3.DropdownMenuItem(text = { Text("End session", color = dev.dickey.herdroid.ui.theme.Error) }, onClick = { menu = false; end() }) }
                 }
             }
         }

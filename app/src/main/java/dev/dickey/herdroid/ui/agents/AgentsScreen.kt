@@ -71,6 +71,9 @@ import dev.dickey.herdroid.ui.theme.Error
 import dev.dickey.herdroid.backend.BlockedKind
 import dev.dickey.herdroid.ui.components.asksPermission
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.platform.testTag
+import kotlinx.coroutines.flow.first
 import androidx.compose.ui.text.withStyle
 
 /**
@@ -107,7 +110,15 @@ fun AgentsContent(
     onFold: ((String) -> Unit)? = null,
     /** Pull down on the list = retry every machine now. Null = no pull-to-refresh. */
     onRefresh: (() -> Unit)? = null,
+    /** The session the user just left: scrolled into view when off screen, pulsed once, and marked until another one opens. */
+    marked: AgentRef? = null,
+    /** Changes each time a session is left, so leaving the same one twice pulses twice. */
+    markNonce: Int = 0,
 ) {
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val order = remember { ArrayList<String>() }   // item keys in list order, filled while the list builds its items
+    val mark = RowMark(marked?.encode(), markNonce)
+    ScrollToMarked(listState, order, mark)
     // Helpers start folded (the desktop's default); the chevron on a parent unfolds it.
     var open by remember { mutableStateOf(emptySet<String>()) }
     val toggle: (String) -> Unit = { k -> open = if (k in open) open - k else open + k }
@@ -146,36 +157,37 @@ fun AgentsContent(
                 }
             }
             is InboxView.Items -> PullRefresh(onRefresh) { LazyColumn(
-                Modifier.fillMaxSize(),
+                Modifier.fillMaxSize(), state = listState,
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = if (onNewSession != null) 88.dp else 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (canSearch) item(key = "chips") { FilterChips(filter, machines, needsYou, onFilter!!) }
+                order.clear()
+                if (canSearch) tracked(order, "chips") { FilterChips(filter, machines, needsYou, onFilter!!) }
                 if (sort == SortMode.Folder) {
                     FolderGroups.of(view.reporting + view.other).forEach { g ->
                         val closed = g.key in folded
-                        item(key = "folder-" + g.key) {
+                        tracked(order, "folder-" + g.key) {
                             FolderHeader(g, git[g.key], closed, Modifier.animateItem()) { onFold?.invoke(g.key) }
                         }
-                        if (!closed) g.rows.forEach { r -> agentItems(r, 0, view, open, toggle, nowMs, previews, onMore, onOpen, onSwipeEnd, emptyMap(), actions, showMachine = false) }   // the header already shows the folder's changes
+                        if (!closed) g.rows.forEach { r -> agentItems(r, 0, view, open, toggle, nowMs, previews, onMore, onOpen, onSwipeEnd, emptyMap(), actions, showMachine = false, mark = mark, order = order) }   // the header already shows the folder's changes
                     }
                     return@LazyColumn
                 }
                 view.reporting.forEachIndexed { i, r ->
                     // Grouped: a header at each change of machine, among the unpinned rows (pinned ones lead, above every header).
                     if (sort == SortMode.Grouped && !r.agent.pinned && (i == 0 || view.reporting[i - 1].agent.pinned || view.reporting[i - 1].machineName != r.machineName)) {
-                        item(key = "machine-" + r.machineName + "-" + i) { Text(r.machineName, color = TextMuted, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp, top = if (i == 0) 4.dp else 8.dp)) }
+                        tracked(order, "machine-" + r.machineName + "-" + i) { Text(r.machineName, color = TextMuted, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp, top = if (i == 0) 4.dp else 8.dp)) }
                     }
-                    agentItems(r, 0, view, open, toggle, nowMs, previews, onMore, onOpen, onSwipeEnd, git, actions)
+                    agentItems(r, 0, view, open, toggle, nowMs, previews, onMore, onOpen, onSwipeEnd, git, actions, mark = mark, order = order)
                 }
                 if (view.other.isNotEmpty()) {
-                    item(key = "other-header") {
+                    tracked(order, "other-header") {
                         Text(
                             "Other terminals", color = TextMuted, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.padding(start = 4.dp, top = if (view.reporting.isEmpty()) 4.dp else 12.dp),
                         )
                     }
-                    view.other.forEach { r -> agentItems(r, 0, view, open, toggle, nowMs, previews, onMore, onOpen, onSwipeEnd, git, actions) }
+                    view.other.forEach { r -> agentItems(r, 0, view, open, toggle, nowMs, previews, onMore, onOpen, onSwipeEnd, git, actions, mark = mark, order = order) }
                 }
             } }
         }
@@ -200,22 +212,24 @@ fun PullRefresh(onRefresh: (() -> Unit)?, content: @Composable () -> Unit) {
 private fun androidx.compose.foundation.lazy.LazyListScope.agentItems(
     r: AgentRow, depth: Int, view: InboxView.Items, open: Set<String>, toggle: (String) -> Unit, nowMs: Long,
     previews: Map<String, String>, onMore: ((AgentRow) -> Unit)?, onOpen: (AgentRef) -> Unit, onSwipeEnd: ((AgentRow) -> Unit)?,
-    git: Map<String, GitInfo>, actions: RowActions?, showMachine: Boolean = true,
+    git: Map<String, GitInfo>, actions: RowActions?, showMachine: Boolean = true, mark: RowMark, order: MutableList<String>,
 ) {
     val key = r.ref.encode()
     val kids = view.helpers[r.ref].orEmpty()
     val longClick = onMore?.let { m -> { m(r) } }
     val diff = git[GitStatusCache.key(r.agent.machineId, r.agent.cwd)]?.takeIf { it.added > 0 || it.removed > 0 }
-    item(key = key) {
+    tracked(order, key) {
         val nest = HelperLine(kids.size, view.promoted[r.ref], key in open) { toggle(key) }
         Box(Modifier.animateItem()) {
             SwipeToEnd(r, onSwipeEnd, actions) {
-                if (r.agent.live && r.agent.state != AgentState.None) AgentCard(r, nowMs, longClick, depth, nest, diff, actions, showMachine) { onOpen(r.ref) }
-                else OtherCard(r, previews[key], longClick, depth, nest, diff, showMachine) { onOpen(r.ref) }
+                Box(Modifier.rowMark(mark, key)) {
+                    if (r.agent.live && r.agent.state != AgentState.None) AgentCard(r, nowMs, longClick, depth, nest, diff, actions, showMachine) { onOpen(r.ref) }
+                    else OtherCard(r, previews[key], longClick, depth, nest, diff, showMachine) { onOpen(r.ref) }
+                }
             }
         }
     }
-    if (key in open) kids.forEach { agentItems(it, depth + 1, view, open, toggle, nowMs, previews, onMore, onOpen, onSwipeEnd, git, actions, showMachine) }
+    if (key in open) kids.forEach { agentItems(it, depth + 1, view, open, toggle, nowMs, previews, onMore, onOpen, onSwipeEnd, git, actions, showMachine, mark, order) }
 }
 
 /**
@@ -431,3 +445,60 @@ private fun SwipeToEnd(row: AgentRow, onEnd: ((AgentRow) -> Unit)?, actions: Row
         content = { content() },
     )
 }
+
+
+/** Which row is marked as the one just left ([key] null = none) and the counter that re-triggers its pulse. */
+class RowMark(val key: String?, val nonce: Int)
+
+/** An item of the list that also records its key, so the list knows each row's position without asking the layout. */
+private fun androidx.compose.foundation.lazy.LazyListScope.tracked(order: MutableList<String>, key: String, content: @Composable androidx.compose.foundation.lazy.LazyItemScope.() -> Unit) {
+    order += key
+    item(key = key, content = content)
+}
+
+/** Brings the marked row into view when it is not (the list starts at the top after a session closes), once the rows have arrived. */
+@Composable
+private fun ScrollToMarked(state: androidx.compose.foundation.lazy.LazyListState, order: List<String>, mark: RowMark) {
+    androidx.compose.runtime.LaunchedEffect(mark.key, mark.nonce) {
+        val key = mark.key ?: return@LaunchedEffect
+        val ready = kotlinx.coroutines.withTimeoutOrNull(3_000) {
+            androidx.compose.runtime.snapshotFlow { state.layoutInfo.totalItemsCount }.first { it > 0 && order.contains(key) }
+        }
+        if (ready == null) return@LaunchedEffect
+        val info = state.layoutInfo
+        val shown = info.visibleItemsInfo.firstOrNull { it.key == key }
+        val whole = shown != null && shown.offset >= info.viewportStartOffset && shown.offset + shown.size <= info.viewportEndOffset
+        if (!whole) state.scrollToItem(order.indexOf(key), -(info.viewportSize.height / 4))
+    }
+}
+
+/** Reduced motion: the system animation scale is 0. */
+@Composable
+private fun rememberStill(): Boolean {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    return remember { android.provider.Settings.Global.getFloat(ctx.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
+}
+
+/**
+ * The marker on the row just left: a faint accent tint and a thin bar on its leading edge that stay, plus a pulse of stronger tint
+ * that fades over a second (not at all with reduced motion). Drawn over the card, so it moves with it when swiped.
+ */
+@Composable
+private fun Modifier.rowMark(mark: RowMark, key: String): Modifier {
+    if (mark.key != key) return this
+    val pulse = remember(mark.nonce) { androidx.compose.animation.core.Animatable(if (mark.nonce > 0) 1f else 0f) }
+    val still = rememberStill()
+    androidx.compose.runtime.LaunchedEffect(mark.nonce) {
+        if (still || mark.nonce == 0) pulse.snapTo(0f)
+        else { pulse.snapTo(1f); pulse.animateTo(0f, androidx.compose.animation.core.tween(1000, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
+    }
+    val accent = dev.dickey.herdroid.ui.theme.Accent
+    return this.testTag(MARKED_ROW_TAG).drawWithContent {
+        drawContent()
+        val r = androidx.compose.ui.geometry.CornerRadius(14.dp.toPx())
+        drawRoundRect(accent.copy(alpha = 0.07f + 0.20f * pulse.value), cornerRadius = r)
+        drawRoundRect(accent, topLeft = androidx.compose.ui.geometry.Offset(0f, 12.dp.toPx()), size = androidx.compose.ui.geometry.Size(3.dp.toPx(), size.height - 24.dp.toPx()), cornerRadius = androidx.compose.ui.geometry.CornerRadius(1.5.dp.toPx()))
+    }
+}
+
+const val MARKED_ROW_TAG = "last-exited-row"

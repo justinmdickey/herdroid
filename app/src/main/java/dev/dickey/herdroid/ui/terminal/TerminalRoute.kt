@@ -176,6 +176,7 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)
             onDismissNotice = { scope.launch { c.settings.setResizeNoticeSeen() } },
             onAgentScreen = onAgentScreen,
             onRename = if (row != null) ({ stage = dev.dickey.herdroid.ui.agent.SessionStage.Rename }) else null,
+            onEnd = if (row != null) ({ stage = dev.dickey.herdroid.ui.agent.SessionStage.End }) else null,
             onJumpToBottom = { scrollHandle.jumpToBottom() },
             altScreen = { screenModes.alternate },
             scrollStepPx = { WheelScroll.stepPx(screenModes, with(density) { (fontSp * 1.4f).sp.toPx() }) },
