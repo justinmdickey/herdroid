@@ -1,6 +1,13 @@
 package dev.dickey.herdroid.ui.agent
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import dev.dickey.herdroid.backend.chat.ImageRef
+import dev.dickey.herdroid.backend.chat.ImageRefs
+import dev.dickey.herdroid.ui.agent.chat.ChatImageHost
+import dev.dickey.herdroid.ui.agent.chat.ChatImageLoader
+import dev.dickey.herdroid.ui.agent.chat.ImageViewer
+import dev.dickey.herdroid.ui.agent.chat.LocalChatImages
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -89,10 +96,18 @@ fun AgentRoute(ref: AgentRef, onBack: () -> Unit, onTerminal: () -> Unit = {}, o
     var composing by rememberSaveable(ref) { mutableStateOf(false) }
     if (composing) ComposeSheet(row?.agent?.name ?: "Reply", reply, connected, onClose = { composing = false })
 
+    var viewing by remember(ref) { mutableStateOf<ImageRef?>(null) }
     var stage by remember(ref) { mutableStateOf<SessionStage?>(null) }
     row?.let { SessionActionDialogs(it, stage, { s -> stage = s }, onEnded = onBack) }
 
-    AgentContent(
+    val imageHost = remember(ref) {
+        ChatImageHost(
+            ChatImageLoader { cmd -> c.connections.backend(ref.machineId)?.readOutput(cmd, ImageRefs.MAX_FILE_BYTES + 1, 30_000) },
+            onOpen = { viewing = it },
+        )
+    }
+    viewing?.let { v -> CompositionLocalProvider(LocalChatImages provides imageHost) { ImageViewer(v, onDismiss = { viewing = null }) } }
+    CompositionLocalProvider(LocalChatImages provides imageHost) { AgentContent(
         AgentUi(
             row, screen, connected, reply.draft, if (reply.sending) "Sending…" else reply.notice ?: notice, (reply.needsForce || needsForce) && !reply.sending, now, reply.sending, canTerminal = canTerminal,
             chat = if (chatEnabled && chat.status == ChatStatus.Ready && chat.items.isNotEmpty()) chat.items else null, showChat = showChat, chatDegraded = chatEnabled && chat.degraded,
@@ -115,5 +130,5 @@ fun AgentRoute(ref: AgentRef, onBack: () -> Unit, onTerminal: () -> Unit = {}, o
             onEnd = { stage = SessionStage.End },
         ),
         pill = { NextPill(c.next, onHop) },
-    )
+    ) }
 }

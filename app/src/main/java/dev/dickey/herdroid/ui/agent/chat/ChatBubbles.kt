@@ -41,8 +41,10 @@ fun UserBubble(m: UserMsg, modifier: Modifier = Modifier) {
         ) {
             androidx.compose.foundation.layout.Column {
                 if (m.text.isNotBlank()) SelectionContainer { Text(m.text, style = ChatBody) }
-                if (m.attachments.isNotEmpty()) Text(
-                    m.attachments.joinToString(" · "), color = TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium,
+                if (m.images.isNotEmpty()) ImageStrip(m.images, Modifier.padding(top = if (m.text.isBlank()) 0.dp else 8.dp))
+                val labels = if (m.images.isEmpty()) m.attachments else m.attachments.filter { it != "Image" }
+                if (labels.isNotEmpty()) Text(
+                    labels.joinToString(" · "), color = TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium,
                     modifier = Modifier.padding(top = if (m.text.isBlank()) 0.dp else 6.dp),
                 )
             }
@@ -75,4 +77,10 @@ fun UnsupportedChip(u: Unsupported, modifier: Modifier = Modifier) {
     Box(modifier.padding(start = 36.dp)) {
         Text("Unsupported: " + u.kind, color = TextMuted, fontSize = 12.sp, modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Raised).padding(horizontal = 10.dp, vertical = 6.dp))
     }
+}
+
+/** Thumbnails stacked with a small gap. */
+@Composable
+fun ImageStrip(images: List<dev.dickey.herdroid.backend.chat.ImageRef>, modifier: Modifier = Modifier) {
+    androidx.compose.foundation.layout.Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) { images.forEach { ImageThumb(it) } }
 }

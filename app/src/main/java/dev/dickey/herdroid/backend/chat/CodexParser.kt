@@ -58,7 +58,7 @@ object CodexParserV1 : TranscriptParser {
                 val text = (p["content"] as? JsonArray)?.mapNotNull { it.asObj()?.str("text") }?.joinToString("\n\n")?.trim().orEmpty()
                 return when {
                     role == "assistant" -> if (text.isEmpty()) LineResult.noise(t) else LineResult.chat(ChatEvent.Say(id, Speaker.Agent, text, ms, group = id))
-                    role == "user" -> if (text.isEmpty() || INJECTED.any { text.startsWith(it) }) LineResult.noise(t) else LineResult.chat(ChatEvent.Say(id, Speaker.User, text, ms))
+                    role == "user" -> if ((text.isEmpty() && (p["content"] as? JsonArray)?.any { it.asObj()?.str("type") == "input_image" } != true) || INJECTED.any { text.startsWith(it) }) LineResult.noise(t) else LineResult.chat(ChatEvent.Say(id, Speaker.User, text, ms, images = ImageRefs.fromBlocks(p["content"] as? JsonArray)))
                     else -> LineResult.noise(t)
                 }
             }

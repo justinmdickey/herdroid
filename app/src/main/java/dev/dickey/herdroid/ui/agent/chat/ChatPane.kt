@@ -82,7 +82,11 @@ fun ChatPane(items: List<ChatItem>, agent: Agent?, nowMs: Long, modifier: Modifi
                     is ChatRow.User -> UserBubble(r.item)
                     is ChatRow.Agent -> AgentBubble(r.item, agent, r.first)
                     is ChatRow.Think -> ThinkingRow(r.item)
-                    is ChatRow.Tools -> ToolsCard(r.calls, waiting = waiting && lastRow)
+                    is ChatRow.Tools -> androidx.compose.foundation.layout.Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        ToolsCard(r.calls, waiting = waiting && lastRow)
+                        val imgs = r.calls.flatMap { it.images }.distinctBy { it.key }.take(dev.dickey.herdroid.backend.chat.ImageRefs.MAX_PER_ITEM)
+                        if (imgs.isNotEmpty()) ImageStrip(imgs, Modifier.padding(start = 36.dp))
+                    }
                     is ChatRow.Note -> NoticeLine(r.item)
                     is ChatRow.Chip -> UnsupportedChip(r.item)
                 }

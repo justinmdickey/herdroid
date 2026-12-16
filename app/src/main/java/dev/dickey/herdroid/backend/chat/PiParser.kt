@@ -61,10 +61,10 @@ object PiParserV1 : TranscriptParser {
         return when (val role = m.str("role")) {
             "user" -> {
                 val (text, att) = blocks(m["content"])
-                if (text.isBlank() && att.isEmpty()) LineResult.noise(role) else LineResult.chat(ChatEvent.Say(id, Speaker.User, text.trim(), ms, attachments = att))
+                if (text.isBlank() && att.isEmpty()) LineResult.noise(role) else LineResult.chat(ChatEvent.Say(id, Speaker.User, text.trim(), ms, attachments = att, images = ImageRefs.fromBlocks(m["content"] as? JsonArray)))
             }
             "assistant" -> assistant(m, id, ms)
-            "toolResult" -> LineResult.chat(ChatEvent.ToolOut(m.str("toolCallId").orEmpty(), blocks(m["content"]).first, m.bool("isError") == true))
+            "toolResult" -> LineResult.chat(ChatEvent.ToolOut(m.str("toolCallId").orEmpty(), blocks(m["content"]).first, m.bool("isError") == true, ImageRefs.fromBlocks(m["content"] as? JsonArray)))
             "bashExecution" -> {
                 val code = (m["exitCode"] as? JsonPrimitive)?.content?.toIntOrNull()
                 val cancelled = m.bool("cancelled") == true

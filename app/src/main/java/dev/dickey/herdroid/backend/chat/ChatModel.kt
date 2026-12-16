@@ -8,7 +8,7 @@ sealed interface ChatItem {
     val atMs: Long?
 }
 
-data class UserMsg(override val id: String, val text: String, override val atMs: Long? = null, val attachments: List<String> = emptyList()) : ChatItem
+data class UserMsg(override val id: String, val text: String, override val atMs: Long? = null, val attachments: List<String> = emptyList(), val images: List<ImageRef> = emptyList()) : ChatItem
 
 /** The agent's words, as markdown. */
 data class AgentMsg(override val id: String, val markdown: String, override val atMs: Long? = null) : ChatItem
@@ -27,6 +27,7 @@ data class ToolCall(
     val output: String? = null,
     val status: ToolStatus = ToolStatus.Running,
     override val atMs: Long? = null,
+    val images: List<ImageRef> = emptyList(),
 ) : ChatItem
 
 data class Notice(override val id: String, val text: String, override val atMs: Long? = null) : ChatItem
@@ -38,10 +39,10 @@ enum class Speaker { User, Agent }
 
 /** What a parser reads out of one transcript line. The reducer turns a stream of these into [ChatItem]s. */
 sealed interface ChatEvent {
-    data class Say(val id: String, val who: Speaker, val text: String, val atMs: Long? = null, val group: String? = null, val attachments: List<String> = emptyList()) : ChatEvent
+    data class Say(val id: String, val who: Speaker, val text: String, val atMs: Long? = null, val group: String? = null, val attachments: List<String> = emptyList(), val images: List<ImageRef> = emptyList()) : ChatEvent
     data class Think(val id: String, val text: String, val atMs: Long? = null) : ChatEvent
     data class ToolUse(val id: String, val callId: String, val name: String, val args: JsonObject, val atMs: Long? = null) : ChatEvent
-    data class ToolOut(val callId: String, val output: String, val isError: Boolean) : ChatEvent
+    data class ToolOut(val callId: String, val output: String, val isError: Boolean, val images: List<ImageRef> = emptyList()) : ChatEvent
     data class Note(val id: String, val text: String, val atMs: Long? = null) : ChatEvent
     data class Unknown(val id: String, val kind: String, val atMs: Long? = null) : ChatEvent
 }

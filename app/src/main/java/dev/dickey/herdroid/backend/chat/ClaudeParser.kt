@@ -50,20 +50,20 @@ object ClaudeParserV1 : TranscriptParser {
         when (content) {
             is JsonPrimitive -> if (content.isString) userText(content.content, id, ms, emptyList(), events)
             is kotlinx.serialization.json.JsonArray -> {
-                val text = StringBuilder(); val attach = ArrayList<String>()
+                val text = StringBuilder(); val attach = ArrayList<String>(); val imgs = ArrayList<ImageRef>()
                 content.forEachIndexed { i, b ->
                     val bo = b.asObj() ?: return@forEachIndexed
                     when (bo.str("type")) {
                         "text" -> bo.str("text")?.let { if (text.isNotEmpty()) text.append("\n\n"); text.append(it) }
-                        "image" -> attach += "Image"
+                        "image" -> { attach += "Image"; ImageRefs.fromBlock(bo)?.let { imgs += it } }
                         "document" -> attach += "File"
-                        "tool_result" -> events += ChatEvent.ToolOut(bo.str("tool_use_id").orEmpty(), resultText(bo), bo.bool("is_error") == true)
+                        "tool_result" -> events += ChatEvent.ToolOut(bo.str("tool_use_id").orEmpty(), resultText(bo), bo.bool("is_error") == true, ImageRefs.fromBlocks(bo["content"] as? kotlinx.serialization.json.JsonArray))
                         else -> events += ChatEvent.Unknown("$id#$i", "user block " + (bo.str("type") ?: "?"), ms)
                     }
                 }
                 if (text.isNotEmpty() || attach.isNotEmpty()) {
                     val before = ArrayList<ChatEvent>()
-                    userText(text.toString(), id, ms, attach, before)
+                    userText(text.toString(), id, ms, attach, before, imgs)
                     events.addAll(0, before)
                 }
             }
@@ -76,7 +76,7 @@ object ClaudeParserV1 : TranscriptParser {
     private val COMMAND_ARGS = Regex("<command-args>\\s*(.*?)\\s*</command-args>", RegexOption.DOT_MATCHES_ALL)
     private val STDOUT = Regex("<local-command-stdout>\\s*(.*?)\\s*</local-command-stdout>", RegexOption.DOT_MATCHES_ALL)
 
-    private fun userText(raw: String, id: String, ms: Long?, attach: List<String>, out: MutableList<ChatEvent>) {
+    private fun userText(raw: String, id: String, ms: Long?, attach: List<String>, out: MutableList<ChatEvent>, images: List<ImageRef> = emptyList()) {
         val t = raw.trim()
         if (t.isEmpty() && attach.isEmpty()) return
         when {
@@ -88,7 +88,7 @@ object ClaudeParserV1 : TranscriptParser {
             }
             t.startsWith("<local-command-stdout>") -> STDOUT.find(t)?.groupValues?.get(1)?.takeIf { it.isNotBlank() }?.let { out += ChatEvent.Note(id, it.lineSequence().first().take(200), ms) }
             t.startsWith("<local-command-caveat>") || t.startsWith("<system-reminder>") -> {}
-            else -> out += ChatEvent.Say(id, Speaker.User, t, ms, attachments = attach)
+            else -> out += ChatEvent.Say(id, Speaker.User, t, ms, attachments = attach, images = images)
         }
     }
 

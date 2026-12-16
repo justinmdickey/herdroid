@@ -15,7 +15,7 @@ class ChatReducer(private val cap: Int = ChatLimits.ITEMS) {
     fun apply(e: ChatEvent) {
         when (e) {
             is ChatEvent.Say -> if (e.who == Speaker.User) {
-                items += UserMsg(e.id, e.text, e.atMs, e.attachments); lastGroup = null
+                items += UserMsg(e.id, e.text, e.atMs, e.attachments, (e.images + ImageRefs.pathsIn(e.text)).take(ImageRefs.MAX_PER_ITEM)); lastGroup = null
             } else {
                 val last = items.lastOrNull()
                 if (e.group != null && last is AgentMsg && lastGroup == e.group) items[items.lastIndex] = last.copy(markdown = last.markdown + "\n\n" + e.text)
@@ -24,14 +24,14 @@ class ChatReducer(private val cap: Int = ChatLimits.ITEMS) {
             }
             is ChatEvent.Think -> { items += Thinking(e.id, e.text, e.atMs); lastGroup = null }
             is ChatEvent.ToolUse -> {
-                items += ToolCall(e.id, e.callId, e.name, ToolSummary.of(e.name, e.args), ToolSummary.inputText(e.name, e.args).ifBlank { null }, null, ToolStatus.Running, e.atMs)
+                items += ToolCall(e.id, e.callId, e.name, ToolSummary.of(e.name, e.args), ToolSummary.inputText(e.name, e.args).ifBlank { null }, null, ToolStatus.Running, e.atMs, listOfNotNull(ImageRefs.fromToolArgs(e.name, e.args)))
                 lastGroup = null
             }
             is ChatEvent.ToolOut -> {
                 val from = (items.lastIndex downTo maxOf(0, items.size - 200)).firstOrNull { (items[it] as? ToolCall)?.callId == e.callId }
                 if (from != null) {
                     val c = items[from] as ToolCall
-                    items[from] = c.copy(output = ChatLimits.clip(e.output, ChatLimits.OUTPUT).ifBlank { null }, status = if (e.isError) ToolStatus.Error else ToolStatus.Ok)
+                    items[from] = c.copy(output = ChatLimits.clip(e.output, ChatLimits.OUTPUT).ifBlank { null }, status = if (e.isError) ToolStatus.Error else ToolStatus.Ok, images = (c.images + e.images).distinctBy { it.key }.take(ImageRefs.MAX_PER_ITEM))
                 }
             }
             is ChatEvent.Note -> { items += Notice(e.id, e.text, e.atMs); lastGroup = null }
