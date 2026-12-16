@@ -125,6 +125,8 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)
         scrollHandle.jumpToBottom(); ctrl = false
         holder[0]?.write(BracketedPaste.encode(text, pasteMode.on))
     }
+    var stage by remember(ref) { mutableStateOf<dev.dickey.herdroid.ui.agent.SessionStage?>(null) }
+    row?.let { dev.dickey.herdroid.ui.agent.SessionActionDialogs(it, stage, { s -> stage = s }, onEnded = onBack) }
     if (composing) dev.dickey.herdroid.ui.agent.ComposeSheet(row?.agent?.let { Format.displayName(it) } ?: "Reply", reply, state == TermState.Live, onClose = { composing = false })
 
     TerminalContent(
@@ -167,6 +169,7 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)
             onDeny = { scope.launch { if (actions.deny().ok) c.next.after(ref) } },
             onDismissNotice = { scope.launch { c.settings.setResizeNoticeSeen() } },
             onAgentScreen = onAgentScreen,
+            onRename = if (row != null) ({ stage = dev.dickey.herdroid.ui.agent.SessionStage.Rename }) else null,
             onJumpToBottom = { scrollHandle.jumpToBottom() },
             onCompose = { composing = true },
             composer = ComposerCallbacks(

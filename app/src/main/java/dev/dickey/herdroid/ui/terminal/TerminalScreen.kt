@@ -105,6 +105,8 @@ class TerminalCallbacks(
     val onDismissNotice: () -> Unit = {},
     /** The older agent screen (text view with reply box), kept as a second view. Null hides the button. */
     val onAgentScreen: (() -> Unit)? = null,
+    /** Opens the rename dialog. Null hides the item. */
+    val onRename: (() -> Unit)? = null,
     val onJumpToBottom: () -> Unit = {},
     /** Open the compose sheet: a full-height editor for a long reply, sent as one paste plus Enter. */
     val onCompose: () -> Unit = {},
@@ -123,6 +125,7 @@ fun TerminalContent(ui: TerminalUi, cb: TerminalCallbacks, pill: @Composable () 
                 IconAction(HerdroidIcons.More, "More", onClick = { menu = true })
                 androidx.compose.material3.DropdownMenu(menu, { menu = false }, containerColor = Raised) {
                     androidx.compose.material3.DropdownMenuItem(text = { Text("Text size", color = TextPrimary) }, onClick = { menu = false; sizeDialog = true })
+                    cb.onRename?.let { rename -> androidx.compose.material3.DropdownMenuItem(text = { Text("Rename", color = TextPrimary) }, onClick = { menu = false; rename() }) }
                     if (ui.canCopy) androidx.compose.material3.DropdownMenuItem(text = { Text("Copy selection", color = TextPrimary) }, onClick = { menu = false; cb.onCopy() })
                     cb.onAgentScreen?.let { open -> androidx.compose.material3.DropdownMenuItem(text = { Text("Text view", color = TextPrimary) }, onClick = { menu = false; open() }) }
                     if (ui.canSwitch) androidx.compose.material3.DropdownMenuItem(
