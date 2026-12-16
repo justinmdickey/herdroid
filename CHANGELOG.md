@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Done now clears when you look at it, on every device. On herdr-core machines the app and the Herdr desktop app share one "seen" mark per terminal: opening an agent (or its live terminal) on the phone marks it seen on the desktop, and reading it on the desktop clears the dot on the phone. Unread "done" agents show a dot, count in the "waiting" number, and a "done" notification is taken down once the agent is read elsewhere. The mark is written once per finished turn and only while the app is open on that agent in the foreground, so a phone left in a pocket never clears it. "Mark unread" in the row's long-press menu and in the agent screen's menu. New sessions the app starts join the shared mark. Not on the Herdr terminal app: it has no shared mark, so no dot and no "Mark unread" there.
 - Renaming a session: the old name is fully selected when the dialog opens, so typing replaces it instead of being added in front of it. The keyboard opens straight away.
 
 ## 0.2.0

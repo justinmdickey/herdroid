@@ -54,6 +54,8 @@ class AlertTracker {
                 }
                 else -> {
                     if (prev?.state == AgentState.Blocked) { tokens.remove(ref); out += AlertEvent.Cleared(ref) }
+                    // A "done" alert goes away once the agent is read on another client (or moves on).
+                    else if (alertOnDone && prev?.state == AgentState.Done && a.state != AgentState.Done) out += AlertEvent.Cleared(ref)
                     // First sight of a Done agent is not news; Done after something else is.
                     if (alertOnDone && a.state == AgentState.Done && prev != null && prev.state != AgentState.Done) out += AlertEvent.Finished(row)
                 }

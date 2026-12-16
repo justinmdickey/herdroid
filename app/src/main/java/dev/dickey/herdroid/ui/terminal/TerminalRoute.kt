@@ -44,6 +44,7 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     val rows by c.connections.rows.collectAsState()
     val row = rows.firstOrNull { it.ref == ref }
+    dev.dickey.herdroid.ui.agent.MarkSeenWhileShown(ref)
     val fontSp by c.settings.terminalFontSp.collectAsState(initial = TERM_FONT_DEFAULT)
 
     var ctrl by remember { mutableStateOf(false) }

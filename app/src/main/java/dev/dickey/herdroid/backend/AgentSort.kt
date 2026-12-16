@@ -50,6 +50,6 @@ object AgentSort {
         )
     }
 
-    /** How many agents wait on the user: the badge number. */
-    fun needsYou(rows: List<AgentRow>): Int = rows.count { it.agent.live && (it.agent.state == AgentState.Blocked || it.agent.state == AgentState.Error) }
+    /** How many agents wait on the user: the badge number. Blocked, error, and finished turns nobody has looked at (where the seen state is shared). */
+    fun needsYou(rows: List<AgentRow>): Int = rows.count { it.agent.live && (it.agent.state == AgentState.Blocked || it.agent.state == AgentState.Error || it.agent.unread) }
 }

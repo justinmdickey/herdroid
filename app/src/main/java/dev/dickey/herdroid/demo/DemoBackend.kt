@@ -27,12 +27,14 @@ class DemoBackend(private val machineId: String, private val nowMs: () -> Long =
     override val latencyMs: StateFlow<Long?> = MutableStateFlow(12L)
     private val screens = HashMap<String, String>()
 
-    private fun seed(): List<Agent> {
+    private fun seed(): List<Agent> = seedRaw().map { it.copy(seenSync = it.state != AgentState.None) }
+
+    private fun seedRaw(): List<Agent> {
         val now = nowMs()
         return if (machineId.endsWith("a")) listOf(
             Agent(machineId, "t1", "api-refactor", "Migrate the billing module", "claude-code", "~/work/billing", AgentState.Blocked, BlockedKind.Permission, "Run: rm -rf build/", now - 90_000),
             Agent(machineId, "t2", "docs", "Rewrite the install guide", "claude-code", "~/work/docs", AgentState.Working, sinceMs = now - 600_000),
-            Agent(machineId, "t3", "tests", "Fix the flaky login test", "claude-code", "~/work/app", AgentState.Done, message = "All 212 tests pass", sinceMs = now - 240_000),
+            Agent(machineId, "t3", "tests", "Fix the flaky login test", "claude-code", "~/work/app", AgentState.Done, message = "All 212 tests pass", sinceMs = now - 240_000, turn = 2, seen = 1),
         ) else listOf(
             Agent(machineId, "t1", "infra", "Which region should the bucket use?", "claude-code", "~/infra", AgentState.Blocked, BlockedKind.Question, "eu-west-1 or us-east-1?", now - 30_000),
             Agent(machineId, "t2", "scratch", "", "shell", "~", AgentState.Idle, sinceMs = now - 3_600_000),
@@ -40,6 +42,12 @@ class DemoBackend(private val machineId: String, private val nowMs: () -> Long =
     }
 
     override suspend fun run() { awaitCancellation() }
+
+    /** The shared seen mark, like herdr-core: unread (Done) while the turn is past it, Idle once it is looked at. */
+    override suspend fun setSeen(id: String, turn: Long) = set(id) {
+        val state = when { it.state == AgentState.Done && turn >= it.turn -> AgentState.Idle; it.state == AgentState.Idle && turn < it.turn -> AgentState.Done; else -> it.state }
+        it.copy(seen = turn, state = state)
+    }
 
     private fun find(id: String) = _agents.value.firstOrNull { it.id == id }
 

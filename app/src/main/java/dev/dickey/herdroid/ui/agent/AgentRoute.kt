@@ -14,6 +14,7 @@ import androidx.compose.runtime.setValue
 import dev.dickey.herdroid.LocalContainer
 import dev.dickey.herdroid.backend.AgentRef
 import dev.dickey.herdroid.backend.AgentState
+import dev.dickey.herdroid.backend.Seen
 import dev.dickey.herdroid.conn.LinkState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -28,6 +29,7 @@ fun AgentRoute(ref: AgentRef, onBack: () -> Unit, onTerminal: () -> Unit = {}) {
     val row = rows.firstOrNull { it.ref == ref }
     val connected = status[ref.machineId]?.state == LinkState.Connected
     val actions = remember(ref) { AgentActions({ c.connections.backend(ref.machineId) }, ref.agentId) }
+    MarkSeenWhileShown(ref)
 
     var screen by remember(ref) { mutableStateOf("") }
     var draft by remember(ref) { mutableStateOf("") }
@@ -102,6 +104,7 @@ fun AgentRoute(ref: AgentRef, onBack: () -> Unit, onTerminal: () -> Unit = {}) {
             onDeny = { act({ actions.deny() }) },
             onInterrupt = { act({ actions.interrupt() }) },
             onRename = { stage = SessionStage.Rename },
+            onMarkUnread = { row?.agent?.let(Seen::unreadTarget)?.let { t -> act({ actions.setSeen(t) }) } },
             onEnd = { stage = SessionStage.End },
         ),
     )

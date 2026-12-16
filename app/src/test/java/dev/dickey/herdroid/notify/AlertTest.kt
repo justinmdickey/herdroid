@@ -85,6 +85,14 @@ class AlertTrackerTest {
         assertTrue(on.observe(listOf(done), alertOnDone = true).isEmpty())
     }
 
+    @Test fun `a done alert is taken down once the agent is read elsewhere`() {
+        val t = AlertTracker()
+        t.observe(listOf(row(state = AgentState.Working)), true)
+        assertTrue(t.observe(listOf(row(state = AgentState.Done, turn = 2)), true).single() is AlertEvent.Finished)
+        assertEquals(AlertEvent.Cleared(AgentRef("m1", "t1")), t.observe(listOf(row(state = AgentState.Idle, turn = 2)), true).single())
+        assertTrue(t.observe(listOf(row(state = AgentState.Idle, turn = 2)), true).isEmpty())
+    }
+
     @Test fun `two agents are tracked apart`() {
         val t = AlertTracker()
         val a = row(id = "t1", state = AgentState.Blocked, kind = BlockedKind.Question)

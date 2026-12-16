@@ -84,6 +84,62 @@ class TerminalTableTest {
         assertTrue(t.apply(ev(11, "something_new", "t1", JsonObject(emptyMap()))))
         assertEquals(11L, t.seq); assertEquals(1, t.terminals.size)
     }
+
+    private fun term(status: String, turn: Long, labels: String = "") = CoreJson.parseToJsonElement(
+        """{"address":"t1","name":"a","title":"","cwd":"/w","state":"live","reported":true,"status_ms":1,"turn":$turn,
+        "status":{"state":"$status","app":"claude-code"},"records":{},"labels":{$labels}}""",
+    ) as JsonObject
+
+    @Test fun `done with a seen label behind the turn is unread`() {
+        val a = table(10, term("done", 3, "\"herdr.seen\":\"2\"")).agents("m").single()
+        assertEquals(AgentState.Done, a.state); assertEquals(2L, a.seen); assertTrue(a.unread)
+    }
+
+    @Test fun `done that was seen on any client shows as idle`() {
+        val a = table(10, term("done", 3, "\"herdr.seen\":\"3\"")).agents("m").single()
+        assertEquals(AgentState.Idle, a.state); assertFalse(a.unread)
+    }
+
+    @Test fun `idle behind the turn is done (the label rule covers idle and done alike)`() {
+        val a = table(10, term("idle", 4, "\"herdr.seen\":\"1\"")).agents("m").single()
+        assertEquals(AgentState.Done, a.state)
+    }
+
+    @Test fun `no seen label keeps what the program said, a missing label is not zero`() {
+        assertEquals(AgentState.Idle, table(10, term("idle", 4)).agents("m").single().state)
+        val d = table(10, term("done", 4)).agents("m").single()
+        assertEquals(AgentState.Done, d.state); assertNull(d.seen); assertTrue(d.unread)
+    }
+
+    @Test fun `blocked and working ignore the seen label`() {
+        assertEquals(AgentState.Blocked, table(10, term("blocked", 9, "\"herdr.seen\":\"9\"")).agents("m").single().state)
+        assertEquals(AgentState.Working, table(10, term("working", 9, "\"herdr.seen\":\"0\"")).agents("m").single().state)
+    }
+
+    @Test fun `a terminal that never reported keeps no seen state`() {
+        val a = table(10, Fixtures.plainShell()).agents("m").single()
+        assertFalse(a.seenSync); assertFalse(a.unread)
+    }
+
+    @Test fun `a labels event from the desktop clears the unread mark`() {
+        val t = table(10, term("done", 3, "\"herdr.seen\":\"2\""))
+        assertTrue(t.agents("m").single().unread)
+        t.apply(ev(11, "labels", "t1", CoreJson.parseToJsonElement("""{"labels":{"herdr.seen":"3"}}""") as JsonObject))
+        assertFalse(t.agents("m").single().unread)
+        assertEquals(AgentState.Idle, t.agents("m").single().state)
+    }
+
+    @Test fun `a turn event makes it unread again`() {
+        val t = table(10, term("idle", 3, "\"herdr.seen\":\"3\""))
+        t.apply(ev(11, "turn", "t1", CoreJson.parseToJsonElement("""{"turn":4,"state":"done"}""") as JsonObject))
+        assertEquals(AgentState.Done, t.agents("m").single().state)
+    }
+
+    @Test fun `pinned is any non-empty herdr pinned label`() {
+        assertTrue(table(10, term("idle", 1, "\"herdr.pinned\":\"1\"")).agents("m").single().pinned)
+        assertFalse(table(10, term("idle", 1, "\"herdr.pinned\":\"\"")).agents("m").single().pinned)
+        assertFalse(table(10, term("idle", 1)).agents("m").single().pinned)
+    }
 }
 
 class TerminalTableResilienceTest {

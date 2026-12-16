@@ -219,7 +219,7 @@ class CoreBackendTest {
         val r = Rig(this); r.start()
         val (id, p) = run(r, StartSpec(StartWhat.Shell, cwd = "/home/me"))
         assertTrue(id.startsWith("t"))
-        assertEquals(setOf("cwd"), p.keys)
+        assertEquals(setOf("cwd", "labels"), p.keys) // labels: herdr.seen=0, the shared seen state
         assertEquals("/home/me", p["cwd"]!!.jsonPrimitive.content)
     }
 
@@ -298,5 +298,31 @@ class CoreBackendTest {
         assertEquals("t3", r.server.calls.last { it.first == "terminal.rm" }.second["terminal"]!!.jsonPrimitive.content)
         val live = async { runCatching { r.backend.remove("t1") }.exceptionOrNull() }; runCurrent()
         assertEquals("live", (live.await() as RpcFailure).kind)
+    }
+
+    @Test fun `setSeen writes the herdr seen label, and the list follows`() = runTest {
+        val r = Rig(this); r.server.add(Fixtures.working("t1")); r.start()
+        val d = async { r.backend.setSeen("t1", 2) }; runCurrent(); d.await()
+        val p = r.server.calls.last { it.first == "terminal.label" }.second
+        assertEquals("t1", p["terminal"]!!.jsonPrimitive.content)
+        assertEquals("2", p["labels"]!!.jsonObject["herdr.seen"]!!.jsonPrimitive.content)
+        assertEquals(2L, r.backend.agents.value.single().seen)
+    }
+
+    @Test fun `setPinned writes herdr pinned 1, and an empty value to unpin`() = runTest {
+        val r = Rig(this); r.server.add(Fixtures.working("t1")); r.start()
+        val a = async { r.backend.setPinned("t1", true) }; runCurrent(); a.await()
+        assertEquals("1", r.server.calls.last { it.first == "terminal.label" }.second["labels"]!!.jsonObject["herdr.pinned"]!!.jsonPrimitive.content)
+        assertTrue(r.backend.agents.value.single().pinned)
+        val b = async { r.backend.setPinned("t1", false) }; runCurrent(); b.await()
+        assertEquals("", r.server.calls.last { it.first == "terminal.label" }.second["labels"]!!.jsonObject["herdr.pinned"]!!.jsonPrimitive.content)
+        assertTrue(!r.backend.agents.value.single().pinned)
+    }
+
+    @Test fun `a terminal the app starts joins the shared seen state at turn 0`() = runTest {
+        val r = Rig(this); r.start()
+        val d = async { r.backend.startAgent(StartSpec(StartWhat.Shell)) }; runCurrent(); d.await()
+        val run = r.server.calls.last { it.first == "terminal.run" }.second
+        assertEquals("0", run["labels"]!!.jsonObject["herdr.seen"]!!.jsonPrimitive.content)
     }
 }

@@ -54,6 +54,12 @@ class AgentSortTest {
         assertEquals(2, AgentSort.needsYou(rows))
     }
 
+    @Test fun `needs you also counts unread done where the seen state is shared, not done that was read or the TUI's own done`() {
+        fun d(id: String, state: AgentState, sync: Boolean) = AgentRow(Agent("m", id, id, state = state, seenSync = sync), "m")
+        val rows = listOf(d("a", AgentState.Done, true), d("b", AgentState.Idle, true), d("c", AgentState.Done, false), d("d", AgentState.Blocked, true))
+        assertEquals(2, AgentSort.needsYou(rows))
+    }
+
     @Test fun `agent refs round trip`() {
         val r = AgentRef("m1", "box/t7")
         assertEquals(r, AgentRef.decode(r.encode()))

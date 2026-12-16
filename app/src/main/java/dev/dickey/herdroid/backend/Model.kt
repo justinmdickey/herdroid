@@ -31,8 +31,17 @@ data class Agent(
      * herdr-core: the status time plus the message. Herdr TUI: its state-change counter plus the question read off the screen.
      */
     val promptKey: String = "",
+    /** herdr-core's shared `herdr.seen` label: the last turn somebody looked at. Null when the terminal has none. */
+    val seen: Long? = null,
+    /** True where the server keeps the shared seen state (herdr-core, for a terminal that reports a status). */
+    val seenSync: Boolean = false,
+    /** The shared `herdr.pinned` label is set. */
+    val pinned: Boolean = false,
 ) {
     val ref: AgentRef get() = AgentRef(machineId, id)
+
+    /** Finished a turn nobody has looked at yet. Only where [seenSync]: the Herdr TUI has its own idea of "done" that the phone cannot clear. */
+    val unread: Boolean get() = seenSync && state == AgentState.Done
 }
 
 /** Stable identity of an agent across machines and reconnects: what drafts and navigation key on. */

@@ -13,6 +13,7 @@ import dev.dickey.herdroid.backend.StartWhat
 import dev.dickey.herdroid.backend.StartTemplate
 import dev.dickey.herdroid.backend.HostProbe
 import dev.dickey.herdroid.backend.Unsupported
+import dev.dickey.herdroid.backend.Seen
 import dev.dickey.herdroid.backend.CallTimeout
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
@@ -219,6 +220,8 @@ class CoreBackend(
             }
             spec.name?.let { put("name", it) }
             spec.cwd?.let { put("cwd", it) }
+            // A terminal this client starts joins the shared seen state at turn 0 (docs/labels.md).
+            put("labels", buildJsonObject { put(Seen.LABEL, "0") })
         })
         return r.address
     }
@@ -233,10 +236,17 @@ class CoreBackend(
         }
     }
 
-    override suspend fun rename(id: String, name: String) {
+    override suspend fun rename(id: String, name: String) = label(id, TerminalTable.NAME_LABEL, name)
+
+    override suspend fun setSeen(id: String, turn: Long) = label(id, Seen.LABEL, turn.toString())
+
+    override suspend fun setPinned(id: String, pinned: Boolean) = label(id, TerminalTable.PINNED_LABEL, if (pinned) "1" else "")
+
+    /** `terminal.label` for one label; an empty [value] removes it. The answer is the terminal, which goes into the table at once (the `labels` event follows). */
+    private suspend fun label(id: String, key: String, value: String) {
         val r = client().call("terminal.label", buildJsonObject {
             put("terminal", id)
-            put("labels", buildJsonObject { put(TerminalTable.NAME_LABEL, name) }) // an empty value removes the label
+            put("labels", buildJsonObject { put(key, value) })
         })
         val o = r as? JsonObject
         val rec = if (o?.get("address") != null) o else o?.get("terminal") as? JsonObject

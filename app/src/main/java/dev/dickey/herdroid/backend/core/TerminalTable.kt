@@ -3,6 +3,7 @@ package dev.dickey.herdroid.backend.core
 import dev.dickey.herdroid.backend.Agent
 import dev.dickey.herdroid.backend.AgentState
 import dev.dickey.herdroid.backend.BlockedKind
+import dev.dickey.herdroid.backend.Seen
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.JsonObject
@@ -102,19 +103,26 @@ class TerminalTable {
         /** herdr-core has no terminal rename call, so the app keeps the name the user chose as this label. */
         const val NAME_LABEL = "herdroid.name"
 
+        /** Shared with the desktop app and the official mobile app (herdr-app `docs/labels.md`): present and non-empty = pinned. */
+        const val PINNED_LABEL = "herdr.pinned"
+
         /** The effective status: the root record, else a blocked child record (a startup trust dialog before the session reports). */
         fun effective(t: TerminalDto): StatusDto? = t.status ?: t.records.values.firstOrNull { it.state == "blocked" }
 
         fun toAgent(machineId: String, t: TerminalDto): Agent {
             val s = effective(t)
+            // The shared seen mark (docs/labels.md): with the label, everything that is not blocked, error or working is "done" while
+            // the turn is past it and "idle" otherwise. Without the label the program's own word stands (a missing label is not 0).
+            val seen = t.labels[Seen.LABEL]?.trim()?.toLongOrNull()
+            fun settled(own: AgentState) = if (seen == null) own else if (t.turn > seen) AgentState.Done else AgentState.Idle
             val state = when (s?.state) {
                 "blocked" -> AgentState.Blocked
                 "error" -> AgentState.Error
-                "done" -> AgentState.Done
+                "done" -> settled(AgentState.Done)
                 "working" -> AgentState.Working
-                "idle" -> AgentState.Idle
-                null -> if (t.reported) AgentState.Idle else AgentState.None
-                else -> AgentState.Idle
+                "idle" -> settled(AgentState.Idle)
+                null -> if (t.reported) settled(AgentState.Idle) else AgentState.None
+                else -> settled(AgentState.Idle)
             }
             val kind = if (state == AgentState.Blocked) when (s?.kind) {
                 "permission" -> BlockedKind.Permission
@@ -136,6 +144,9 @@ class TerminalTable {
                 turn = t.turn,
                 live = t.state == "live",
                 promptKey = if (state == AgentState.Blocked) "${t.statusMs}|${s?.msg.orEmpty()}" else "",
+                seen = seen,
+                seenSync = state != AgentState.None,
+                pinned = t.labels[PINNED_LABEL]?.isNotEmpty() == true,
             )
         }
     }

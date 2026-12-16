@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.sp
 import dev.dickey.herdroid.backend.AgentRow
 import dev.dickey.herdroid.backend.AgentState
 import dev.dickey.herdroid.backend.BlockedKind
+import dev.dickey.herdroid.backend.Seen
 import dev.dickey.herdroid.ui.Format
 import dev.dickey.herdroid.ui.components.IconAction
 import dev.dickey.herdroid.ui.text.FittedScreen
@@ -90,6 +91,7 @@ class AgentCallbacks(
     val onDeny: () -> Unit = {},
     val onInterrupt: () -> Unit = {},
     val onRename: () -> Unit = {},
+    val onMarkUnread: () -> Unit = {},
     val onEnd: () -> Unit = {},
     val onLiveTerminal: () -> Unit = {},
 )
@@ -105,6 +107,7 @@ fun AgentContent(ui: AgentUi, cb: AgentCallbacks) {
                 IconAction(HerdroidIcons.More, "More") { menu = true }
                 DropdownMenu(menu, { menu = false }, containerColor = Raised) {
                     DropdownMenuItem(text = { Text("Interrupt") }, enabled = ui.connected, onClick = { menu = false; cb.onInterrupt() })
+                    if (row != null && Seen.unreadTarget(row.agent) != null) DropdownMenuItem(text = { Text("Mark unread") }, enabled = ui.connected, onClick = { menu = false; cb.onMarkUnread() })
                     DropdownMenuItem(text = { Text("Rename") }, enabled = ui.connected && row != null, onClick = { menu = false; cb.onRename() })
                     DropdownMenuItem(text = { Text(endLabel(row?.agent?.live == false), color = Error) }, enabled = ui.connected && row != null, onClick = { menu = false; cb.onEnd() })
                 }

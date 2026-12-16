@@ -16,6 +16,7 @@ import dev.dickey.herdroid.LocalContainer
 import dev.dickey.herdroid.backend.AgentRow
 import dev.dickey.herdroid.backend.AgentState
 import dev.dickey.herdroid.backend.RenameRules
+import dev.dickey.herdroid.backend.Seen
 import dev.dickey.herdroid.ui.settings.ConfirmDialog
 import dev.dickey.herdroid.ui.settings.EditDialog
 import dev.dickey.herdroid.ui.theme.AccentText
@@ -54,6 +55,9 @@ fun SessionActionDialogs(row: AgentRow, stage: SessionStage?, onStage: (SessionS
             title = { Text(a.name, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1) },
             text = {
                 Column {
+                    Seen.unreadTarget(a)?.let { t ->
+                        TextButton(onClick = { dismiss(); scope.launch { val r = actions.setSeen(t); if (!r.ok) say(r.notice ?: "Could not mark it unread") } }) { Text("Mark unread", color = AccentText) }
+                    }
                     TextButton(onClick = { onStage(SessionStage.Rename) }) { Text("Rename", color = AccentText) }
                     TextButton(onClick = { onStage(SessionStage.End) }) { Text(endLabel(finished), color = MaterialTheme.colorScheme.error) }
                 }

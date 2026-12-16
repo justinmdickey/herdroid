@@ -69,6 +69,12 @@ interface HerdrBackend {
     /** Gives the terminal a name of the user's choosing. An empty [name] takes it off again. */
     suspend fun rename(id: String, name: String): Unit = throw Unsupported("Renaming is not available on this server")
 
+    /** Writes the shared seen mark: the turn somebody has looked at (herdr-core's `herdr.seen` label). Only where [Agent.seenSync]. */
+    suspend fun setSeen(id: String, turn: Long): Unit = throw Unsupported("Seen state is not shared on this server")
+
+    /** Pins or unpins the agent (herdr-core's `herdr.pinned` label). */
+    suspend fun setPinned(id: String, pinned: Boolean): Unit = throw Unsupported("Pinning is not available on this server")
+
     /** Whether a live terminal attach works on this connection. */
     val canAttach: Boolean get() = false
 

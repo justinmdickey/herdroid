@@ -78,6 +78,11 @@ class AgentActions(private val backend: () -> HerdrBackend?, private val agentId
         ActionResult(true)
     }
 
+    /** Writes the shared seen mark ("Mark unread" writes the turn before the current one). */
+    suspend fun setSeen(turn: Long): ActionResult = run { b -> b.setSeen(agentId, turn); ActionResult(true) }
+
+    suspend fun setPinned(pinned: Boolean): ActionResult = run { b -> b.setPinned(agentId, pinned); ActionResult(true) }
+
     suspend fun rename(name: String): ActionResult {
         val n = name.trim()
         if (n.isEmpty()) return ActionResult(false, "Type a name.")
