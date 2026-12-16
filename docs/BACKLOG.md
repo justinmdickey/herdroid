@@ -122,6 +122,8 @@ Inbox sorted needs-you/done/working/idle with unread dot; swipe right = pin / ma
 
 ## 2. Ranked backlog
 
+The GitHub issues labelled `parity` are the live list: issue #N is rank PN. Close the issue when it ships; this file is the original write-up.
+
 Ranking = usefulness to someone supervising coding agents from a phone: answer fast, see what is happening, start/steer, navigate many sessions. Dependencies come first inside each tier. Size: S = about a day, M = a few days, L = a week or more (guess). Every acceptance test must pass on both backends where the feature exists there, or say "core only".
 
 ### Tier 1 (next release)
