@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.0
 
 - Voice input: the key you type or paste is no longer mangled by the keyboard. Every secret field (the voice key and the machine password) now asks for a password keyboard with no autocorrect, no capital letters and no suggestions, and the private-key box and the Model and Language fields are typed as is. A saved key loses stray spaces and a pasted "Bearer " prefix. The Voice input page has an explicit Save for the address, model, keywords and language (no more silent saving per keystroke) and a Test connection button that sends one second of silence with the saved settings and tells you in plain words: it works, the service refused the key, it does not know the model, nothing answers at that address, or it can't be reached.
 - When the program in a session you have open ends (you type `exit`, the agent quits, or it is ended from somewhere else), the live terminal or agent screen closes and you are back on the list with a short message ("build ended", with the exit code when it was not 0 and the machine reports it). Long-press > End now takes the row off the list the moment you confirm; if the machine refuses, the row comes back with the reason. herdr-core: the `finished` and `removed` events (the finished event carries `exit_code`). Herdr terminal app: the pane-closed and pane-exited events, after which the list is re-read.
