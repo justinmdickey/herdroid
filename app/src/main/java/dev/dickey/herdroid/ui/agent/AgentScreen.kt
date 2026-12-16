@@ -126,7 +126,7 @@ fun AgentContent(ui: AgentUi, cb: AgentCallbacks, pill: @Composable () -> Unit =
             }
             val body = Format.taskLine(if (asksPermission(a)) a.task else if (a.state == AgentState.Blocked || a.state == AgentState.Error) a.message.ifBlank { a.task } else a.task)
             if (body.isNotBlank()) {
-                Text(body, color = TextPrimary, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), maxLines = 3)
+                Text(body, color = if (a.state == AgentState.Error && a.message.isNotBlank()) Error else TextPrimary, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), maxLines = 3)
             }
         } else {
             Text("This agent is gone.", color = TextSecondary, fontSize = 14.sp, modifier = Modifier.padding(16.dp))

@@ -1,6 +1,8 @@
 package dev.dickey.herdroid.conn
 
 import dev.dickey.herdroid.backend.Agent
+import dev.dickey.herdroid.backend.AgentState
+import dev.dickey.herdroid.backend.ErrorLine
 import dev.dickey.herdroid.backend.AgentRef
 import dev.dickey.herdroid.backend.AgentRow
 import dev.dickey.herdroid.backend.BackendFactory
@@ -71,9 +73,13 @@ class ConnectionManager(
     private val _hidden = MutableStateFlow<Set<AgentRef>>(emptySet())
     private val hidden: StateFlow<Set<AgentRef>> = _hidden.asStateFlow()
 
+    /** The last error line read off the screen of each agent in Error that has no message of its own (see [ErrorLine]). Read once per failure. */
+    private val errorLines = MutableStateFlow<Map<AgentRef, String>>(emptyMap())
+    private val errorKeys = HashMap<AgentRef, Long?>()
+
     /** Every agent on every machine, tagged with the machine name. Unsorted: [dev.dickey.herdroid.backend.AgentSort] orders it. */
-    val rows: StateFlow<List<AgentRow>> = combine(machines, status, hidden) { ms, st, gone ->
-        ms.flatMap { m -> st[m.id]?.agents.orEmpty().map { AgentRow(it, m.name) } }.filter { it.ref !in gone }
+    val rows: StateFlow<List<AgentRow>> = combine(machines, status, hidden, errorLines) { ms, st, gone, errs ->
+        ErrorLine.overlay(ms.flatMap { m -> st[m.id]?.agents.orEmpty().map { AgentRow(it, m.name) } }.filter { it.ref !in gone }, errs)
     }.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
     /** Takes a row off the list at once, before the server has said it is gone (End was confirmed). Undo with [restoreRow] if it refuses. */
@@ -86,6 +92,28 @@ class ConnectionManager(
     fun isHidden(ref: AgentRef) = ref in _hidden.value
 
     init {
+        // An agent that failed without saying why: read its screen once for the last error line. Costs one read per failure, none while all is well.
+        scope.launch {
+            status.collectLatest { st ->
+                val failing = st.values.flatMap { it.agents }.filter { it.live && it.state == AgentState.Error && it.message.isBlank() }
+                val refs = failing.map { it.ref }.toSet()
+                errorKeys.keys.retainAll(refs)
+                errorLines.update { m -> m.filterKeys { it in refs } }
+                while (true) {
+                    var waiting = false
+                    for (a in failing) {
+                        if (errorKeys.containsKey(a.ref) && errorKeys[a.ref] == a.sinceMs) continue
+                        val b = backend(a.machineId)
+                        if (b == null) { waiting = true; continue }   // connected but not ready yet: look again shortly
+                        errorKeys[a.ref] = a.sinceMs
+                        val line = runCatching { ErrorLine.of(b.readScreen(a.id).text) }.getOrDefault("")
+                        errorLines.update { it + (a.ref to line) }
+                    }
+                    if (!waiting) break
+                    delay(1_500)
+                }
+            }
+        }
         // A hidden row the server has since dropped needs no hiding any more; once its machine is connected and no longer lists it, forget it.
         scope.launch {
             combine(machines, status) { ms, st -> ms.filter { st[it.id]?.state == LinkState.Connected }.flatMap { m -> st[m.id]?.agents.orEmpty().map { AgentRef(m.id, it.id) } }.toSet() to ms.filter { st[it.id]?.state == LinkState.Connected }.map { it.id }.toSet() }

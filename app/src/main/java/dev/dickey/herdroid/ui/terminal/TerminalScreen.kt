@@ -257,7 +257,7 @@ private fun AgentStrip(a: dev.dickey.herdroid.backend.Agent, connected: Boolean,
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             StatePill(Format.stateLabel(a), stateColor(a.state))
             watching?.invoke()
-            if (body.isNotBlank()) Text(body, color = TextPrimary, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 2, modifier = Modifier.weight(1f)) else Spacer(Modifier.weight(1f))
+            if (body.isNotBlank()) Text(body, color = if (a.state == AgentState.Error && a.message.isNotBlank()) Error else TextPrimary, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 2, modifier = Modifier.weight(1f)) else Spacer(Modifier.weight(1f))
             if (!hasComposer) Text(
                 if (hasDraft) "Reply (draft)" else "Reply", color = if (connected) AccentText else TextMuted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.then(if (connected) Modifier.clickable(onClick = cb.onCompose) else Modifier).defaultMinSize(minHeight = 40.dp).padding(start = 4.dp).padding(vertical = 10.dp),

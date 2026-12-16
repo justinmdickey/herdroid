@@ -350,7 +350,7 @@ fun AgentCard(row: AgentRow, nowMs: Long, onLongClick: (() -> Unit)? = null, dep
                 val body = Format.taskLine(if (loud) a.message.ifBlank { a.task } else a.task)
                 if (body.isNotBlank()) {
                     Spacer(Modifier.height(4.dp))
-                    Text(body, color = if (loud) TextPrimary else TextSecondary, fontSize = 14.sp, lineHeight = 20.sp, maxLines = if (loud) 2 else 1, overflow = TextOverflow.Ellipsis)
+                    Text(body, color = if (a.state == AgentState.Error && a.message.isNotBlank()) Error else if (loud) TextPrimary else TextSecondary, fontSize = 14.sp, lineHeight = 20.sp, maxLines = if (loud) 2 else 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

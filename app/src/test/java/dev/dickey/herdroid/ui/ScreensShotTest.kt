@@ -72,6 +72,14 @@ class ScreensShotTest {
         shot("agents") { AgentsContent(InboxView.of(rows, hasMachines = true, showFinished = false), AgentSort.needsYou(rows), now, onOpen = {}, onAddMachine = {}, onDemo = {}) }
     }
 
+    @Test fun agentsWithErrorLine() = with(rule) {
+        val rows = listOf(
+            AgentRow(Agent("m", "e1", "migrate", "Running migration", app = "claude-code", state = AgentState.Error, message = "Error: connect ECONNREFUSED 127.0.0.1:5432", sinceMs = t0), "Laptop"),
+            AgentRow(Agent("m", "e2", "build", "Compiling", app = "codex", state = AgentState.Error, sinceMs = t0), "Server"),
+        ) + demoRows().take(1)
+        shot("agents-error-line") { AgentsContent(InboxView.of(rows, hasMachines = true, showFinished = false), AgentSort.needsYou(rows), now, onOpen = {}, onAddMachine = {}, onDemo = {}) }
+    }
+
     @Test fun agentsWithQuietTerminals() = with(rule) {
         val rows = demoRows() + quiet("t8", "bash", "Laptop", "user@laptop: ~/src") + quiet("t9", "build", "Server")
         val previews = mapOf(AgentRef("m", "t8").encode() to "$ git status", AgentRef("m", "t9").encode() to "Compiling herdroid v0.1.0")

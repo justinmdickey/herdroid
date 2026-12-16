@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- An agent that failed now shows why: its last error line ("Error: connect ECONNREFUSED ...", "npm ERR! ...") in the error colour on its card and in the strip on the agent and terminal screens. When the server gives no message the app reads the agent's screen once per failure and takes the last line that reads like an error; if there is none, the card just says "Error". Fixes #57.
+
 ## 0.14.0
 
 - Resume a past conversation from New session: once you pick an agent, a "Conversation" row offers New (the default), Continue last, Past sessions and Pick in terminal, wherever that agent has them. Continue last starts the agent with its own flag (claude --continue, codex resume --last, pi --continue, opencode --continue, gemini --resume, hermes --continue), Pick in terminal opens the agent's own picker (claude --resume, codex resume, pi --resume), and for Claude Code the app lists that folder's earlier conversations itself (first words and how long ago) and resumes the one you tap by its id. The Start button says what will happen ("Continue claude in ~/work/billing"). A shell, a template or a custom command shows no such row. Fixes #54.

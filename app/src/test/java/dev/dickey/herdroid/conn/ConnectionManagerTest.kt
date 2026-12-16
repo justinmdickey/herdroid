@@ -89,6 +89,18 @@ class ConnectionManagerTest {
         assertNull(cm.awaitBackend("m1", timeoutMs = 2_000))
     }
 
+    @Test fun `an agent in error without a message gets the last error line off its screen, read once`() = runTest {
+        val failing = Agent("m1", "t1", "docs", state = AgentState.Error, sinceMs = 5)
+        var reads = 0
+        val b = object : HerdrBackend by ScriptedBackend("m1", listOf(failing), null) {
+            override suspend fun readScreen(id: String, historyLines: Int): ScreenText { reads++; return ScreenText("working\nError: build failed\n> ") }
+        }
+        val cm = ConnectionManager(backgroundScope, store(), { b })
+        cm.start(); runCurrent(); advanceTimeBy(2_000); runCurrent()
+        assertEquals("Error: build failed", cm.rows.value.single().agent.message)
+        assertEquals(1, reads)
+    }
+
     @Test fun `a hidden row is off the list at once and comes back when restored`() = runTest {
         val st = store()
         val cm = ConnectionManager(backgroundScope, st, { ScriptedBackend("m1", listOf(agent), null) })
