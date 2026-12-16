@@ -14,15 +14,23 @@ class ScreenInferenceTest {
         "pi" to AgentProgram.Pi, "cursor" to AgentProgram.Cursor, "aider" to AgentProgram.Aider, "goose" to AgentProgram.Goose,
         "amp" to AgentProgram.Amp, "qwen" to AgentProgram.Qwen, "kimi" to AgentProgram.Kimi, "hermes" to AgentProgram.Hermes,
         "copilot" to AgentProgram.Copilot, "droid" to AgentProgram.Droid, "cline" to AgentProgram.Cline, "kiro" to AgentProgram.Kiro,
+        "crush" to AgentProgram.Crush, "kilo" to AgentProgram.Kilo, "openhands" to AgentProgram.OpenHands, "vibe" to AgentProgram.MistralVibe,
+        "grok" to AgentProgram.Grok, "antigravity" to AgentProgram.Antigravity, "continue" to AgentProgram.Continue,
+    )
+
+    /** States with no verified wording for a program: no pattern and no fixture (docs/HARNESSES.md says so). Everything else must have all three. */
+    private val unverified = mapOf(
+        "openhands" to setOf("idle"), "vibe" to setOf("idle"), "antigravity" to setOf("working", "idle"),
     )
 
     @Test fun `every harness reads working, blocked and idle off its fixture`() {
         for ((file, p) in harnesses) {
-            assertEquals("$file working", AgentState.Working, ScreenInference.infer(p, screen("$file-working"))?.state)
+            val skip = unverified[file].orEmpty()
+            if ("working" !in skip) assertEquals("$file working", AgentState.Working, ScreenInference.infer(p, screen("$file-working"))?.state)
             val b = ScreenInference.infer(p, screen("$file-blocked"))
             assertEquals("$file blocked", AgentState.Blocked, b?.state)
             assertTrue("$file blocked message", b!!.message.isNotBlank())
-            assertEquals("$file idle", AgentState.Idle, ScreenInference.infer(p, screen("$file-idle"))?.state)
+            if ("idle" !in skip) assertEquals("$file idle", AgentState.Idle, ScreenInference.infer(p, screen("$file-idle"))?.state)
         }
     }
 

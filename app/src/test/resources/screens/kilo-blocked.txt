@@ -1,0 +1,4 @@
+  ┃  Permission required
+  ┃  Run: npm test
+  ┃
+  ┃   Allow once    Allow always    Reject

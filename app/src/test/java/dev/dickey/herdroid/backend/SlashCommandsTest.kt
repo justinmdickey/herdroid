@@ -4,6 +4,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -27,6 +28,15 @@ class SlashCommandsTest {
         assertTrue(!SlashCommands.supports(AgentProgram.Shell))
         assertTrue(!SlashCommands.supports(AgentProgram.Vim))
         assertTrue(!SlashCommands.supports(null))
+    }
+
+    @Test fun `the newer harnesses read only the folders their sources name`() {
+        for (p in listOf(AgentProgram.Crush, AgentProgram.MistralVibe, AgentProgram.Antigravity, AgentProgram.Auggie)) assertTrue("${p.name} picker", SlashCommands.supports(p))
+        for (p in listOf(AgentProgram.Grok, AgentProgram.Continue, AgentProgram.OpenHands)) assertFalse("${p.name} has nothing verified", SlashCommands.supports(p))
+        val crush = SlashCommands.command(AgentProgram.Crush, "/home/me/app")
+        assertTrue(crush.contains("/home/me/app/.crush/commands") && crush.contains(".config/crush/commands") && crush.contains(".crush/skills"))
+        assertTrue(SlashCommands.command(AgentProgram.Auggie, "/p").contains("/p/.augment/commands"))
+        assertTrue(SlashCommands.builtinsFor(AgentProgram.MistralVibe).any { it.name == "resume" })
     }
 
     @Test fun `filter ranks prefix before contains before description`() {

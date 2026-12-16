@@ -63,6 +63,29 @@ object ScreenInference {
         AgentProgram.Kiro to r(
             listOf("Allow this action\\? \\[y/n/t\\]"),
             listOf("Thinking\\.\\.\\."), listOf("ask a question or describe a task")),
+        // Wording below is read from each program's own source (file:line in docs/HARNESSES.md); a state with no verified wording has no pattern.
+        AgentProgram.Crush to r(
+            listOf("Permission Required", "Allow for Session"),
+            listOf("Working[.!]", "Brrrr+\\.\\.\\.", "Prrrr+\\.\\.\\.", "Processing\\.\\.\\.", "Thinking\\.\\.\\.", "press again to cancel"),
+            listOf("Ready[.!?]", "Ready for instructions")),
+        AgentProgram.Kilo to r(
+            listOf("Permission required", "Allow once", "Allow always"),
+            listOf("esc\\s+(again to )?interrupt"), listOf("Ask anything")),
+        AgentProgram.OpenHands to r(
+            listOf("Confirm \\d+ action\\(?s?\\)?\\?"),
+            listOf("Working \\(\\d+s"), emptyList()),
+        AgentProgram.MistralVibe to r(
+            listOf("Waiting for approval", "Allow for remainder of this session"),
+            listOf("Send a message to steer"), emptyList()),
+        AgentProgram.Grok to r(
+            listOf("Yes, proceed", "No, reject \\(type to add feedback\\)"),
+            listOf("(Thinking|Running|Waiting for response|Waiting for subagent)\u2026", "send a message to interrupt"), listOf("Type a message\\.\\.\\.")),
+        AgentProgram.Antigravity to r(
+            listOf("Do you trust the contents of this project\\?", "Yes, I trust this folder"),
+            emptyList(), emptyList()),
+        AgentProgram.Continue to r(
+            listOf("Allow this tool call\\?"),
+            listOf("esc to interrupt"), listOf("Ask anything, (@ for context, )?/ for slash commands")),
     ).mapValues { (_, v) -> v }
 
     private val compiled: Map<AgentProgram, Triple<List<Regex>, List<Regex>, List<Regex>>> = rules.mapValues { (_, v) ->

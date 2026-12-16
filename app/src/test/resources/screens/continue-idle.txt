@@ -1,0 +1,2 @@
+
+  Ask anything, @ for context, / for slash commands, ! for shell mode

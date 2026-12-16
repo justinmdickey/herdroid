@@ -1,0 +1,4 @@
+  Review the diff of the last commit
+
+  Thinking... (8s • esc to interrupt)
+

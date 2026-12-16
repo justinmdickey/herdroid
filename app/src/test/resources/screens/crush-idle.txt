@@ -1,0 +1,5 @@
+  Done. The loader now reads config.toml.
+
+ ┃ Ready for instructions
+ ┃
+  ctrl+p commands   ctrl+s sessions

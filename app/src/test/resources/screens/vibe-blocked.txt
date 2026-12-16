@@ -1,0 +1,8 @@
+  Waiting for approval
+
+  bash: cargo build --release
+
+  > Allow once
+    Allow for remainder of this session
+    Always allow
+    Deny

@@ -37,6 +37,13 @@ object ResumeCommands {
         AgentProgram.OpenCode to Flags(last = listOf("--continue"), id = { listOf("--session", it) }),
         AgentProgram.Gemini to Flags(last = listOf("--resume")),
         AgentProgram.Hermes to Flags(last = listOf("--continue"), id = { listOf("--resume", it) }),
+        AgentProgram.Crush to Flags(last = listOf("--continue"), id = { listOf("--session", it) }),
+        AgentProgram.Kilo to Flags(last = listOf("--continue"), id = { listOf("--session", it) }),
+        AgentProgram.OpenHands to Flags(last = listOf("--resume", "--last"), pick = listOf("--resume"), id = { listOf("--resume", it) }),
+        AgentProgram.MistralVibe to Flags(last = listOf("--continue"), pick = listOf("--resume"), id = { listOf("--resume", it) }),
+        AgentProgram.Grok to Flags(last = listOf("--continue"), pick = listOf("--resume"), id = { listOf("--resume", it) }),
+        AgentProgram.Antigravity to Flags(last = listOf("--continue"), id = { listOf("--conversation", it) }),
+        AgentProgram.Continue to Flags(last = listOf("--resume")),
     )
 
     fun supportsLast(p: AgentProgram?): Boolean = table[p]?.last != null

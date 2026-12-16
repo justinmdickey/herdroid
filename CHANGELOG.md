@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Real logos for the agent CLIs. Pi, Copilot, Claude Code, goose, Amp, Droid, Kiro, Kilo and Antigravity get their own marks instead of letters, and OpenHands, Continue, Mistral Vibe (`vibe`) and Auggie are recognised with theirs. Codex, Aider, Crush, Grok and Hermes keep a letter tile (no usable logo file). New session now looks for about 25 agent CLIs on the machine, with resume flags for Crush, Kilo, OpenHands, Vibe, Grok, Antigravity and Continue. Status from the screen for Crush, Kilo, OpenHands, Vibe, Grok, Antigravity and Continue where their source shows the wording. Refs #72.
+
 ## 0.16.1
 
 - 0.16.0 crashed at launch. The home-screen widget brought in WorkManager, and the minified release build removed the database class WorkManager creates by name, so the app died before its first screen. The class is kept now and WorkManager is pinned to the version the app already uses.

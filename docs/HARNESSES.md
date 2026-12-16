@@ -27,13 +27,31 @@ The fixtures in `app/src/test/resources/screens/` are representative screens wri
 | Cline CLI | Cline | `Cline is thinking` | `Let Cline use` | `Type a message` | `cline-working/blocked/idle.txt` |
 | Kiro | Kiro | `Thinking...` | `Allow this action? [y/n/t]` | `ask a question or describe a task` | `kiro-working/blocked/idle.txt` |
 
-Crush is recognised (name and logo) and reports through the server where Herdr supports it; it has no screen patterns yet. Harnesses that Herdr itself integrates are covered by the server path whether or not they are listed here.
+Harnesses that Herdr itself integrates are covered by the server path whether or not they are listed here.
+
+### Added for #72 (wording read from each program's own source, file:line)
+
+| Harness | Logo | Working when the screen has | Needs you when it has | Idle when it has | Fixtures | Evidence |
+|---|---|---|---|---|---|---|
+| Crush | monogram | `Working!`, `Working...`, `Brrrr...`, `Prrrr...`, `Processing...`, `Thinking...`, `press again to cancel` | `Permission Required`, `Allow for Session` | `Ready!`, `Ready...`, `Ready?`, `Ready for instructions` | `crush-*.txt` | crush `internal/ui/model/ui.go:6274-6288, 4772-4790`, `ui/dialog/permissions_layout.go:174` |
+| Kilo | Kilo | `esc` then `interrupt` (`esc again to interrupt`) | `Permission required`, `Allow once`, `Allow always` | `Ask anything` | `kilo-*.txt` | kilocode `packages/tui/src/component/prompt/index.tsx:1801,1490,1892-1899`, `routes/session/permission.tsx:490,515-518` (an OpenCode fork; the key label comes from a configurable keybind) |
+| OpenHands | OpenHands | `Working (<n>s` | `Confirm <n> action(s)?` | none verified | `openhands-working/blocked.txt` | OpenHands-CLI `openhands_cli/tui/widgets/status_line.py:79-85`, `panels/confirmation_panel.py:58-80` |
+| Mistral Vibe | Mistral | `Send a message to steer` | `Waiting for approval`, `Allow for remainder of this session` | none verified | `vibe-working/blocked.txt` | mistral-vibe `cli-rust/src/ui/chat_input.rs:19`, `approval.rs:215`, `approval/options.rs:12-23` |
+| Grok Build | monogram | `Thinking…`, `Running…`, `Waiting for response…`, `Waiting for subagent…` (one ellipsis character), `send a message to interrupt` | `Yes, proceed`, `No, reject (type to add feedback)` | welcome placeholder `Type a message...` | `grok-*.txt` | grok-build `xai-grok-pager/src/views/turn_status.rs:232,503,560,747`, `permission_view.rs:1525,2149`, `welcome/prompt.rs:31` |
+| Antigravity | Antigravity | none verified | the trust prompt `Do you trust the contents of this project?` / `Yes, I trust this folder` | none verified | `antigravity-blocked.txt` | antigravity.google/docs/cli and the Google codelab (closed binary: nothing to read) |
+| Continue | Continue | `esc to interrupt` | `Allow this tool call?` | `Ask anything, ... / for slash commands` | `continue-*.txt` | continue `extensions/cli/src/ui/components/ActionStatus.tsx:34`, `ToolPermissionRequest.tsx:70`, `ui/UserInput.tsx:786` |
+
+**Status from Herdr only (no screen patterns, nothing verified to read):** Auggie (closed source; the public repo is docs), oh-my-pi, and the missing states above (OpenHands, Vibe and Antigravity idle, Antigravity working). The fixtures are written from the strings above like the older ones, not captured from live sessions: the real programs were not installed.
+
+Crush also emits an OSC 7501 program status (`internal/ui/model/program_status.go`: idle, working, blocked, "Permission required"). Herdroid does not read OSC itself; whether Herdr passes it on is not verified, so Crush uses the screen patterns above.
+
+Gemini CLI was retired by Google in favour of Antigravity (`agy`); `gemini` is still detected and read, since it is still installed widely.
 
 ## Slash commands and resuming
 
 Both are per harness and live in code (`SlashCommands.kt`, `Resume.kt`), listed here so a new harness knows what to add.
 
-**Slash picker (the reply box).** Typing `/` as the first character of the reply box offers the harness's own commands (Claude Code, Codex, Pi, Oh-my-pi, Gemini, Qwen, OpenCode, Hermes, Cursor, Aider, Goose, Copilot, Amp, Kimi, Droid, Cline, Kiro, Crush). A shell, an editor or an unknown program gets no picker. Custom commands and skills are read over the machine's existing SSH link, read-only, at most 200 entries per folder and one description line each, cached five minutes:
+**Slash picker (the reply box).** Typing `/` as the first character of the reply box offers the harness's own commands (Claude Code, Codex, Pi, Oh-my-pi, Gemini, Qwen, OpenCode, Hermes, Cursor, Aider, Goose, Copilot, Amp, Kimi, Droid, Cline, Kiro, Crush, Mistral Vibe, Antigravity, Auggie). A shell, an editor or an unknown program gets no picker. Custom commands and skills are read over the machine's existing SSH link, read-only, at most 200 entries per folder and one description line each, cached five minutes:
 
 | Harness | Read from (user folder, then the session's folder) |
 |---|---|
@@ -44,6 +62,12 @@ Both are per harness and live in code (`SlashCommands.kt`, `Resume.kt`), listed 
 | OpenCode | `~/.config/opencode/command(s)`, `<cwd>/.opencode/command(s)` |
 | Cursor | `~/.cursor/commands`, `<cwd>/.cursor/commands` |
 | Hermes | `~/.hermes/skills/*/SKILL.md` |
+| Crush | `~/.config/crush/commands`, `~/.crush/commands`, `<cwd>/.crush/commands`; skills `~/.config/crush/skills`, `<cwd>/.crush/skills` |
+| Kilo | `<cwd>/.kilo/command`, `<cwd>/.kilo/skills` (user folder unverified) |
+| Antigravity | skills `<cwd>/.agents/skills/*/SKILL.md`, `~/.gemini/antigravity-cli/skills` |
+| Auggie | `<cwd>/.augment/commands/*.md` |
+
+Mistral Vibe and Antigravity also have their built-in command lists. Not read (folder or format unverified): OpenHands, Grok Build, Continue, user-level Kilo and Auggie.
 
 **Resume (New session, "Conversation").** One flag set per harness, appended after the program name:
 
@@ -55,5 +79,11 @@ Both are per harness and live in code (`SlashCommands.kt`, `Resume.kt`), listed 
 | OpenCode | `--continue` | | |
 | Gemini | `--resume` | | |
 | Hermes | `--continue` | | |
+| Crush, Kilo | `--continue` | | `--session <id>` |
+| OpenHands | `--resume --last` | `--resume` | `--resume <id>` |
+| Mistral Vibe | `--continue` | `--resume` | `--resume <id>` |
+| Grok Build | `--continue` | `--resume` | `--resume <id>` |
+| Antigravity | `--continue` | `/resume` inside the TUI | `--conversation <id>` |
+| Continue | `--resume` | | |
 
 The flags come from each program's documented command line, not from runs against the real programs; the dummy binaries in the test containers only echo their arguments.

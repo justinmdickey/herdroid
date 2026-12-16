@@ -1,0 +1,9 @@
+  Refactor the config loader to read TOML
+
+  I'll start by reading the current loader.
+
+  ● Read internal/config/load.go
+
+ ┃ Working...
+ ┃
+  ctrl+p commands   esc cancel

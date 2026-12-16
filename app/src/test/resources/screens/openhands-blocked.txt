@@ -1,0 +1,8 @@
+  🔍 Confirm 1 action(s)?
+
+  Terminal: pip install requests
+
+  > Yes
+    No
+    Always
+    Auto LOW/MED

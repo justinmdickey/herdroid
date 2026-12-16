@@ -25,6 +25,21 @@ class ResumeTest {
         assertEquals(listOf("claude"), argv("claude", ResumeMode.Browse))
     }
 
+    @Test fun `the newer harnesses resume with the flags their sources show`() {
+        val all = HostProbe(home = "/home/me", commands = HostProbe.KNOWN)
+        fun argv(t: String, m: ResumeMode) = (NewSessionForm(text = t, resume = m).spec(all).what as StartWhat.Program).argv
+        assertEquals(listOf("crush", "--continue"), argv("crush", ResumeMode.Last))
+        assertEquals(listOf("kilo", "--continue"), argv("kilo", ResumeMode.Last))
+        assertEquals(listOf("openhands", "--resume", "--last"), argv("openhands", ResumeMode.Last))
+        assertEquals(listOf("openhands", "--resume"), argv("openhands", ResumeMode.Picker))
+        assertEquals(listOf("vibe", "--continue"), argv("vibe", ResumeMode.Last))
+        assertEquals(listOf("vibe", "--resume"), argv("vibe", ResumeMode.Picker))
+        assertEquals(listOf("grok", "--continue"), argv("grok", ResumeMode.Last))
+        assertEquals(listOf("agy", "--continue"), argv("agy", ResumeMode.Last))
+        assertEquals(listOf("cn", "--resume"), argv("cn", ResumeMode.Last))
+        assertEquals(listOf("auggie"), argv("auggie", ResumeMode.Last))      // no verified flag: starts fresh
+    }
+
     @Test fun `a harness without a flag adds nothing, a shell is never resumed`() {
         assertEquals(emptyList<String>(), ResumeCommands.args(AgentProgram.Gemini, ResumeMode.Picker))
         assertFalse(ResumeCommands.supportsPicker(AgentProgram.OpenCode))

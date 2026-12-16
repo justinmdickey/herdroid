@@ -60,6 +60,18 @@ object SlashCommands {
         AgentProgram.Cline to b("help" to "Show help", "new" to "Start a new task", "compact" to "Compact the context", "model" to "Change the model"),
         AgentProgram.Kiro to b("help" to "Show help", "clear" to "Clear the chat", "compact" to "Compact the context", "model" to "Change the model", "tools" to "Manage tools", "quit" to "Exit"),
         AgentProgram.Crush to b("help" to "Show help", "new" to "Start a new session", "sessions" to "Switch session", "models" to "Pick a model"),
+        AgentProgram.MistralVibe to b(
+            "sessions" to "List sessions", "resume" to "Resume a session", "branch" to "Branch the conversation", "rewind" to "Go back to an earlier point", "goal" to "Set a goal",
+            "loop" to "Run on a repeat", "skills" to "List skills", "mcp" to "Manage MCP servers", "hooks" to "Manage hooks", "context" to "Show what fills the context",
+            "copy" to "Copy the last answer", "cd" to "Change the working folder",
+        ),
+        AgentProgram.Antigravity to b(
+            "agents" to "Manage agents", "changelog" to "Show what changed", "codesearch" to "Search the code", "context" to "Show what fills the context", "credits" to "Show credits",
+            "diff" to "Show the changes", "effort" to "Set the reasoning effort", "permissions" to "Change permissions", "resume" to "Resume a conversation", "statusline" to "Edit the status line",
+            "title" to "Name this conversation", "usage" to "Show usage", "voice" to "Talk instead of type", "goal" to "Set a goal", "plan" to "Plan before editing", "compact" to "Compact the context", "exit" to "Exit",
+        ),
+        // Only custom commands: no built-in list was verified for Auggie.
+        AgentProgram.Auggie to emptyList(),
     )
 
     private fun gemini() = b(
@@ -122,6 +134,13 @@ object SlashCommands {
         )
         AgentProgram.Cursor -> listOf(Spot(".cursor/commands", true, "md"), Spot(".cursor/commands", false, "md"))
         AgentProgram.Hermes -> listOf(Spot(".hermes/skills", false, "skill"))
+        AgentProgram.Crush -> listOf(
+            Spot(".crush/commands", true, "md"), Spot(".config/crush/commands", false, "md"), Spot(".crush/commands", false, "md"),
+            Spot(".crush/skills", true, "skill"), Spot(".config/crush/skills", false, "skill"),
+        )
+        AgentProgram.Kilo -> listOf(Spot(".kilo/command", true, "md"), Spot(".kilo/skills", true, "skill"))
+        AgentProgram.Antigravity -> listOf(Spot(".agents/skills", true, "skill"), Spot(".gemini/antigravity-cli/skills", false, "skill"))
+        AgentProgram.Auggie -> listOf(Spot(".augment/commands", true, "md"))
         else -> emptyList()
     }
 

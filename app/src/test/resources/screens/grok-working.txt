@@ -1,0 +1,5 @@
+  Add a --json flag to the status command
+
+  Thinking…
+
+  send a message to interrupt

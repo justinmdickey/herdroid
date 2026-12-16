@@ -1,0 +1,4 @@
+  Run command: rm -rf target/
+
+  > Yes, proceed
+    No, reject (type to add feedback)

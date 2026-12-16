@@ -1,0 +1,6 @@
+  ┌ Permission Required ──────────────────────────────┐
+  │ Tool: bash                                        │
+  │ Command: go test ./...                            │
+  │                                                   │
+  │   Allow     Allow for Session     Deny            │
+  └───────────────────────────────────────────────────┘
