@@ -90,3 +90,12 @@ Mistral Vibe and Antigravity also have their built-in command lists. Not read (f
 | Continue | `--resume` | | |
 
 The flags come from each program's documented command line, not from runs against the real programs; the dummy binaries in the test containers only echo their arguments.
+
+## Chat transcripts (agent screen)
+
+The agent screen reads the agent's own transcript over the same SSH link and shows it as a chat. Screen text stays the fallback.
+
+- **Claude Code** (verified against real files): `~/.claude/projects/<cwd with non-alphanumerics as "-">/<session id>.jsonl`. Sidechain and meta lines are skipped.
+- **Codex** (NOT verified: written from the documented rollout shape, no real rollout was captured): `~/.codex/sessions/YYYY/MM/DD/rollout-*-<id>.jsonl`, matched by the folder in its first line. It is only trusted while the parse-health check passes.
+- Parsers are versioned and tolerant. If more than a fifth of lines are unreadable, or no messages come out of a long file, the chat steps aside and Diagnostics shows what was seen.
+- Approve and Deny always come from Herdr's state, never from the transcript.

@@ -1,0 +1,42 @@
+package dev.dickey.herdroid.backend.chat
+
+/**
+ * Folds parser events into chat items, in order: a tool result finds its call by id, consecutive agent text blocks of one message
+ * join into one bubble. Keeps at most [ChatLimits.ITEMS] items (the oldest fall off).
+ */
+class ChatReducer(private val cap: Int = ChatLimits.ITEMS) {
+    private val items = ArrayList<ChatItem>()
+    private var lastGroup: String? = null
+
+    fun clear() { items.clear(); lastGroup = null }
+
+    fun snapshot(): List<ChatItem> = items.toList()
+
+    fun apply(e: ChatEvent) {
+        when (e) {
+            is ChatEvent.Say -> if (e.who == Speaker.User) {
+                items += UserMsg(e.id, e.text, e.atMs, e.attachments); lastGroup = null
+            } else {
+                val last = items.lastOrNull()
+                if (e.group != null && last is AgentMsg && lastGroup == e.group) items[items.lastIndex] = last.copy(markdown = last.markdown + "\n\n" + e.text)
+                else items += AgentMsg(e.id, e.text, e.atMs)
+                lastGroup = e.group
+            }
+            is ChatEvent.Think -> { items += Thinking(e.id, e.text, e.atMs); lastGroup = null }
+            is ChatEvent.ToolUse -> {
+                items += ToolCall(e.id, e.callId, e.name, ToolSummary.of(e.name, e.args), ToolSummary.inputText(e.name, e.args).ifBlank { null }, null, ToolStatus.Running, e.atMs)
+                lastGroup = null
+            }
+            is ChatEvent.ToolOut -> {
+                val from = (items.lastIndex downTo maxOf(0, items.size - 200)).firstOrNull { (items[it] as? ToolCall)?.callId == e.callId }
+                if (from != null) {
+                    val c = items[from] as ToolCall
+                    items[from] = c.copy(output = ChatLimits.clip(e.output, ChatLimits.OUTPUT).ifBlank { null }, status = if (e.isError) ToolStatus.Error else ToolStatus.Ok)
+                }
+            }
+            is ChatEvent.Note -> { items += Notice(e.id, e.text, e.atMs); lastGroup = null }
+            is ChatEvent.Unknown -> { items += Unsupported(e.id, e.kind, e.atMs); lastGroup = null }
+        }
+        while (items.size > cap) items.removeAt(0)
+    }
+}

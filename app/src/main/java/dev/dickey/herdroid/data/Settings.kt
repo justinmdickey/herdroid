@@ -33,6 +33,11 @@ class Settings(private val kv: KeyValueStore) {
     /** Show pictures programs draw in the terminal (Kitty graphics, iTerm2). On unless switched off. */
     val terminalImages: Flow<Boolean> = kv.flow(TERM_IMAGES).map { it != "0" }
 
+    /** Show an agent's conversation as chat on the agent screen, where its transcript can be read. On unless switched off. */
+    val chatView: Flow<Boolean> = kv.flow(CHAT_VIEW).map { it != "0" }
+
+    suspend fun setChatView(on: Boolean) = kv.put(CHAT_VIEW, if (on) null else "0")
+
     suspend fun setTerminalImages(on: Boolean) = kv.put(TERM_IMAGES, if (on) null else "0")
 
     /** The one-time note that taking control resizes the session on the desktop too. */
@@ -115,6 +120,7 @@ class Settings(private val kv: KeyValueStore) {
 
     private companion object {
         const val VIEW = "view:"
+        const val CHAT_VIEW = "chat_view"
         const val LAUNCH_MACHINE = "launch_machine"
         const val LAUNCH_WHAT = "launch_what:"
         const val LAUNCH_DIRS = "launch_dirs:"

@@ -1,0 +1,78 @@
+package dev.dickey.herdroid.ui.agent.chat
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.dickey.herdroid.backend.Agent
+import dev.dickey.herdroid.backend.chat.AgentMsg
+import dev.dickey.herdroid.backend.chat.Notice
+import dev.dickey.herdroid.backend.chat.Unsupported
+import dev.dickey.herdroid.backend.chat.UserMsg
+import dev.dickey.herdroid.ui.logo.AgentLogo
+import dev.dickey.herdroid.ui.theme.Accent
+import dev.dickey.herdroid.ui.theme.Raised
+import dev.dickey.herdroid.ui.theme.TextMuted
+import dev.dickey.herdroid.ui.theme.TextPrimary
+import dev.dickey.herdroid.ui.theme.TextSecondary
+
+/** The user's message: right-aligned, accent-tinted, at most 85% of the width, with a small tail corner. */
+@Composable
+fun UserBubble(m: UserMsg, modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+        Box(
+            Modifier.fillMaxWidth(0.85f).wrapContentWidth(Alignment.End)
+                .clip(RoundedCornerShape(18.dp, 18.dp, 4.dp, 18.dp)).background(Accent.copy(alpha = 0.18f)).padding(horizontal = 14.dp, vertical = 10.dp),
+        ) {
+            androidx.compose.foundation.layout.Column {
+                if (m.text.isNotBlank()) SelectionContainer { Text(m.text, style = ChatBody) }
+                if (m.attachments.isNotEmpty()) Text(
+                    m.attachments.joinToString(" · "), color = TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium,
+                    modifier = Modifier.padding(top = if (m.text.isBlank()) 0.dp else 6.dp),
+                )
+            }
+        }
+    }
+}
+
+/** The agent's message: no fill, full width, markdown; the logo marks the first one of a run. */
+@Composable
+fun AgentBubble(m: AgentMsg, agent: Agent?, first: Boolean, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
+        Box(Modifier.width(26.dp).padding(top = 2.dp)) { if (first && agent != null) AgentLogo(agent, size = 22.dp, stateDot = false) }
+        Spacer(Modifier.width(10.dp))
+        SelectionContainer(Modifier.weight(1f)) { ChatMarkdown(m.markdown) }
+    }
+}
+
+@Composable
+fun NoticeLine(n: Notice, modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Text(n.text, color = TextMuted, fontSize = 12.sp, maxLines = 2) }
+}
+
+@Composable
+fun TimeLine(label: String, modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxWidth().padding(top = 6.dp), contentAlignment = Alignment.Center) { Text(label, color = TextMuted, fontSize = 12.sp, fontWeight = FontWeight.Medium) }
+}
+
+@Composable
+fun UnsupportedChip(u: Unsupported, modifier: Modifier = Modifier) {
+    Box(modifier.padding(start = 36.dp)) {
+        Text("Unsupported: " + u.kind, color = TextMuted, fontSize = 12.sp, modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Raised).padding(horizontal = 10.dp, vertical = 6.dp))
+    }
+}

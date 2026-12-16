@@ -41,6 +41,7 @@ data class SettingsUi(
     val version: String,
     val update: UpdateState,
     val terminalImages: Boolean = true,
+    val chatView: Boolean = true,
 )
 
 class SettingsCallbacks(
@@ -50,6 +51,7 @@ class SettingsCallbacks(
     val onAlertsDetails: (Boolean) -> Unit = {},
     val onTerminalViewOnly: (Boolean) -> Unit = {},
     val onTerminalImages: (Boolean) -> Unit = {},
+    val onChatView: (Boolean) -> Unit = {},
     val onBattery: () -> Unit = {},
     val onTheme: (ThemeMode) -> Unit = {},
     val onAccent: (Int) -> Unit = {},
@@ -82,13 +84,14 @@ fun SettingsRoute(onShowKey: () -> Unit, onDiagnostics: () -> Unit = {}, onSubPa
     val alertsDetails by c.settings.alertsDetails.collectAsState(initial = true)
     val viewOnly by c.settings.terminalViewOnly.collectAsState(initial = false)
     val images by c.settings.terminalImages.collectAsState(initial = true)
+    val chat by c.settings.chatView.collectAsState(initial = true)
     val askNotifications = rememberNotificationAsker(context)
     when (page) {
         Page.Licences -> LicencesScreen { page = Page.Root }
         Page.Voice -> VoiceSettingsRoute { page = Page.Root }
         Page.Fonts -> dev.dickey.herdroid.ui.terminal.font.TerminalFontScreen { page = Page.Root }
         Page.Root -> SettingsContent(
-            SettingsUi(showAll, alerts, alertsDone, alertsDetails, viewOnly, ThemeState.mode, BuildConfig.VERSION_NAME, update, images),
+            SettingsUi(showAll, alerts, alertsDone, alertsDetails, viewOnly, ThemeState.mode, BuildConfig.VERSION_NAME, update, images, chatView = chat),
             SettingsCallbacks(
                 onShowAll = { v -> scope.launch { c.settings.setShowAll(v) } },
                 onAlerts = { v -> scope.launch { c.settings.setAlerts(v) }; if (v) askNotifications() },
@@ -96,6 +99,7 @@ fun SettingsRoute(onShowKey: () -> Unit, onDiagnostics: () -> Unit = {}, onSubPa
                 onAlertsDetails = { v -> scope.launch { c.settings.setAlertsDetails(v) } },
                 onTerminalViewOnly = { v -> scope.launch { c.settings.setTerminalViewOnly(v) } },
                 onTerminalImages = { v -> scope.launch { c.settings.setTerminalImages(v) } },
+                onChatView = { v -> scope.launch { c.settings.setChatView(v) } },
                 onBattery = { runCatching { context.startActivity(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } },
                 onTheme = { m -> scope.launch { c.settings.saveTheme(m) } },
                 onAccent = { a -> scope.launch { c.settings.saveAccent(a) } },
@@ -120,6 +124,7 @@ fun SettingsContent(ui: SettingsUi, cb: SettingsCallbacks) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
             SettingsSection("Agents") {
                 ToggleRow("Show finished terminals", ui.showAll, second = "Keep ended terminals in the list", onChange = cb.onShowAll)
+                ToggleRow("Chat view", ui.chatView, second = "Show the conversation as chat when the agent's transcript can be read", onChange = cb.onChatView)
                 ChoiceRow("Open terminals as", if (ui.terminalViewOnly) "View only" else "Take control", second = "Resizes the session on your other screens.", onClick = { pickingOpen = true })
             }
             SettingsSection("Terminal") {

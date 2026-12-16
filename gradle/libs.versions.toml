@@ -35,6 +35,8 @@ jsch = "2.28.9"
 bouncycastle = "1.87"
 # terminal emulator view (libvterm via JNI, Apache-2.0)
 termlib = "0.4.0"
+# chat view: markdown to Compose Material 3 (Apache-2.0), pinned exactly
+markdownRenderer = "0.46.0"
 # optional
 ksp = "2.3.15"
 room = "2.8.5"
@@ -98,6 +100,7 @@ androidx-media3-session = { module = "androidx.media3:media3-session", version.r
 glance-material3 = { module = "androidx.glance:glance-material3", version.ref = "glance" }
 
 jsch = { module = "com.github.mwiede:jsch", version.ref = "jsch" }
+markdown-renderer-m3 = { module = "com.mikepenz:multiplatform-markdown-renderer-m3", version.ref = "markdownRenderer" }
 termlib = { module = "org.connectbot:termlib", version.ref = "termlib" }
 bouncycastle = { module = "org.bouncycastle:bcprov-jdk18on", version.ref = "bouncycastle" }
 

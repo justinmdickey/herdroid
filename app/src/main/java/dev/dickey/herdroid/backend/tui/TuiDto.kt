@@ -37,7 +37,12 @@ data class TuiAgentInfo(
     @SerialName("completion_seq") val completionSeq: Long? = null,
     val cwd: String? = null,
     @SerialName("foreground_cwd") val foregroundCwd: String? = null,
+    @SerialName("agent_session") val agentSession: TuiAgentSession? = null,
 )
+
+/** The program's own conversation reference, when the Herdr TUI has one (`kind` "id" or "path"). Read-only. */
+@Serializable
+data class TuiAgentSession(val source: String? = null, val agent: String? = null, val kind: String? = null, val value: String? = null)
 
 /** One entry of `session.snapshot.panes` (schema/panes.rs, PaneInfo). A pane with no detected agent is only here, never in `agents`. */
 @Serializable

@@ -75,6 +75,12 @@ interface HerdrBackend {
     /** The earlier conversations [program] has for [cwd] on the machine (newest first), for the launcher's resume list. Empty where they cannot be read. */
     suspend fun pastSessions(program: AgentProgram, cwd: String): List<PastSession> = emptyList()
 
+    /**
+     * Runs a read-only shell command on the machine and returns its standard output, at most [maxBytes]; null when this connection
+     * cannot run commands or the command fails to start or times out. The chat view reads agent transcripts with it.
+     */
+    suspend fun readOutput(command: String, maxBytes: Int = 1_500_000, timeoutMs: Long = 10_000): ByteArray? = null
+
     /** Ends the agent's terminal. */
     suspend fun kill(id: String)
 

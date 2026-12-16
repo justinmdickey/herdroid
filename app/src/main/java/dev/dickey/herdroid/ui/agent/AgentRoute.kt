@@ -15,8 +15,14 @@ import dev.dickey.herdroid.backend.AgentRef
 import dev.dickey.herdroid.backend.AgentState
 import dev.dickey.herdroid.backend.Seen
 import dev.dickey.herdroid.conn.LinkState
+import dev.dickey.herdroid.backend.chat.ChatReport
+import dev.dickey.herdroid.backend.chat.ChatSnapshot
+import dev.dickey.herdroid.backend.chat.ChatStatus
+import dev.dickey.herdroid.backend.chat.TranscriptSource
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Lines of earlier output read above the screen, so scrolling up on the agent screen has something to show. */
 const val SCREEN_HISTORY_LINES = 400
@@ -41,6 +47,23 @@ fun AgentRoute(ref: AgentRef, onBack: () -> Unit, onTerminal: () -> Unit = {}, o
     val canTerminal = c.connections.backend(ref.machineId)?.canAttach == true
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(15_000) } }
+
+    // The conversation, read from the agent's transcript file over the same login. The screen above stays the floor: any trouble shows it.
+    val chatEnabled by c.settings.chatView.collectAsState(initial = true)
+    var showChat by rememberSaveable(ref) { mutableStateOf(true) }
+    var chat by remember(ref) { mutableStateOf(ChatSnapshot.LOADING) }
+    val agentNow = row?.agent
+    val source = remember(ref, agentNow?.programKind, agentNow?.cwd, agentNow?.sessionId) {
+        TranscriptSource(agentNow?.programKind, agentNow?.cwd.orEmpty(), agentNow?.sessionId?.ifBlank { null }, { cmd -> c.connections.backend(ref.machineId)?.readOutput(cmd) })
+    }
+    LaunchedEffect(source, connected, chatEnabled, agentNow?.state, agentNow?.turn) {
+        if (!chatEnabled || !connected) return@LaunchedEffect
+        while (true) {
+            chat = withContext(Dispatchers.Default) { source.poll() }
+            ChatReport.last = chat.report
+            delay(2_500)
+        }
+    }
 
     suspend fun refresh() {
         val b = c.connections.backend(ref.machineId) ?: return
@@ -72,10 +95,12 @@ fun AgentRoute(ref: AgentRef, onBack: () -> Unit, onTerminal: () -> Unit = {}, o
     AgentContent(
         AgentUi(
             row, screen, connected, reply.draft, if (reply.sending) "Sending…" else reply.notice ?: notice, (reply.needsForce || needsForce) && !reply.sending, now, reply.sending, canTerminal = canTerminal,
+            chat = if (chatEnabled && chat.status == ChatStatus.Ready && chat.items.isNotEmpty()) chat.items else null, showChat = showChat, chatDegraded = chatEnabled && chat.degraded,
         ),
         AgentCallbacks(
             onBack = onBack,
             onLiveTerminal = onTerminal,
+            onToggleChat = { showChat = !showChat },
             onDraft = { reply.onDraft(it); if (notice != null) { notice = null; needsForce = false } },
             onSend = { reply.send(false) },
             onSendAnyway = { reply.send(true) },

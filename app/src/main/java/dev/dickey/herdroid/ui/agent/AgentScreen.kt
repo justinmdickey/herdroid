@@ -80,6 +80,13 @@ data class AgentUi(
     val sending: Boolean = false,
     /** The connection's backend can open a live terminal. */
     val canTerminal: Boolean = false,
+    /** The conversation read from the agent's transcript; null when there is none to show (the screen text shows instead). */
+    val chat: List<dev.dickey.herdroid.backend.chat.ChatItem>? = null,
+    /** Chat or screen text, when both are available. */
+    val showChat: Boolean = true,
+    /** A transcript was found but its format was not understood: say so once, show the screen. */
+    val chatDegraded: Boolean = false,
+    val zone: java.time.ZoneId = java.time.ZoneId.systemDefault(),
 )
 
 class AgentCallbacks(
@@ -96,6 +103,8 @@ class AgentCallbacks(
     val onMarkUnread: () -> Unit = {},
     val onEnd: () -> Unit = {},
     val onLiveTerminal: () -> Unit = {},
+    /** Switch between the chat and the screen text. */
+    val onToggleChat: () -> Unit = {},
     /** Open the reply in the full-height editor. */
     val onCompose: () -> Unit = {},
 )
@@ -103,9 +112,11 @@ class AgentCallbacks(
 @Composable
 fun AgentContent(ui: AgentUi, cb: AgentCallbacks, pill: @Composable () -> Unit = {}) {
     val row = ui.row
+    val chatOn = ui.chat != null && ui.showChat
     Column(Modifier.fillMaxSize()) {
         var menu by remember { mutableStateOf(false) }
         ScreenHeader(row?.agent?.let { Format.displayName(it) } ?: "Agent", row?.machineName, onBack = cb.onBack, leading = row?.let { r -> { AgentLogo(r.agent, size = 36.dp) } }) {
+            if (ui.chat != null) IconAction(if (chatOn) HerdroidIcons.Text else HerdroidIcons.Chat, if (chatOn) "Screen text" else "Chat", onClick = cb.onToggleChat)
             if (SHOW_LIVE_TERMINAL && ui.canTerminal) IconAction(HerdroidIcons.Terminal, "Live terminal", enabled = ui.connected, onClick = cb.onLiveTerminal)
             Box {
                 IconAction(HerdroidIcons.More, "More") { menu = true }
@@ -124,14 +135,16 @@ fun AgentContent(ui: AgentUi, cb: AgentCallbacks, pill: @Composable () -> Unit =
                 Spacer(Modifier.width(8.dp))
                 Text(Format.ago(ui.nowMs, a.sinceMs), color = TextMuted, fontSize = 12.sp)
             }
-            val body = Format.taskLine(if (asksPermission(a)) a.task else if (a.state == AgentState.Blocked || a.state == AgentState.Error) a.message.ifBlank { a.task } else a.task)
+            val body = if (chatOn && a.state != AgentState.Error) "" else Format.taskLine(if (asksPermission(a)) a.task else if (a.state == AgentState.Blocked || a.state == AgentState.Error) a.message.ifBlank { a.task } else a.task)
             if (body.isNotBlank()) {
                 Text(body, color = if (a.state == AgentState.Error && a.message.isNotBlank()) Error else TextPrimary, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), maxLines = 3)
             }
         } else {
             Text("This agent is gone.", color = TextSecondary, fontSize = 14.sp, modifier = Modifier.padding(16.dp))
         }
-        FittedScreen(ui.screen, Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp))
+        if (ui.chatDegraded && !chatOn) Text("Chat unavailable, showing the screen", color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp))
+        if (chatOn && ui.chat != null) dev.dickey.herdroid.ui.agent.chat.ChatPane(ui.chat, row?.agent, ui.nowMs, Modifier.weight(1f).fillMaxWidth(), ui.zone)
+        else FittedScreen(ui.screen, Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp))
         if (!ui.connected) dev.dickey.herdroid.ui.components.OfflineStrip()
         ui.notice?.let { n -> dev.dickey.herdroid.ui.components.NoticeStrip(n, ui.needsForce, cb.onSendAnyway, cb.onDismissNotice) }
         val permission = row?.agent?.let { it.state == AgentState.Blocked && it.kind == BlockedKind.Permission } == true

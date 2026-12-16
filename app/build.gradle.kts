@@ -110,6 +110,9 @@ dependencies {
     // Live terminal: ConnectBot's Compose terminal view (libvterm over JNI), Apache-2.0.
     implementation(libs.termlib)
 
+    // Chat view: the agent's markdown (code blocks, lists, tables, links) drawn in Compose Material 3.
+    implementation(libs.markdown.renderer.m3)
+
     testImplementation(libs.junit)
     testImplementation(libs.okhttp.mockwebserver3)
     testImplementation(libs.kotlinx.coroutines.test)

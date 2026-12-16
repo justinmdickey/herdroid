@@ -106,6 +106,8 @@ private class SessionBackend(private val inner: HerdrBackend, private val sessio
     override suspend fun pastSessions(program: dev.dickey.herdroid.backend.AgentProgram, cwd: String): List<dev.dickey.herdroid.backend.PastSession> =
         dev.dickey.herdroid.backend.ResumeCommands.listCommand(program, cwd)?.let { c -> execLines(session, c, 60, 8_000)?.let { dev.dickey.herdroid.backend.ResumeCommands.parseList(it) } }.orEmpty()
 
+    override suspend fun readOutput(command: String, maxBytes: Int, timeoutMs: Long): ByteArray? = execBytesLimited(session, command, maxBytes, timeoutMs)
+
     override suspend fun upload(dir: String, name: String, input: java.io.InputStream, onProgress: (Long) -> Unit): String = session.upload(dir, name, input, onProgress)
 
     override fun close() {
@@ -168,6 +170,28 @@ internal suspend fun execLines(session: SshSession, command: String, maxLines: I
         null
     } finally {
         dog.cancel(); ch.close()
+    }
+}
+
+/** Runs [command] on its own channel and returns up to [maxBytes] of its output, giving up after [timeoutMs]. Null on any failure. */
+internal suspend fun execBytesLimited(session: SshSession, command: String, maxBytes: Int, timeoutMs: Long): ByteArray? = coroutineScope {
+    val link = try { session.execBytes(command) } catch (e: CancellationException) { throw e } catch (e: Exception) { return@coroutineScope null }
+    val dog = launch { delay(timeoutMs); link.close() }
+    try {
+        val out = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(32 * 1024)
+        while (out.size() < maxBytes) {
+            val n = link.read(buf)
+            if (n < 0) break
+            out.write(buf, 0, minOf(n, maxBytes - out.size()))
+        }
+        if (dog.isCompleted) null else out.toByteArray()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        null
+    } finally {
+        dog.cancel(); link.close()
     }
 }
 

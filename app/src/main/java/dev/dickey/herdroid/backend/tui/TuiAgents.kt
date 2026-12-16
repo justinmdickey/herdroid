@@ -41,6 +41,7 @@ internal class TuiAgents(private val machineId: String, private val nowMs: () ->
                 message = when (shape) { is PromptShape.YesNo -> shape.question; is PromptShape.Numbered -> shape.question; is PromptShape.Menu -> shape.question; else -> "" },
                 sinceMs = since,
                 turn = a.completionSeq ?: 0,
+                sessionId = a.agentSession?.takeIf { it.kind == "id" }?.value.orEmpty(),
                 promptKey = if (state == AgentState.Blocked) "${a.stateChangeSeq}|${when (shape) { is PromptShape.YesNo -> shape.question; is PromptShape.Numbered -> shape.question; is PromptShape.Menu -> shape.question; else -> "" }}" else "",
             )
         }

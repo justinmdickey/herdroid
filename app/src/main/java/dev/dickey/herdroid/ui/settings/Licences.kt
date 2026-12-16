@@ -15,6 +15,7 @@ data class LicenceEntry(val name: String, val licence: String)
 object Licences {
     val ALL: List<LicenceEntry> = listOf(
         LicenceEntry("Herdroid", "Apache 2.0"),
+        LicenceEntry("Multiplatform Markdown Renderer (Mike Penz) and JetBrains markdown", "Apache 2.0"),
         LicenceEntry("AndroidX and Compose", "Apache 2.0"),
         LicenceEntry("Kotlin and kotlinx", "Apache 2.0"),
         LicenceEntry("OkHttp", "Apache 2.0"),

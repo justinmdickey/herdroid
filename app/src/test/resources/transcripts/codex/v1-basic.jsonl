@@ -1,0 +1,13 @@
+{"timestamp":"2026-01-01T10:00:00.000Z","type":"session_meta","payload":{"id":"11111111-2222-4333-8444-555555555555","timestamp":"2026-01-01T10:00:00.000Z","cwd":"/home/user/project","originator":"codex_cli","cli_version":"0.0.0","instructions":null}}
+{"timestamp":"2026-01-01T10:00:01.000Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"<environment_context>\n  <cwd>/home/user/project</cwd>\n</environment_context>"}]}}
+{"timestamp":"2026-01-01T10:00:01.000Z","type":"turn_context","payload":{"cwd":"/home/user/project","approval_policy":"on-request"}}
+{"timestamp":"2026-01-01T10:00:02.000Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"List the files and explain the layout."}]}}
+{"timestamp":"2026-01-01T10:00:02.000Z","type":"event_msg","payload":{"type":"user_message","message":"List the files and explain the layout.","kind":"plain"}}
+{"timestamp":"2026-01-01T10:00:03.000Z","type":"response_item","payload":{"type":"reasoning","summary":[{"type":"summary_text","text":"Run ls first."}],"encrypted_content":"zzz"}}
+{"timestamp":"2026-01-01T10:00:04.000Z","type":"response_item","payload":{"type":"function_call","name":"shell","arguments":"{\"command\":[\"bash\",\"-lc\",\"ls -la\"],\"workdir\":\"/home/user/project\"}","call_id":"call_1"}}
+{"timestamp":"2026-01-01T10:00:05.000Z","type":"response_item","payload":{"type":"function_call_output","call_id":"call_1","output":"{\"output\":\"main.txt\\nREADME.txt\\n\",\"metadata\":{\"exit_code\":0,\"duration_seconds\":0.1}}"}}
+{"timestamp":"2026-01-01T10:00:05.000Z","type":"event_msg","payload":{"type":"token_count","info":null}}
+{"timestamp":"2026-01-01T10:00:06.000Z","type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Two files: **main.txt** and `README.txt`."}]}}
+{"timestamp":"2026-01-01T10:00:06.000Z","type":"event_msg","payload":{"type":"agent_message","message":"Two files: main.txt and README.txt."}}
+{"timestamp":"2026-01-01T10:00:07.000Z","type":"response_item","payload":{"type":"function_call","name":"shell","arguments":"{\"command\":[\"bash\",\"-lc\",\"false\"]}","call_id":"call_2"}}
+{"timestamp":"2026-01-01T10:00:08.000Z","type":"response_item","payload":{"type":"function_call_output","call_id":"call_2","output":"{\"output\":\"\",\"metadata\":{\"exit_code\":1,\"duration_seconds\":0.0}}"}}

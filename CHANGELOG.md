@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The agent screen is now a chat. For Claude Code and Codex you see the conversation as bubbles: your messages on the right, the agent's replies with formatting and copyable code blocks on the left, and its tool use folded into small cards (tap one to see what it ran and what came back). It follows along live and stays at the bottom unless you scroll up, when a "New" pill brings you back. Approve and Deny still come from Herdr, not the chat. If a transcript can't be read, or the agent isn't one of the two, you get the screen text as before, and the toggle in the header switches between the two. Settings has a Chat view switch.
+
 ## 0.20.0
 
 - New session keeps its layout but no longer changes size: the agent tiles and the folder list sit in fixed areas that scroll inside, so the sheet is the same height for any machine. Picks are filled instead of outlined, the agents you use most on a machine come first, pinned folders (tap the pin) lead the list, and Continue sits beside Start, greyed when the agent or folder has nothing to resume. Picking gives a light tick. To resume an older conversation, long-press Continue or tap its chevron: a list of earlier conversations in that folder opens (with search when there are many) and a tap continues that one. Tile and folder lists end on whole rows with a soft fade when there is more to scroll to.

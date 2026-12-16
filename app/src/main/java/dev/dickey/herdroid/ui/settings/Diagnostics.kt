@@ -37,6 +37,7 @@ fun DiagnosticsContent(machines: List<Machine>, status: Map<String, MachineStatu
         SettingsHeader("Diagnostics", onBack)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
             if (machines.isEmpty()) Text("No machines yet.", color = TextSecondary, fontSize = 14.sp, modifier = Modifier.padding(20.dp))
+            dev.dickey.herdroid.backend.chat.ChatReport.last.takeIf { it.isNotBlank() }?.let { SettingsSection("Chat") { InfoRow("Last transcript", it) } }
             machines.forEach { m ->
                 val st = stats[m.id] ?: MachineStats()
                 SettingsSection(m.name) {

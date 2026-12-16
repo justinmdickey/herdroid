@@ -52,6 +52,8 @@ data class Agent(
     val title: String = "",
     /** How far along the program says it is, 0-100 (herdr-core `status.progress`). Null when it did not say. */
     val progress: Int? = null,
+    /** The program's own id for its conversation, where the server tells (the Herdr TUI's `agent_session`): picks the transcript file exactly. Empty when unknown. */
+    val sessionId: String = "",
 ) {
     /** Which program this is, for its logo; null when unknown. */
     val programKind: AgentProgram? get() = AgentProgram.of(app, program, name)
