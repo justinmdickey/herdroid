@@ -36,6 +36,11 @@ class Settings(private val kv: KeyValueStore) {
     /** Show an agent's conversation as chat on the agent screen, where its transcript can be read. On unless switched off. */
     val chatView: Flow<Boolean> = kv.flow(CHAT_VIEW).map { it != "0" }
 
+    /** The Chat/Screen choice made for one kind of agent program: null until the person has chosen. */
+    fun chatChoice(program: String): Flow<Boolean?> = kv.flow(CHAT_CHOICE + program).map { it?.let { v -> v == "1" } }
+
+    suspend fun setChatChoice(program: String, chat: Boolean) = kv.put(CHAT_CHOICE + program, if (chat) "1" else "0")
+
     suspend fun setChatView(on: Boolean) = kv.put(CHAT_VIEW, if (on) null else "0")
 
     suspend fun setTerminalImages(on: Boolean) = kv.put(TERM_IMAGES, if (on) null else "0")
@@ -121,6 +126,7 @@ class Settings(private val kv: KeyValueStore) {
     private companion object {
         const val VIEW = "view:"
         const val CHAT_VIEW = "chat_view"
+        const val CHAT_CHOICE = "chat_choice:"
         const val LAUNCH_MACHINE = "launch_machine"
         const val LAUNCH_WHAT = "launch_what:"
         const val LAUNCH_DIRS = "launch_dirs:"

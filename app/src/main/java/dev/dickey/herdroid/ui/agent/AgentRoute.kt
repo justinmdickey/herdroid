@@ -57,7 +57,11 @@ fun AgentRoute(ref: AgentRef, onBack: () -> Unit, onTerminal: () -> Unit = {}, o
 
     // The conversation, read from the agent's transcript file over the same login. The screen above stays the floor: any trouble shows it.
     val chatEnabled by c.settings.chatView.collectAsState(initial = true)
-    var showChat by rememberSaveable(ref) { mutableStateOf(true) }
+    // The choice is remembered per program (Claude, Pi, ...) in local settings, so it survives leaving the screen and restarting the app.
+    val programKey = row?.agent?.programKind?.name ?: "other"
+    val savedChoice by remember(programKey) { c.settings.chatChoice(programKey) }.collectAsState(initial = null)
+    var showChat by rememberSaveable(ref) { mutableStateOf<Boolean?>(null) }
+    val chatShown = showChat ?: savedChoice ?: true
     var chat by remember(ref) { mutableStateOf(ChatSnapshot.LOADING) }
     val agentNow = row?.agent
     val source = remember(ref, agentNow?.programKind, agentNow?.cwd, agentNow?.sessionId) {
@@ -110,12 +114,12 @@ fun AgentRoute(ref: AgentRef, onBack: () -> Unit, onTerminal: () -> Unit = {}, o
     CompositionLocalProvider(LocalChatImages provides imageHost) { AgentContent(
         AgentUi(
             row, screen, connected, reply.draft, if (reply.sending) "Sending…" else reply.notice ?: notice, (reply.needsForce || needsForce) && !reply.sending, now, reply.sending, canTerminal = canTerminal,
-            chat = if (chatEnabled && chat.status == ChatStatus.Ready && chat.items.isNotEmpty()) chat.items else null, showChat = showChat, chatDegraded = chatEnabled && chat.degraded,
+            chat = if (chatEnabled && chat.status == ChatStatus.Ready && chat.items.isNotEmpty()) chat.items else null, showChat = chatShown, chatDegraded = chatEnabled && chat.degraded,
         ),
         AgentCallbacks(
             onBack = onBack,
             onLiveTerminal = onTerminal,
-            onToggleChat = { showChat = !showChat },
+            onToggleChat = { val next = !chatShown; showChat = next; scope.launch { c.settings.setChatChoice(programKey, next) } },
             onDraft = { reply.onDraft(it); if (notice != null) { notice = null; needsForce = false } },
             onSend = { reply.send(false) },
             onSendAnyway = { reply.send(true) },

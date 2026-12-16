@@ -7,6 +7,7 @@
 - The reply box on the agent screen no longer has the expand button next to it. It grows to about six lines as you type, then scrolls inside; the full-screen editor is still there from the live terminal's Reply bar.
 - The live terminal's menu has End session (red, last), same confirmation as the agent screen's, then back to the list. "Text view" in that menu is now called Chat.
 - Pictures show up in the chat: images pasted into a message, images a tool returned, and image files you attached or the agent read appear as rounded thumbnails (a spinner while they load, "image unavailable" if the file can't be fetched; files over 10 MB are skipped). Tap one for a full-screen viewer with pinch and double-tap zoom, pan, swipe down to close, and Share and Save (to Pictures, no storage permission). Tapping a picture drawn in the live terminal doesn't open the viewer yet.
+- The Chat / Screen choice on the agent screen is now remembered per kind of agent (Claude, Codex, Pi, ...) and survives restarting the app.
 
 ## 0.21.0
 
