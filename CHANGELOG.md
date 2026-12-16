@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0
 
 - The "Controlling / View only" banner is gone from the live terminal. Having control is the normal state and shows nothing. Switch with the menu in the top bar ("Watch only" / "Take control"). While you are only watching, a small "Watching · tap to take control" chip appears in the top bar, and tapping the terminal or the reply box offers to take control instead of silently ignoring you. The note that taking control resized the session is now a short message that fades by itself.
 - Leaving a session (back gesture, back button or the top-bar back) now puts the keyboard away instead of leaving it up on the agent list.
