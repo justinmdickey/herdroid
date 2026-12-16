@@ -44,6 +44,7 @@ import dev.dickey.herdroid.ui.Format
 import dev.dickey.herdroid.ui.components.IconAction
 import dev.dickey.herdroid.ui.text.FittedScreen
 import dev.dickey.herdroid.ui.components.ScreenHeader
+import dev.dickey.herdroid.ui.logo.AgentLogo
 import dev.dickey.herdroid.ui.components.SolidButton
 import dev.dickey.herdroid.ui.components.StatePill
 import dev.dickey.herdroid.ui.components.stateColor
@@ -103,7 +104,7 @@ fun AgentContent(ui: AgentUi, cb: AgentCallbacks) {
     val row = ui.row
     Column(Modifier.fillMaxSize()) {
         var menu by remember { mutableStateOf(false) }
-        ScreenHeader(row?.agent?.name ?: "Agent", row?.machineName, onBack = cb.onBack) {
+        ScreenHeader(row?.agent?.name ?: "Agent", row?.machineName, onBack = cb.onBack, leading = row?.let { r -> { AgentLogo(r.agent, size = 36.dp) } }) {
             if (SHOW_LIVE_TERMINAL && ui.canTerminal) IconAction(HerdroidIcons.Terminal, "Live terminal", enabled = ui.connected, onClick = cb.onLiveTerminal)
             Box {
                 IconAction(HerdroidIcons.More, "More") { menu = true }

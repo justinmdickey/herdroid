@@ -11,6 +11,8 @@ data class SshTarget(
     val privateKey: ByteArray? = null,
     val password: String? = null,
     val hostKey: String? = null,
+    /** Go through this host first (SSH local forwarding): it is signed in to and its own key checked before anything is sent on. */
+    val jump: SshTarget? = null,
 ) {
     /** Never prints the password or key. */
     override fun toString() = "SshTarget($user@$host:$port)"
@@ -50,8 +52,8 @@ interface SshTransport {
     /** Connects and signs in; throws [HostKeyUnknown], [HostKeyChanged], [AuthFailed] or a [dev.dickey.herdroid.backend.LinkLost]. */
     suspend fun connect(target: SshTarget): SshSession
 
-    /** Reads the host's key without signing in (for first-time trust). Always throws [HostKeyUnknown], or [dev.dickey.herdroid.backend.LinkLost]. */
-    suspend fun probeHostKey(host: String, port: Int): Nothing
+    /** Reads the host's key without signing in (for first-time trust); [via] is a jump host that is already trusted and signed in to on the way.  Always throws [HostKeyUnknown], or [dev.dickey.herdroid.backend.LinkLost]. */
+    suspend fun probeHostKey(host: String, port: Int, via: SshTarget? = null): Nothing
 }
 
 /** The remote command that starts the core's stdio endpoint. Written for any login shell (fish included): the script runs under sh. */

@@ -48,6 +48,7 @@ import dev.dickey.herdroid.backend.AgentState
 import dev.dickey.herdroid.backend.AgentRef
 import dev.dickey.herdroid.ui.Format
 import dev.dickey.herdroid.ui.components.EmptyState
+import dev.dickey.herdroid.ui.logo.AgentLogo
 import dev.dickey.herdroid.ui.components.ScreenHeader
 import dev.dickey.herdroid.ui.components.StatePill
 import dev.dickey.herdroid.ui.components.stateColor
@@ -192,18 +193,24 @@ fun OtherCard(row: AgentRow, lastLine: String?, onLongClick: (() -> Unit)? = nul
         Modifier.padding(start = (depth * 16).dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Surface)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(14.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(a.name, color = TextPrimary, fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-            if (!a.live) {
-                Spacer(Modifier.width(8.dp))
-                Text("Finished", color = TextMuted, fontSize = 12.sp)
+        Row(verticalAlignment = Alignment.Top) {
+            AgentLogo(a, size = 40.dp)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(a.name, color = TextPrimary, fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    if (!a.live) {
+                        Spacer(Modifier.width(8.dp))
+                        Text("Finished", color = TextMuted, fontSize = 12.sp)
+                    }
+                    Spacer(Modifier.weight(1f))
+                }
+                Text(row.machineName, color = TextSecondary, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (line.isNotBlank()) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(line, color = TextMuted, fontSize = 12.sp, lineHeight = 16.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
-            Spacer(Modifier.weight(1f))
-        }
-        Text(row.machineName, color = TextSecondary, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (line.isNotBlank()) {
-            Spacer(Modifier.height(6.dp))
-            Text(line, color = TextMuted, fontSize = 12.sp, lineHeight = 16.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (helpers != null && helpers.count > 0) HelperToggle(helpers)
     }
@@ -218,26 +225,28 @@ fun AgentCard(row: AgentRow, nowMs: Long, onLongClick: (() -> Unit)? = null, dep
     Column(
         Modifier.padding(start = (depth * 16).dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Surface).combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(14.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (a.unread) {
-                Box(Modifier.size(8.dp).clip(CircleShape).background(Accent).semantics { contentDescription = "Unread" })
-                Spacer(Modifier.width(8.dp))
+        Row(verticalAlignment = Alignment.Top) {
+            AgentLogo(a, size = 44.dp)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(a.name, color = TextPrimary, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    if (a.pinned) Text("Pinned", color = AccentText, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp))
+                    Spacer(Modifier.weight(1f))
+                    Text(Format.ago(nowMs, a.sinceMs), color = TextMuted, fontSize = 12.sp)
+                }
+                Spacer(Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    StatePill(Format.stateLabel(a), color)
+                    Spacer(Modifier.width(8.dp))
+                    Text(row.machineName, color = TextSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                val body = if (loud) a.message.ifBlank { a.task } else a.task
+                if (body.isNotBlank()) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(body, color = if (loud) TextPrimary else TextSecondary, fontSize = 14.sp, lineHeight = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
             }
-            Text(a.name, color = TextPrimary, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-            if (a.pinned) Text("Pinned", color = AccentText, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp))
-            Spacer(Modifier.weight(1f))
-            Text(Format.ago(nowMs, a.sinceMs), color = TextMuted, fontSize = 12.sp)
-        }
-        Spacer(Modifier.height(6.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            StatePill(Format.stateLabel(a), color)
-            Spacer(Modifier.width(8.dp))
-            Text(row.machineName, color = TextSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        val body = if (loud) a.message.ifBlank { a.task } else a.task
-        if (body.isNotBlank()) {
-            Spacer(Modifier.height(8.dp))
-            Text(body, color = if (loud) TextPrimary else TextSecondary, fontSize = 14.sp, lineHeight = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         if (helpers != null && helpers.count > 0) HelperToggle(helpers)
     }

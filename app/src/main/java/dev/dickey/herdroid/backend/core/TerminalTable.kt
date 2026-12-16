@@ -148,6 +148,8 @@ class TerminalTable {
                 seenSync = state != AgentState.None,
                 pinned = t.labels[PINNED_LABEL]?.isNotEmpty() == true, pinSync = true,
                 parentId = t.parent?.takeIf { it.isNotBlank() },
+                program = t.foreground?.name.orEmpty(),
+                progress = if (state == AgentState.Working || state == AgentState.Blocked) s?.progress?.coerceIn(0, 100) else null,
             )
         }
     }

@@ -44,7 +44,14 @@ data class Agent(
      * Null for a top-level terminal and on the Herdr TUI, which has no such link.
      */
     val parentId: String? = null,
+    /** The name of the process in the foreground ("node", "vim"), where the server says (herdr-core). Only used to pick a logo. */
+    val program: String = "",
+    /** How far along the program says it is, 0-100 (herdr-core `status.progress`). Null when it did not say. */
+    val progress: Int? = null,
 ) {
+    /** Which program this is, for its logo; null when unknown. */
+    val programKind: AgentProgram? get() = AgentProgram.of(app, program)
+
     val ref: AgentRef get() = AgentRef(machineId, id)
 
     /** Finished a turn nobody has looked at yet. Only where [seenSync]: the Herdr TUI has its own idea of "done" that the phone cannot clear. */

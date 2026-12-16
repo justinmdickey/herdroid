@@ -39,6 +39,7 @@ import dev.dickey.herdroid.ui.theme.Success
 import dev.dickey.herdroid.ui.components.IconAction
 import dev.dickey.herdroid.ui.components.KeyChip
 import dev.dickey.herdroid.ui.components.ScreenHeader
+import dev.dickey.herdroid.ui.logo.AgentLogo
 import dev.dickey.herdroid.ui.theme.Accent
 import dev.dickey.herdroid.ui.theme.AccentText
 import dev.dickey.herdroid.ui.theme.Background
@@ -104,7 +105,7 @@ fun TerminalContent(ui: TerminalUi, cb: TerminalCallbacks, terminal: @Composable
     Column(Modifier.fillMaxSize().background(Background)) {
         var menu by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
         var askControl by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
-        ScreenHeader(ui.title, ui.subtitle, onBack = cb.onBack) {
+        ScreenHeader(ui.title, ui.subtitle, onBack = cb.onBack, leading = ui.agent?.let { a -> { AgentLogo(a, size = 36.dp) } }) {
             if (ui.viewOnly) Text(
                 "Watching · tap to take control", color = AccentText, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2,
                 modifier = Modifier.widthIn(max = 96.dp).padding(end = 4.dp).clip(RoundedCornerShape(10.dp)).background(Raised).clickable(onClick = cb.onTakeControl).padding(horizontal = 8.dp, vertical = 5.dp),

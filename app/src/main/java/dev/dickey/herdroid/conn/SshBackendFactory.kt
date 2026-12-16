@@ -50,12 +50,18 @@ class SshBackendFactory(
         }
     }
 
-    private suspend fun open(m: Machine): SshSession {
-        val target = when (m.auth) {
-            AuthMode.Key -> SshTarget(m.host, m.port, m.username, privateKey = identity.privateKey() ?: throw AuthFailed("Key unreadable, generate a new one"), hostKey = m.hostKey)
-            AuthMode.Password -> SshTarget(m.host, m.port, m.username, password = store.password(m) ?: throw AuthFailed("Password missing"), hostKey = m.hostKey)
+    private suspend fun open(m: Machine): SshSession = transport.connect(targetFor(m))
+
+    /** How to reach [m], jump host included. Throws [AuthFailed] when a saved secret cannot be read back. */
+    private suspend fun targetFor(m: Machine): SshTarget {
+        val key: ByteArray? = when (m.auth) {
+            AuthMode.Key -> identity.privateKey() ?: throw AuthFailed("Key unreadable, generate a new one")
+            AuthMode.ImportedKey -> store.importedKey(m)?.toByteArray(Charsets.UTF_8) ?: throw AuthFailed("Imported key unreadable, import it again")
+            AuthMode.Password -> null
         }
-        return transport.connect(target)
+        val password = if (m.auth == AuthMode.Password) store.password(m) ?: throw AuthFailed(if (m.rememberPassword) "Password missing" else "Password needed: open the machine and type it again") else null
+        val jump = m.jumpSpec?.let { j -> SshTarget(j.host, j.port, j.user, privateKey = key, password = password, hostKey = m.jumpHostKey) }
+        return SshTarget(m.host, m.port, m.username, privateKey = key, password = password, hostKey = m.hostKey, jump = jump)
     }
 }
 

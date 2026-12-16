@@ -3,7 +3,8 @@ package dev.dickey.herdroid.data
 import dev.dickey.herdroid.backend.BackendKind
 import kotlinx.serialization.Serializable
 
-enum class AuthMode { Key, Password }
+/** [Key] is the phone's own device key; [ImportedKey] is a private key the user pasted for this machine. */
+enum class AuthMode { Key, Password, ImportedKey }
 
 /**
  * One saved machine. The password (when [auth] is [AuthMode.Password]) is stored sealed by the Keystore cipher; the key
@@ -22,7 +23,18 @@ data class Machine(
     val hostKey: String? = null,
     val sealedPassword: String? = null,
     val demo: Boolean = false,
+    /** A jump host to go through, as "user@host:port" (user and port optional). Signs in with the same credentials as the machine. */
+    val jump: String? = null,
+    /** The trusted "<type> <base64>" key of the jump host. */
+    val jumpHostKey: String? = null,
+    /** The pasted private key when [auth] is [AuthMode.ImportedKey], sealed by the Keystore cipher. */
+    val sealedKey: String? = null,
+    /** False = the password is never written down: it lives in memory until the app closes, then it is asked for again. */
+    val rememberPassword: Boolean = true,
 ) {
+    /** The jump host as host, port and user, or null when none is set. */
+    val jumpSpec: JumpSpec? get() = jump?.let { JumpSpec.parse(it, username) }
+
     /** "user@host" or "user@host:2222": the second line of a machine row. */
     val target: String get() = "$username@$host" + if (port != 22) ":$port" else ""
 }
@@ -77,5 +89,23 @@ object MachineInput {
         if (t.contains(' ')) return "No spaces in the host."
         if (t.contains('@')) return "Put the user in the User field."
         return "Use host or host:port, with a port from 1 to 65535."
+    }
+}
+
+/** A jump host: where to hop through on the way to a machine. */
+data class JumpSpec(val user: String, val host: String, val port: Int = 22) {
+    /** The text a machine stores: "user@host" or "user@host:2222". */
+    fun text(): String = "$user@$host" + if (port != 22) ":$port" else ""
+
+    companion object {
+        /** "[user@]host[:port]"; the user defaults to [defaultUser]. Null when it is not usable. */
+        fun parse(raw: String, defaultUser: String): JumpSpec? {
+            val t = raw.trim().removePrefix("ssh://").trimEnd('/')
+            if (t.isEmpty() || t.contains(' ')) return null
+            val (u, rest) = MachineInput.splitUserHost(t)
+            val (h, p) = MachineInput.parseHost(rest) ?: return null
+            val user = (u ?: defaultUser).trim()
+            return if (user.isEmpty()) null else JumpSpec(user, h, p)
+        }
     }
 }
