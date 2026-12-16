@@ -24,6 +24,7 @@ object Licences {
         LicenceEntry("libvterm", "MIT"),
         LicenceEntry("Inter typeface", "SIL OFL 1.1"),
         LicenceEntry("Agent logos (Simple Icons)", "CC0 1.0; the marks stay their owners' trademarks"),
+        LicenceEntry("Agent and tool icons (Herdr desktop app icon set: Simple Icons CC0, LobeHub icons MIT, Lucide ISC, oh-my-pi MIT)", "Apache 2.0 set; owners' trademarks, shown only to say which program runs"),
         LicenceEntry("GitHub Copilot mark (Primer)", "MIT, Copyright (c) GitHub, Inc."),
         LicenceEntry("Agent logos from their own repositories (goose, Continue, Mistral Vibe: Apache 2.0; Kilo, OpenHands: MIT)", "Owners' trademarks, shown only to say which program runs"),
         LicenceEntry("Agent logos from their own sites (Amp, Droid, Kiro, Antigravity, Augment)", "No licence stated; shown only to identify the program, owners' trademarks"),

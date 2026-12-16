@@ -84,9 +84,22 @@ data class LogoBadge(
 
 private val vectors = HashMap<String, ImageVector>()
 
-private fun markVector(path: String, evenOdd: Boolean = false): ImageVector = vectors.getOrPut(path) {
-    ImageVector.Builder(defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
+/** The viewBox (x, y, width, height) of marks that are not drawn in a 24 x 24 box; every other mark is. Kept as published, so the path text stays the owner's. */
+private val markBoxes: Map<AgentProgram, FloatArray> = mapOf(
+    AgentProgram.Pi to floatArrayOf(0.0f, 0.0f, 800.0f, 800.0f),
+    AgentProgram.Omp to floatArrayOf(0.0f, 0.0f, 96.0f, 96.0f),
+    AgentProgram.Mastra to floatArrayOf(0.5f, 5.655f, 33.069f, 20.691f),
+    AgentProgram.Crush to floatArrayOf(0f, 0f, 50.47f, 42.99f),
+)
+
+private fun markVector(path: String, evenOdd: Boolean = false, box: FloatArray? = null): ImageVector = vectors.getOrPut(path) {
+    val b = box ?: floatArrayOf(0f, 0f, 24f, 24f)
+    val side = maxOf(b[2], b[3])
+    // A viewBox that is not square is centred in a square viewport; its origin moves to 0,0.
+    ImageVector.Builder(defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = side, viewportHeight = side)
+        .addGroup(translationX = (side - b[2]) / 2f - b[0], translationY = (side - b[3]) / 2f - b[1])
         .addPath(pathData = addPathNodes(path), fill = SolidColor(Color.Black), pathFillType = if (evenOdd) PathFillType.EvenOdd else PathFillType.NonZero)
+        .clearGroup()
         .build()
 }
 
@@ -124,11 +137,19 @@ private fun markPath(p: AgentProgram): String? = when (p) {
     AgentProgram.Codex -> MarkPaths.Codex
     AgentProgram.Omp -> MarkPaths.Omp
     AgentProgram.Crush -> MarkPaths.Crush
+    AgentProgram.Qoder -> MarkPaths.Qoder
+    AgentProgram.Mastra -> MarkPaths.Mastra
+    AgentProgram.Muse -> MarkPaths.Muse
+    AgentProgram.CommandCode -> MarkPaths.CommandCode
+    AgentProgram.Devin -> MarkPaths.Devin
+    AgentProgram.Neovim -> MarkPaths.Neovim
     else -> null
 }
 
 /** Marks whose holes (Kiro's eyes) are cut with the even-odd rule. */
-private val evenOddMarks = setOf(AgentProgram.Kiro, AgentProgram.Hermes, AgentProgram.Grok, AgentProgram.Aider, AgentProgram.Crush)
+private val evenOddMarks = setOf(
+    AgentProgram.Aider, AgentProgram.Claude, AgentProgram.Codex, AgentProgram.CommandCode, AgentProgram.Copilot, AgentProgram.Crush, AgentProgram.Cursor, AgentProgram.Devin, AgentProgram.Goose, AgentProgram.Grok, AgentProgram.Hermes, AgentProgram.Kiro, AgentProgram.Muse, AgentProgram.OpenCode, AgentProgram.Pi,
+)
 
 /** The mark inside the tile: a published outline, a monogram, or the terminal glyph for a shell or an unknown program. */
 @Composable
@@ -143,7 +164,7 @@ internal fun ProgramTile(p: AgentProgram?, tileSize: Dp) {
     Box(Modifier.size(tileSize).clip(RoundedCornerShape(tileSize * 0.26f)).background(fill), contentAlignment = Alignment.Center) {
         val path = p?.let { markPath(it) }
         when {
-            path != null -> Icon(markVector(path, p in evenOddMarks), null, tint = ink, modifier = Modifier.size(tileSize * 0.62f))
+            path != null -> Icon(markVector(path, p in evenOddMarks, markBoxes[p]), null, tint = ink, modifier = Modifier.size(tileSize * 0.62f))
             p == null || p == AgentProgram.Shell -> Icon(HerdroidIcons.Terminal, null, tint = ink, modifier = Modifier.size(tileSize * 0.58f))
             else -> Text(p.monogram, color = ink, fontSize = (tileSize.value * 0.4f).sp, fontWeight = FontWeight.Bold, maxLines = 1)
         }

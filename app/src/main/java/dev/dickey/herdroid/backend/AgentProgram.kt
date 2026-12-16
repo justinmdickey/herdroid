@@ -11,7 +11,7 @@ enum class AgentProgram(val label: String, val monogram: String) {
     Goose("goose", "Go"), Amp("Amp", "Am"), Kimi("Kimi", "K"), Qwen("Qwen", "Q"), Cline("Cline", "Cl"), Droid("Droid", "D"),
     Grok("Grok", "Gr"), Kiro("Kiro", "Ki"), Kilo("Kilo", "Kl"), Windsurf("Windsurf", "W"), DeepSeek("DeepSeek", "Ds"),
     Devin("Devin", "Dv"), Antigravity("Antigravity", "Ag"), Mastra("Mastra Code", "M"), Qoder("Qoder", "Qd"),
-    Letta("Letta", "L"), Maki("Maki", "Mk"), Muse("Muse", "Mu"), Ollama("Ollama", "Ol"), Crush("Crush", "Cr"),
+    Letta("Letta", "L"), Maki("Maki", "Mk"), Muse("Muse", "Mu"), CommandCode("Command Code", "Cc"), Ollama("Ollama", "Ol"), Crush("Crush", "Cr"),
     OpenHands("OpenHands", "Oh"), Continue("Continue", "Cn"), MistralVibe("Mistral Vibe", "Mv"), Auggie("Auggie", "Au"),
     Vim("Vim", "V"), Neovim("Neovim", "N"), Helix("Helix", "Hx"), Python("Python", "Py"), Node("Node", "Nd"), Tmux("tmux", "T"),
     /** A plain shell: drawn with the terminal glyph. */
@@ -48,6 +48,7 @@ enum class AgentProgram(val label: String, val monogram: String) {
             add(Letta, "letta")
             add(Maki, "maki")
             add(Muse, "muse")
+            add(CommandCode, "command-code", "commandcode")
             add(Ollama, "ollama")
             add(Crush, "crush")
             add(OpenHands, "openhands", "openhands-cli")

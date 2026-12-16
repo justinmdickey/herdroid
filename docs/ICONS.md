@@ -1,5 +1,9 @@
 # Agent logos: sources and licences
 
+**Since 2026-12-16 the marks come from upstream's curated set**, not from our own conversions: the Herdr desktop app's `defaults/icons/` (https://github.com/herdrdev/herdr-app, Apache-2.0). Its LICENSES.md names the sources: Simple Icons (CC0), LobeHub icons (MIT), Lucide (ISC), oh-my-pi (MIT). Full notices are in `licenses/THIRD-PARTY-NOTICES-icons.md`. Path text is upstream's as published (viewBox kept for the few that are not 24 x 24; multi-colour icons are drawn in one colour, and Codex's white tile path is left out). From upstream: Claude Code, Codex, Gemini, Cursor, Ollama, OpenCode, Kimi, Copilot, goose, Amp, Hermes, Grok, Pi, oh-my-pi, Crush (heart with eyes and mouth cut out), Qoder, Mastra Code, Muse, Command Code, Node, Python, Vim, Neovim, Helix, tmux. Devin comes from LobeHub icons (`static-svg/icons/devin.svg`, MIT). Not in upstream and kept as below: the rest of this file's tables. Aider has no vector mark anywhere, so its traced favicon "a" stays. Not used: upstream's `prime-agent` (a wordmark, not a mark). Tiles keep our colours except where upstream's file carries one (Kimi 1783FF, Amp F34E3F). Neovim's Simple Icons entry has its own CC-BY-SA-3.0 note; upstream ships it as CC0 and we follow upstream.
+
+The older notes below describe where each mark came from before that change and still apply to marks not listed above.
+
 Where each logo in the app comes from. Rule: a real mark for every program where a published SVG exists; a monogram where none does. Nothing was traced or redrawn: every outline is converted from the owner's published file (background tile dropped, colours reduced to one fill, scaled to 24 x 24 and centred). Marks under a code licence (Apache-2.0, MIT) or with no stated terms are used only to say which program a terminal runs, never as Herdroid's own branding; their owners keep the trademarks.
 
 ## Source of the outlines

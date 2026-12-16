@@ -66,9 +66,9 @@ class AgentProgramTest {
             if (p != AgentProgram.Shell) assertNotNull("${p.name} has no colour entry", BrandColors.tile(p) ?: if (BrandColors.hasMark(p)) 0 else null)
         }
         assertTrue(BrandColors.hasMark(AgentProgram.Claude))
-        for (p in listOf(AgentProgram.Pi, AgentProgram.Copilot, AgentProgram.Kilo, AgentProgram.Goose, AgentProgram.Amp, AgentProgram.Droid, AgentProgram.Kiro, AgentProgram.Antigravity, AgentProgram.Codex, AgentProgram.Aider, AgentProgram.Crush, AgentProgram.Grok, AgentProgram.Hermes, AgentProgram.Omp))
+        for (p in listOf(AgentProgram.Pi, AgentProgram.Copilot, AgentProgram.Kilo, AgentProgram.Goose, AgentProgram.Amp, AgentProgram.Droid, AgentProgram.Kiro, AgentProgram.Antigravity, AgentProgram.Codex, AgentProgram.Aider, AgentProgram.Crush, AgentProgram.Grok, AgentProgram.Hermes, AgentProgram.Omp, AgentProgram.Qoder, AgentProgram.Mastra, AgentProgram.Muse, AgentProgram.Devin, AgentProgram.Neovim, AgentProgram.CommandCode))
             assertTrue("${p.name} has a real mark", BrandColors.hasMark(p))
-        for (p in listOf(AgentProgram.Devin, AgentProgram.Mastra, AgentProgram.Qoder, AgentProgram.Letta, AgentProgram.Maki, AgentProgram.Muse))
+        for (p in listOf(AgentProgram.Letta, AgentProgram.Maki))
             assertFalse("${p.name} keeps its monogram", BrandColors.hasMark(p))
         // A near-black brand (Cursor, Ollama) would vanish on the black theme: neutral tile instead.
         assertNull(BrandColors.tile(AgentProgram.Cursor))
