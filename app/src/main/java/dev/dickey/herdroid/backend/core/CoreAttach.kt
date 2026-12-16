@@ -79,11 +79,14 @@ object CoreAttach {
         }
     }
 
+    /** Scrollback the server replays on attach (`terminal.attach` history, main screen only), so dragging up has more than what streamed since. */
+    const val HISTORY_LINES = 2000
+
     private val REFUSED = setOf("unsupported_generation", "denied", "usage", "invalid_params", "method_not_found")
 
     /** The `terminal.attach` request line, public so tests pin its shape. */
     fun attachRequest(id: Long, terminal: String, cols: Int, rows: Int): String =
-        Wire.request(id, "terminal.attach", buildJsonObject { put("terminal", terminal); put("cols", cols); put("rows", rows) })
+        Wire.request(id, "terminal.attach", buildJsonObject { put("terminal", terminal); put("cols", cols); put("rows", rows); put("history", HISTORY_LINES) })
 }
 
 internal class FramedTerminalSession(

@@ -13,7 +13,17 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.Alignment
+import dev.dickey.herdroid.ui.theme.Accent
+import dev.dickey.herdroid.ui.theme.OnAccent
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -77,7 +87,13 @@ fun FittedScreen(text: String, modifier: Modifier = Modifier, emptyText: String 
     val prepared = remember(text) { ScreenPrep.prepare(text, TerminalPalette.ANSI) }
     val styled = remember(prepared) { styledScreen(prepared) }
     val scroll = rememberScrollState()
-    LaunchedEffect(text) { scroll.scrollTo(scroll.maxValue) }
+    // Follows new output only while the reader is at the bottom; dragging up stops the following, the chip or reaching the bottom resumes it.
+    var follow by remember { mutableStateOf(true) }
+    LaunchedEffect(scroll) {
+        snapshotFlow { Triple(scroll.isScrollInProgress, scroll.value, scroll.maxValue) }.collect { (moving, v, max) -> if (moving) follow = v >= max - 8 }
+    }
+    LaunchedEffect(text) { if (follow) scroll.scrollTo(scroll.maxValue) }
+    val scope = rememberCoroutineScope()
     BoxWithConstraints(modifier.clip(RoundedCornerShape(12.dp)).background(Color(TerminalPalette.BACKGROUND))) {
         val inner = maxWidth - 20.dp
         val size = ScreenPrep.fontSp(prepared.cols, inner.value)
@@ -92,5 +108,10 @@ fun FittedScreen(text: String, modifier: Modifier = Modifier, emptyText: String 
                 softWrap = true,
             )
         }
+        if (!follow) Text(
+            "Jump to bottom", color = OnAccent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp).clip(RoundedCornerShape(20.dp)).background(Accent)
+                .clickable { follow = true; scope.launch { scroll.animateScrollTo(scroll.maxValue) } }.padding(horizontal = 16.dp, vertical = 10.dp),
+        )
     }
 }

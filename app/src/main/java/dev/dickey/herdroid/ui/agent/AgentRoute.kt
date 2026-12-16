@@ -19,6 +19,9 @@ import dev.dickey.herdroid.conn.LinkState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+/** Lines of earlier output read above the screen, so scrolling up on the agent screen has something to show. */
+const val SCREEN_HISTORY_LINES = 400
+
 /** The live Agent screen: reads the agent and its screen from the connection, keeps the draft, runs the actions. */
 @Composable
 fun AgentRoute(ref: AgentRef, onBack: () -> Unit, onTerminal: () -> Unit = {}) {
@@ -49,7 +52,7 @@ fun AgentRoute(ref: AgentRef, onBack: () -> Unit, onTerminal: () -> Unit = {}) {
 
     suspend fun refresh() {
         val b = c.connections.backend(ref.machineId) ?: return
-        runCatching { b.readScreenStyled(ref.agentId) }.onSuccess { screen = it.text }
+        runCatching { b.readScreenStyled(ref.agentId, SCREEN_HISTORY_LINES) }.onSuccess { screen = it.text }
     }
     // Re-read when the agent changes state or turn, and every few seconds while it is open and connected.
     LaunchedEffect(ref, connected, row?.agent?.state, row?.agent?.turn) {

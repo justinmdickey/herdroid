@@ -49,6 +49,8 @@ class CoreAttachTest {
         assertEquals("terminal.attach", method)
         assertEquals("t1", p["terminal"]!!.jsonPrimitive.content)
         assertEquals(62, p["cols"]!!.jsonPrimitive.int); assertEquals(31, p["rows"]!!.jsonPrimitive.int)
+        // Without history the phone's scrollback holds only what streamed since attaching: dragging up found nothing (#30).
+        assertEquals(2000, p["history"]!!.jsonPrimitive.int)
         s.close()
     }
 
