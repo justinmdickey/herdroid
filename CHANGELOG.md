@@ -3,6 +3,7 @@
 ## Unreleased
 
 - New session keeps its layout but no longer changes size: the agent tiles and the folder list sit in fixed areas that scroll inside, so the sheet is the same height for any machine. Picks are filled instead of outlined, the agents you use most on a machine come first, pinned folders (tap the pin) lead the list, and Continue sits beside Start, greyed when the agent or folder has nothing to resume. Picking gives a light tick.
+- A session reopens in the view you last used it in, live terminal or the agent screen: tapping a notification, opening it from the Agents list or hopping to it all land there. Sessions you have never opened start as before (terminal from the list, agent screen from a notification).
 
 ## 0.19.0
 

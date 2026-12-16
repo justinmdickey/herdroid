@@ -117,16 +117,35 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
     var pushed by rememberSaveable { mutableStateOf<String?>(null) }
     var launcher by rememberSaveable { mutableStateOf(false) }   // the New session sheet over the list
     var settingsSub by remember { mutableStateOf(false) }
-    LaunchedEffect(deepLink) { if (deepLink != null) { tab = Tab.Agents; pushed = "agent:" + deepLink.encode(); onDeepLinkHandled() } }
     // The terminal opened by "New session": Back from it returns to the list.
     var liveFromNew by rememberSaveable { mutableStateOf<String?>(null) }
+    // A notification opens the view that session was last used in (the agent screen for one never opened).
+    LaunchedEffect(deepLink) {
+        if (deepLink != null) {
+            val ref = deepLink.encode()
+            val remembered = runCatching { c.settings.sessionView(ref) }.getOrNull()
+            // After a cold start the link may not be up yet: give it a moment before deciding there is no live terminal.
+            val canAttach = if (remembered == dev.dickey.herdroid.data.SessionView.Terminal) c.connections.awaitBackend(deepLink.machineId, 5_000)?.canAttach == true else true
+            val view = dev.dickey.herdroid.data.ViewRoute.pick(remembered, canAttach, dev.dickey.herdroid.data.SessionView.Agent)
+            tab = Tab.Agents
+            liveFromNew = if (view == dev.dickey.herdroid.data.SessionView.Terminal) ref else null
+            pushed = dev.dickey.herdroid.data.ViewRoute.route(view, ref)
+            onDeepLinkHandled()
+        }
+    }
     // The machine form that opened the key screen, so Back returns to it with its typed fields instead of a blank form.
     var formRoute by rememberSaveable { mutableStateOf<String?>(null) }
     val formState = rememberSaveableStateHolder()
     // The live terminal is the main view where the server can attach; the agent screen is the second view (and the fallback).
+    // The view it was last used in comes first (remembered per session); a session never opened starts in the terminal.
     val openAgent: (AgentRef) -> Unit = { r ->
-        if (c.connections.backend(r.machineId)?.canAttach == true) { liveFromNew = r.encode(); pushed = "terminal:" + r.encode() }
-        else pushed = "agent:" + r.encode()
+        scope.launch {
+            val view = dev.dickey.herdroid.data.ViewRoute.pick(
+                runCatching { c.settings.sessionView(r.encode()) }.getOrNull(), c.connections.backend(r.machineId)?.canAttach == true, dev.dickey.herdroid.data.SessionView.Terminal,
+            )
+            liveFromNew = if (view == dev.dickey.herdroid.data.SessionView.Terminal) r.encode() else null
+            pushed = dev.dickey.herdroid.data.ViewRoute.route(view, r.encode())
+        }
     }
     BackHandler(enabled = pushed != null) {
         val cur = pushed
@@ -148,6 +167,11 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
                     SessionPager(
                         r, pagerRows, onBack = back, onEmpty = { pushed = null; liveFromNew = null },
                         page = { pr, hop, goTo ->
+                            // The page the pager has settled on records which view it is shown in, so the next open comes back to it.
+                            val live = terminalMode && c.connections.backend(pr.machineId)?.canAttach == true
+                            if (hop.current == pr && (live || !terminalMode)) LaunchedEffect(pr, live) {
+                                runCatching { c.settings.setSessionView(pr.encode(), if (live) dev.dickey.herdroid.data.SessionView.Terminal else dev.dickey.herdroid.data.SessionView.Agent) }
+                            }
                             if (terminalMode && c.connections.backend(pr.machineId)?.canAttach == true) {
                                 Box(hop.swipe) { dev.dickey.herdroid.ui.terminal.TerminalRoute(
                                     pr, onBack = { back(pr) }, onAgentScreen = { liveFromNew = null; pushed = "agent:" + pr.encode() },

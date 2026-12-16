@@ -91,4 +91,31 @@ class RecentsTest {
         assertEquals(false, ResumeNow.canContinue(dev.dickey.herdroid.backend.AgentProgram.Claude, emptyList()))
         assertEquals(false, ResumeNow.canContinue(null, past))
     }
+
+    @Test fun `each session remembers the view it was last used in`() = kotlinx.coroutines.test.runTest {
+        val kv = MemoryKv()
+        val s = Settings(kv)
+        assertEquals(null, s.sessionView("m1|t1"))
+        s.setSessionView("m1|t1", SessionView.Terminal)
+        s.setSessionView("m1|t2", SessionView.Agent)
+        assertEquals(SessionView.Terminal, s.sessionView("m1|t1"))
+        assertEquals(SessionView.Agent, s.sessionView("m1|t2"))
+        assertEquals(null, s.sessionView("m2|t1"))
+        s.setSessionView("m1|t1", SessionView.Agent)
+        assertEquals(SessionView.Agent, s.sessionView("m1|t1"))
+        // a new Settings over the same store (a restarted process) still knows
+        assertEquals(SessionView.Agent, Settings(kv).sessionView("m1|t1"))
+    }
+
+    @Test fun `opening goes to the remembered view, else the old default, and never to a terminal that cannot attach`() {
+        val t = SessionView.Terminal; val a = SessionView.Agent
+        assertEquals(t, ViewRoute.pick(null, true, t))       // list, never opened: terminal as before
+        assertEquals(a, ViewRoute.pick(null, true, a))       // notification, never opened: agent screen as before
+        assertEquals(t, ViewRoute.pick(t, true, a))          // notification after the terminal was last used
+        assertEquals(a, ViewRoute.pick(a, true, t))          // list after the agent screen was last used
+        assertEquals(a, ViewRoute.pick(t, false, t))         // no live terminal on this server
+        assertEquals("terminal:m|t", ViewRoute.route(t, "m|t"))
+        assertEquals("agent:m|t", ViewRoute.route(a, "m|t"))
+        assertEquals(null, SessionView.of("bogus"))
+    }
 }

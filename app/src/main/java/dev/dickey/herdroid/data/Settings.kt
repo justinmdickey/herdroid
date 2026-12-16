@@ -108,7 +108,13 @@ class Settings(private val kv: KeyValueStore) {
         if (what.isNotBlank()) kv.put(LAUNCH_USES + machineId, AgentUse.encode(AgentUse.bump(AgentUse.decode(kv.get(LAUNCH_USES + machineId)), what)).ifEmpty { null })
     }
 
+    /** The view the user last had of one session (key = the encoded machine + terminal id); null for a session never opened. */
+    suspend fun sessionView(ref: String): SessionView? = SessionView.of(kv.get(VIEW + ref))
+
+    suspend fun setSessionView(ref: String, view: SessionView) { kv.put(VIEW + ref, view.key) }
+
     private companion object {
+        const val VIEW = "view:"
         const val LAUNCH_MACHINE = "launch_machine"
         const val LAUNCH_WHAT = "launch_what:"
         const val LAUNCH_DIRS = "launch_dirs:"
