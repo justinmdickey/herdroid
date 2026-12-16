@@ -12,9 +12,9 @@ sealed interface InboxView {
     data class Items(val reporting: List<AgentRow>, val other: List<AgentRow>) : InboxView
 
     companion object {
-        fun of(rows: List<AgentRow>, hasMachines: Boolean, showFinished: Boolean): InboxView {
+        fun of(rows: List<AgentRow>, hasMachines: Boolean, showFinished: Boolean, mode: SortMode = SortMode.Priority): InboxView {
             if (!hasMachines) return NoMachines
-            val g = AgentSort.groups(rows, showFinished)
+            val g = AgentSort.groups(rows, showFinished, mode)
             return if (g.reporting.isEmpty() && g.other.isEmpty()) Empty else Items(g.reporting, g.other)
         }
     }

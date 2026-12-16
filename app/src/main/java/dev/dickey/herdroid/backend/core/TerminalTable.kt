@@ -146,7 +146,7 @@ class TerminalTable {
                 promptKey = if (state == AgentState.Blocked) "${t.statusMs}|${s?.msg.orEmpty()}" else "",
                 seen = seen,
                 seenSync = state != AgentState.None,
-                pinned = t.labels[PINNED_LABEL]?.isNotEmpty() == true,
+                pinned = t.labels[PINNED_LABEL]?.isNotEmpty() == true, pinSync = true,
             )
         }
     }

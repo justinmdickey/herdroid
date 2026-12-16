@@ -58,6 +58,7 @@ fun SessionActionDialogs(row: AgentRow, stage: SessionStage?, onStage: (SessionS
                     Seen.unreadTarget(a)?.let { t ->
                         TextButton(onClick = { dismiss(); scope.launch { val r = actions.setSeen(t); if (!r.ok) say(r.notice ?: "Could not mark it unread") } }) { Text("Mark unread", color = AccentText) }
                     }
+                    if (a.pinSync) TextButton(onClick = { dismiss(); scope.launch { val r = actions.setPinned(!a.pinned); if (!r.ok) say(r.notice ?: "Could not change the pin") } }) { Text(if (a.pinned) "Unpin" else "Pin to top", color = AccentText) }
                     TextButton(onClick = { onStage(SessionStage.Rename) }) { Text("Rename", color = AccentText) }
                     TextButton(onClick = { onStage(SessionStage.End) }) { Text(endLabel(finished), color = MaterialTheme.colorScheme.error) }
                 }

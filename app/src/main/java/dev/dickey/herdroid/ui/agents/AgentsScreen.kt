@@ -21,7 +21,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import dev.dickey.herdroid.backend.SortMode
+import dev.dickey.herdroid.ui.components.IconAction
+import dev.dickey.herdroid.ui.theme.HerdroidIcons
+import dev.dickey.herdroid.ui.theme.Raised
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,9 +78,19 @@ fun AgentsContent(
     machines: List<MachineChip> = emptyList(),
     canFilter: Boolean = false,
     onFilter: ((AgentFilter) -> Unit)? = null,
+    sort: SortMode = SortMode.Priority,
+    onSort: ((SortMode) -> Unit)? = null,
 ) {
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader(if (needsYou > 0) "Agents · $needsYou waiting" else "Agents")
+        var sortMenu by remember { mutableStateOf(false) }
+        ScreenHeader(if (needsYou > 0) "Agents · $needsYou waiting" else "Agents") {
+            if (onSort != null && view is InboxView.Items) Box {
+                IconAction(HerdroidIcons.Sort, "Sort") { sortMenu = true }
+                DropdownMenu(sortMenu, { sortMenu = false }, containerColor = Raised) {
+                    SortMode.entries.forEach { m -> DropdownMenuItem(text = { Text(m.label, color = if (m == sort) AccentText else TextPrimary) }, onClick = { sortMenu = false; onSort(m) }) }
+                }
+            }
+        }
         if (onFilter != null && canFilter) FilterBar(filter, machines, onFilter)
         when (view) {
             InboxView.NoMachines -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -100,7 +120,13 @@ fun AgentsContent(
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = if (onNewSession != null) 88.dp else 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                items(view.reporting, key = { it.ref.encode() }) { AgentCard(it, nowMs, onLongClick = onMore?.let { m -> { m(it) } }) { onOpen(it.ref) } }
+                view.reporting.forEachIndexed { i, r ->
+                    // Grouped: a header at each change of machine, among the unpinned rows (pinned ones lead, above every header).
+                    if (sort == SortMode.Grouped && !r.agent.pinned && (i == 0 || view.reporting[i - 1].agent.pinned || view.reporting[i - 1].machineName != r.machineName)) {
+                        item(key = "machine-" + r.machineName + "-" + i) { Text(r.machineName, color = TextMuted, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp, top = if (i == 0) 4.dp else 8.dp)) }
+                    }
+                    item(key = r.ref.encode()) { AgentCard(r, nowMs, onLongClick = onMore?.let { m -> { m(r) } }) { onOpen(r.ref) } }
+                }
                 if (view.other.isNotEmpty()) {
                     item(key = "other-header") {
                         Text(
@@ -155,7 +181,9 @@ fun AgentCard(row: AgentRow, nowMs: Long, onLongClick: (() -> Unit)? = null, onC
                 Box(Modifier.size(8.dp).clip(CircleShape).background(Accent).semantics { contentDescription = "Unread" })
                 Spacer(Modifier.width(8.dp))
             }
-            Text(a.name, color = TextPrimary, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text(a.name, color = TextPrimary, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            if (a.pinned) Text("Pinned", color = AccentText, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp))
+            Spacer(Modifier.weight(1f))
             Text(Format.ago(nowMs, a.sinceMs), color = TextMuted, fontSize = 12.sp)
         }
         Spacer(Modifier.height(6.dp))

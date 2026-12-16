@@ -66,3 +66,31 @@ class AgentSortTest {
         assertEquals(null, AgentRef.decode("nobar"))
     }
 }
+
+class AgentSortPinTest {
+    private fun row(id: String, state: AgentState, machine: String = "m", pinned: Boolean = false) =
+        AgentRow(Agent(machine, id, id, state = state, sinceMs = 0, pinned = pinned), machine)
+
+    @Test fun `pinned agents go first and keep the usual order among themselves`() {
+        val rows = listOf(row("block", AgentState.Blocked), row("work", AgentState.Working, pinned = true), row("idle", AgentState.Idle, pinned = true), row("err", AgentState.Error))
+        assertEquals(listOf("work", "idle", "block", "err"), AgentSort.groups(rows, false).reporting.map { it.agent.id })
+    }
+
+    @Test fun `pinned quiet terminals lead their group too`() {
+        val rows = listOf(row("a", AgentState.None), row("z", AgentState.None, pinned = true))
+        assertEquals(listOf("z", "a"), AgentSort.groups(rows, false).other.map { it.agent.id })
+    }
+
+    @Test fun `grouped mode orders by machine, then the usual order, pinned still first`() {
+        val rows = listOf(
+            row("b1", AgentState.Idle, "beta"), row("a1", AgentState.Working, "alpha"), row("a2", AgentState.Blocked, "alpha"),
+            row("b2", AgentState.Blocked, "beta"), row("pin", AgentState.Idle, "beta", pinned = true),
+        )
+        assertEquals(listOf("pin", "a2", "a1", "b2", "b1"), AgentSort.groups(rows, false, SortMode.Grouped).reporting.map { it.agent.id })
+    }
+
+    @Test fun `priority mode is today's order`() {
+        val rows = listOf(row("w", AgentState.Working, "a"), row("b", AgentState.Blocked, "z"))
+        assertEquals(listOf("b", "w"), AgentSort.groups(rows, false, SortMode.Priority).reporting.map { it.agent.id })
+    }
+}

@@ -30,6 +30,11 @@ class Settings(private val kv: KeyValueStore) {
 
     suspend fun setResizeNoticeSeen() = kv.put(RESIZE_NOTICE, "1")
 
+    /** How the Agents list is ordered. Priority unless Grouped was chosen. */
+    val sortMode: Flow<dev.dickey.herdroid.backend.SortMode> = kv.flow(SORT_MODE).map { if (it == "grouped") dev.dickey.herdroid.backend.SortMode.Grouped else dev.dickey.herdroid.backend.SortMode.Priority }
+
+    suspend fun setSortMode(m: dev.dickey.herdroid.backend.SortMode) = kv.put(SORT_MODE, if (m == dev.dickey.herdroid.backend.SortMode.Grouped) "grouped" else null)
+
     suspend fun setShowAll(on: Boolean) = kv.put(SHOW_ALL, if (on) "1" else null)
 
     /** Alerts for agents that need you, and the background service that makes them possible. On unless switched off. */
@@ -71,6 +76,7 @@ class Settings(private val kv: KeyValueStore) {
         const val ALERTS_DONE = "alerts_done"
         const val NOTIF_ASKED = "notif_asked"
         const val TERM_FONT = "terminal_font_sp"
+        const val SORT_MODE = "sort_mode"
         const val TERM_VIEW_ONLY = "terminal_view_only"
         const val RESIZE_NOTICE = "resize_notice_seen"
     }

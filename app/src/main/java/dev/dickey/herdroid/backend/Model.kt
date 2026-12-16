@@ -37,6 +37,8 @@ data class Agent(
     val seenSync: Boolean = false,
     /** The shared `herdr.pinned` label is set. */
     val pinned: Boolean = false,
+    /** The server keeps a shared `herdr.pinned` label for this terminal (herdr-core), so Pin and Unpin are offered. */
+    val pinSync: Boolean = false,
 ) {
     val ref: AgentRef get() = AgentRef(machineId, id)
 

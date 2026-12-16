@@ -4,6 +4,9 @@ package dev.dickey.herdroid.backend
  * The inbox order. What needs you comes first: blocked, then errors, then done, then working, then idle, then agents that
  * never reported (those are listed apart, see [groups]). Inside a group the one that changed state most recently is on top; ties by machine, then name, then id.
  */
+/** How the Agents list is ordered: by priority (today's order) or grouped under each machine. */
+enum class SortMode(val label: String) { Priority("Priority"), Grouped("Grouped by machine") }
+
 object AgentSort {
     private fun rank(s: AgentState) = when (s) {
         AgentState.Blocked -> 0
@@ -35,7 +38,7 @@ object AgentSort {
      * live terminals that never reported one (a shell, a program with no Herdr integration) by machine, name and id, then,
      * only when [showFinished], the ended ones. A terminal is in exactly one group.
      */
-    fun groups(rows: List<AgentRow>, showFinished: Boolean): Groups {
+    fun groups(rows: List<AgentRow>, showFinished: Boolean, mode: SortMode = SortMode.Priority): Groups {
         val live = rows.filter { it.agent.live }
         val quiet = Comparator<AgentRow> { a, b ->
             val m = a.machineName.compareTo(b.machineName, ignoreCase = true)
@@ -44,9 +47,13 @@ object AgentSort {
             if (n != 0) n else a.agent.id.compareTo(b.agent.id)
         }
         val finished = if (showFinished) rows.filter { !it.agent.live }.sortedWith(quiet) else emptyList()
+        // Pinned first (`herdr.pinned`), then the usual order; Grouped puts each machine's agents together before that order applies.
+        val byMachine = Comparator<AgentRow> { a, b -> a.machineName.compareTo(b.machineName, ignoreCase = true) }
+        fun pinnedFirst(l: List<AgentRow>) = l.filter { it.agent.pinned } + l.filter { !it.agent.pinned }
+        val reporting = live.filter { it.agent.state != AgentState.None }
         return Groups(
-            reporting = sort(live.filter { it.agent.state != AgentState.None }),
-            other = live.filter { it.agent.state == AgentState.None }.sortedWith(quiet) + finished,
+            reporting = pinnedFirst(if (mode == SortMode.Grouped) reporting.sortedWith(byMachine.then(comparator)) else sort(reporting)),
+            other = pinnedFirst(live.filter { it.agent.state == AgentState.None }.sortedWith(quiet)) + finished,
         )
     }
 
