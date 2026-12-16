@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Agent CLIs that report no status (OpenCode, and 15 others such as Claude Code, Codex, Gemini, Aider, Goose) now show working, needs you and idle, read from their screen, with their logo, instead of sitting under "Other terminals". Where the server reports a status it is still used. See docs/HARNESSES.md.
+- A terminal that has never printed anything no longer leaves the live view on "Connecting…" for ever: after 12 seconds it says so and offers Reconnect. The Undo bar after a swipe sits above the New session button.
+
 ## 0.7.0
 
 - Swipe a session row left to end it: a red End action shows, a tick at the threshold, and an Undo bar for four seconds before the end is actually sent. A refusal brings the row back with the reason.

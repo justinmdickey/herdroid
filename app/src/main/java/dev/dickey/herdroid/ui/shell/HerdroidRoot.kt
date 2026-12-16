@@ -47,6 +47,9 @@ import dev.dickey.herdroid.conn.LinkState
 import dev.dickey.herdroid.data.Machine
 import dev.dickey.herdroid.data.MachineStore
 import dev.dickey.herdroid.ui.agent.AgentRoute
+import dev.dickey.herdroid.backend.AgentProgram
+import dev.dickey.herdroid.backend.InferredStatus
+import dev.dickey.herdroid.backend.ScreenInference
 import dev.dickey.herdroid.ui.agent.AgentActions
 import dev.dickey.herdroid.ui.agent.DelayedEnd
 import dev.dickey.herdroid.ui.agents.AgentFilter
@@ -76,6 +79,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private const val MAX_PREVIEWS = 8
+private const val MAX_READINGS = 16
 
 private enum class Tab(val label: String, val icon: ImageVector) {
     Agents("Agents", HerdroidIcons.Agents), Machines("Machines", HerdroidIcons.Machines), Settings("Settings", HerdroidIcons.Settings)
@@ -167,7 +171,22 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
     var fMachine by rememberSaveable { mutableStateOf<String?>(null) }
     val filter = AgentFilter(fQuery, fNeeds, fMachine)
     val sortMode by c.settings.sortMode.collectAsState(initial = dev.dickey.herdroid.backend.SortMode.Priority)
-    val view = InboxView.of(filter.apply(rows), hasMachines = machines.isNotEmpty(), showFinished = showAll, mode = sortMode)
+    // Terminals that report no status: what their screen shows (an agent CLI's footer or prompt), read while the list is up.
+    val readings = remember { mutableStateMapOf<AgentRef, Pair<AgentProgram, ScreenInference.Inferred>>() }
+    val silent = rows.filter { InferredStatus.wantsScreen(it) }.map { it.agent }.take(MAX_READINGS)
+    LaunchedEffect(silent.map { it.ref }, tab) {
+        while (tab == Tab.Agents && silent.isNotEmpty()) {
+            for (a in silent) {
+                val b = c.connections.backend(a.machineId) ?: continue
+                runCatching { b.readScreen(a.id) }.onSuccess { sc ->
+                    val x = InferredStatus.read(a, sc.text)
+                    if (x != null) readings[a.ref] = x else readings.remove(a.ref)
+                }
+            }
+            delay(6_000)
+        }
+    }
+    val view = InboxView.of(filter.apply(InferredStatus.overlay(rows, readings)), hasMachines = machines.isNotEmpty(), showFinished = showAll, mode = sortMode)
     // The last screen line of the quiet terminals (the few the list shows), refreshed while the Agents tab is up.
     val previews = remember { mutableStateMapOf<String, String>() }
     val quiet = (view as? InboxView.Items)?.other.orEmpty().filter { it.agent.live }.take(MAX_PREVIEWS).map { it.ref }
@@ -248,7 +267,7 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
                 Tab.Settings -> SettingsRoute(onShowKey = { pushed = "key" })
             }
             if (tab == Tab.Agents && view is InboxView.Items) NewSessionFab(Modifier.align(Alignment.BottomEnd).padding(16.dp)) { pushed = "new" }
-            androidx.compose.material3.SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp))
+            androidx.compose.material3.SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = if (tab == Tab.Agents && view is InboxView.Items) 88.dp else 8.dp))
         }
         BottomBar(tab, needsYou = AgentSort.needsYou(rows)) { tab = it }
     }

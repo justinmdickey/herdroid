@@ -1,0 +1,6 @@
+  line 0 of the conversation
+  line 1 of the conversation
+  line 2 of the conversation
+
+  Ask anything... "Fix a TODO in the codebase"
+  ctrl+p commands   tab agents

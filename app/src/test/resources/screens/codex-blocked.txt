@@ -1,0 +1,7 @@
+  line 0 of the conversation
+  line 1 of the conversation
+  line 2 of the conversation
+
+Would you like to run the following command?
+  $ rm -rf build
+› 1. Yes, proceed (y)

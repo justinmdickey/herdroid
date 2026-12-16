@@ -1,0 +1,7 @@
+  line 0 of the conversation
+  line 1 of the conversation
+  line 2 of the conversation
+
+Do you want to proceed?
+❯ 1. Yes
+  2. No, and tell Claude what to do differently

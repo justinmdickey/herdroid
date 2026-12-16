@@ -1,0 +1,7 @@
+  line 0 of the conversation
+  line 1 of the conversation
+  line 2 of the conversation
+
+  △ Permission required
+  Edit src/main.go
+  Allow once   Allow always   Reject

@@ -18,7 +18,7 @@ object BrandColors {
         // Chosen by Herdroid for monograms.
         AgentProgram.Codex to 0xFF10A37F.toInt(), AgentProgram.Pi to 0xFF7C5CFF.toInt(), AgentProgram.Omp to 0xFF9B5CF6.toInt(),
         AgentProgram.Copilot to 0xFF6E40C9.toInt(), AgentProgram.Hermes to 0xFFC2773A.toInt(), AgentProgram.Aider to 0xFF2E9E4F.toInt(),
-        AgentProgram.Goose to 0xFF3D7EAA.toInt(), AgentProgram.Amp to 0xFFD9467A.toInt(), AgentProgram.Droid to 0xFFB5651D.toInt(),
+        AgentProgram.Crush to 0xFFE0457B.toInt(), AgentProgram.Goose to 0xFF3D7EAA.toInt(), AgentProgram.Amp to 0xFFD9467A.toInt(), AgentProgram.Droid to 0xFFB5651D.toInt(),
         AgentProgram.Grok to 0xFF5B6770.toInt(), AgentProgram.Kiro to 0xFF8A4FFF.toInt(), AgentProgram.Kilo to 0xFFB8A400.toInt(),
         AgentProgram.Devin to 0xFF1F8F8A.toInt(), AgentProgram.Antigravity to 0xFF3B6FD4.toInt(), AgentProgram.Mastra to 0xFF2F8F5B.toInt(),
         AgentProgram.Qoder to 0xFF2563EB.toInt(), AgentProgram.Letta to 0xFF7A8C2A.toInt(), AgentProgram.Maki to 0xFFC24E4E.toInt(),
