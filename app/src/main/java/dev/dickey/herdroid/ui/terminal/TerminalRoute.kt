@@ -41,7 +41,7 @@ private const val CTRL = 4 // libvterm's VTERM_MOD_CTRL
 
 /** The full-screen live terminal of one agent: attaches at the view's cell size and keeps it in step. */
 @Composable
-fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)? = null) {
+fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)? = null, onHop: (AgentRef) -> Unit = {}) {
     val c = LocalContainer.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -62,6 +62,8 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)
     // The reply is shared with the agent screen: one draft per agent, one send path (terminal.send / pane.send_input) and its guard.
     val reply = dev.dickey.herdroid.ui.agent.rememberReplyState(ref, actions, { row?.agent?.state == dev.dickey.herdroid.backend.AgentState.Blocked })
     var composing by rememberSaveable(ref) { mutableStateOf(false) }
+    var keysShown by rememberSaveable { mutableStateOf(true) }
+    var typeInTerminal by rememberSaveable { mutableStateOf(false) }
     val pasteMode = remember { BracketedPaste.Mode() }
     var selection by remember { mutableStateOf<SelectionController?>(null) }
     val holder = remember { arrayOfNulls<TerminalPump>(1) }
@@ -111,7 +113,13 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)
     if (composing) dev.dickey.herdroid.ui.agent.ComposeSheet(row?.agent?.name ?: "Reply", reply, state == TermState.Live, onClose = { composing = false })
 
     TerminalContent(
-        TerminalUi(row?.agent?.name ?: "Terminal", row?.machineName, state, ctrl, fontSp, canCopy = true, viewOnly = canView && !control, canSwitch = canView, agent = row?.agent, showResizeNotice = control && !noticeSeen, scrolledUp = scrollHandle.scrolledUp, hasDraft = reply.draft.isNotBlank()),
+        TerminalUi(row?.agent?.name ?: "Terminal", row?.machineName, state, ctrl, fontSp, canCopy = true, viewOnly = canView && !control, canSwitch = canView, agent = row?.agent, showResizeNotice = control && !noticeSeen, scrolledUp = scrollHandle.scrolledUp, hasDraft = reply.draft.isNotBlank(),
+            composer = ComposerUi(
+                draft = reply.draft, connected = state == TermState.Live, working = row?.agent?.state == dev.dickey.herdroid.backend.AgentState.Working,
+                sending = reply.sending, notice = reply.notice, needsForce = reply.needsForce, keysShown = keysShown, typeInTerminal = typeInTerminal,
+                chips = hopChips(rows), current = ref,
+            ),
+        ),
         TerminalCallbacks(
             onBack = onBack,
             onKey = { k ->
@@ -146,6 +154,11 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)
             onAgentScreen = onAgentScreen,
             onJumpToBottom = { scrollHandle.jumpToBottom() },
             onCompose = { composing = true },
+            composer = ComposerCallbacks(
+                onDraft = reply::onDraft, onSend = { reply.send(false) }, onSendAnyway = { reply.send(true) }, onStop = reply::stop,
+                onDismissNotice = reply::dismissNotice, onExpand = { composing = true },
+                onToggleKeys = { keysShown = !keysShown }, onToggleTyping = { typeInTerminal = !typeInTerminal }, onHop = onHop,
+            ),
         ),
     ) {
         // Pinching inside the view zooms for this visit; A- / A+ above is the saved setting.
@@ -161,8 +174,8 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)
                 backgroundColor = Color(TerminalPalette.BACKGROUND),
                 foregroundColor = Color(TerminalPalette.FOREGROUND),
                 selectionBackgroundColor = Color(TerminalPalette.SELECTION),
-                keyboardEnabled = !(canView && !control),
-                showSoftKeyboard = !(canView && !control),
+                keyboardEnabled = typeInTerminal && !(canView && !control),
+                showSoftKeyboard = typeInTerminal && !(canView && !control),
                 modifierManager = modifiers,
                 onSelectionControllerAvailable = { selection = it },
                 onHyperlinkClick = {},

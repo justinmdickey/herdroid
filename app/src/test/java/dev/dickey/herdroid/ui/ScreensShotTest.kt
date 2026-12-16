@@ -224,6 +224,26 @@ class ScreensShotTest {
         shot("machines") { MachinesContent(ms, st, onOpen = {}, onAdd = {}, onExitDemo = null) }
     }
 
+    @Test fun terminalComposer() = with(rule) {
+        val rows = demoRows().take(3)
+        val ui = dev.dickey.herdroid.ui.terminal.TerminalUi(
+            "build", "Laptop", dev.dickey.herdroid.ui.terminal.TermState.Live, agent = rows[0].agent,
+            composer = dev.dickey.herdroid.ui.terminal.ComposerUi(draft = "Fix the failing test\nthen run the suite", working = false, chips = rows, current = rows[0].ref),
+        )
+        shot("terminal-composer") { dev.dickey.herdroid.ui.terminal.TerminalContent(ui, dev.dickey.herdroid.ui.terminal.TerminalCallbacks()) { } }
+        onNodeWithContentDescription("Send").assertExists(); Unit
+    }
+
+    @Test fun terminalComposerStop() = with(rule) {
+        val rows = demoRows().take(3)
+        val ui = dev.dickey.herdroid.ui.terminal.TerminalUi(
+            "build", "Laptop", dev.dickey.herdroid.ui.terminal.TermState.Live, agent = rows[0].agent,
+            composer = dev.dickey.herdroid.ui.terminal.ComposerUi(working = true, keysShown = false, chips = rows, current = rows[1].ref),
+        )
+        shot("terminal-composer-stop") { dev.dickey.herdroid.ui.terminal.TerminalContent(ui, dev.dickey.herdroid.ui.terminal.TerminalCallbacks()) { } }
+        onNodeWithContentDescription("Stop the agent").assertExists(); Unit
+    }
+
     @Test fun machinesEmpty() = with(rule) {
         shot("machines-empty") { MachinesContent(emptyList(), emptyMap(), onOpen = {}, onAdd = {}, onExitDemo = null) }
     }

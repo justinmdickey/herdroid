@@ -127,7 +127,9 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
                 // A session just started from the New session screen goes back to the list, not to an agent screen it never visited.
                 val back = { if (liveFromNew == r.encode()) { liveFromNew = null; pushed = null } else pushed = "agent:" + r.encode() }
                 BackHandler { back() }
-                dev.dickey.herdroid.ui.terminal.TerminalRoute(r, onBack = { back() }, onAgentScreen = { liveFromNew = null; pushed = "agent:" + r.encode() })
+                androidx.compose.runtime.key(r.encode()) {
+                    dev.dickey.herdroid.ui.terminal.TerminalRoute(r, onBack = { back() }, onAgentScreen = { liveFromNew = null; pushed = "agent:" + r.encode() }, onHop = { h -> liveFromNew = null; pushed = "terminal:" + h.encode() })
+                }
             } ?: run { pushed = null }
             p.startsWith("machine:") -> KeptForm(formState, p) {
                 MachineEditScreen(p.removePrefix("machine:").takeIf { it != "new" }, onBack = { formState.removeState(p); pushed = null }, onShowKey = { formRoute = p; pushed = "key" })

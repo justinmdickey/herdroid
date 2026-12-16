@@ -56,6 +56,14 @@ class ReplyState(
 
     fun dismissNotice() { notice = null; needsForce = false }
 
+    /** The Stop button: the server's stop key (herdr-core `terminal.interrupt`: Esc when the program reports status, else Ctrl+C). Does not touch the draft. */
+    fun stop() {
+        scope.launch {
+            val r = actions.interrupt()
+            if (!r.ok) { notice = r.notice; needsForce = false }
+        }
+    }
+
     /** Sends the draft and Enter, through the guard. A second tap while one is in flight does nothing. */
     fun send(force: Boolean) {
         if (sending) return

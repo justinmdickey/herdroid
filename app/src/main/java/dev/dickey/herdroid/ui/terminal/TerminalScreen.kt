@@ -69,6 +69,8 @@ data class TerminalUi(
     val scrolledUp: Boolean = false,
     /** A reply is saved for this agent (typed in the compose sheet, here or on the agent screen). */
     val hasDraft: Boolean = false,
+    /** The composer under the terminal. Null = none (the older callers). */
+    val composer: ComposerUi? = null,
 )
 
 class TerminalCallbacks(
@@ -88,6 +90,7 @@ class TerminalCallbacks(
     val onJumpToBottom: () -> Unit = {},
     /** Open the compose sheet: a full-height editor for a long reply, sent as one paste plus Enter. */
     val onCompose: () -> Unit = {},
+    val composer: ComposerCallbacks = ComposerCallbacks(),
 )
 
 /** Stateless layout: header, the terminal view in [terminal], a status line, the extra-keys row. */
@@ -100,7 +103,7 @@ fun TerminalContent(ui: TerminalUi, cb: TerminalCallbacks, terminal: @Composable
             if (ui.canCopy) IconAction(HerdroidIcons.Copy, "Copy selection", onClick = cb.onCopy)
             cb.onAgentScreen?.let { IconAction(HerdroidIcons.Text, "Agent screen", onClick = it) }
         }
-        ui.agent?.let { AgentStrip(it, ui.state == TermState.Live, ui.hasDraft, cb) }
+        ui.agent?.let { AgentStrip(it, ui.state == TermState.Live, ui.hasDraft, ui.composer != null, cb) }
         if (ui.canSwitch || ui.showResizeNotice) ModeBar(ui.viewOnly, ui.canSwitch, ui.showResizeNotice, cb)
         Box(Modifier.weight(1f).fillMaxWidth().background(Color(TerminalPalette.BACKGROUND))) {
             terminal()
@@ -117,7 +120,7 @@ fun TerminalContent(ui: TerminalUi, cb: TerminalCallbacks, terminal: @Composable
                 is TermState.Failed -> Status(s.message, cb.onReconnect, Modifier.align(Alignment.BottomCenter), error = true)
             }
         }
-        Row(
+        if (ui.composer?.keysShown != false) Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -125,6 +128,7 @@ fun TerminalContent(ui: TerminalUi, cb: TerminalCallbacks, terminal: @Composable
                 if (k == ExtraKey.Ctrl) CtrlChip(ui.ctrlOn) { cb.onKey(k) } else KeyChip(k.label, enabled = ui.state == TermState.Live && !ui.viewOnly) { cb.onKey(k) }
             }
         }
+        ui.composer?.let { Composer(it, cb.composer) }
     }
 }
 
@@ -171,13 +175,13 @@ private fun Status(text: String, action: (() -> Unit)?, modifier: Modifier, erro
 
 /** What the agent is doing and, when it asks for permission, Approve and Deny: the strip that makes the terminal the main view. */
 @Composable
-private fun AgentStrip(a: dev.dickey.herdroid.backend.Agent, connected: Boolean, hasDraft: Boolean, cb: TerminalCallbacks) {
+private fun AgentStrip(a: dev.dickey.herdroid.backend.Agent, connected: Boolean, hasDraft: Boolean, hasComposer: Boolean, cb: TerminalCallbacks) {
     val body = if (a.state == AgentState.Blocked || a.state == AgentState.Error) a.message.ifBlank { a.task } else a.task
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             StatePill(Format.stateLabel(a), stateColor(a.state))
             if (body.isNotBlank()) Text(body, color = TextPrimary, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 2, modifier = Modifier.weight(1f)) else Spacer(Modifier.weight(1f))
-            Text(
+            if (!hasComposer) Text(
                 if (hasDraft) "Reply (draft)" else "Reply", color = if (connected) AccentText else TextMuted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.then(if (connected) Modifier.clickable(onClick = cb.onCompose) else Modifier).defaultMinSize(minHeight = 40.dp).padding(start = 4.dp).padding(vertical = 10.dp),
             )

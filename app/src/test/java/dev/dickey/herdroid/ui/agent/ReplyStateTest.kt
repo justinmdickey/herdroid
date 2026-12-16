@@ -32,7 +32,9 @@ private class SendProbe(var blocked: Boolean = false) : HerdrBackend {
         return if (blocked && !force) SendResult.Refused("blocked") else SendResult.Sent
     }
     override suspend fun sendKeys(id: String, keys: List<String>) {}
-    override suspend fun interrupt(id: String) {}
+    var interrupts = 0
+    var interruptFails = false
+    override suspend fun interrupt(id: String) { interrupts++; if (interruptFails) throw dev.dickey.herdroid.backend.RpcFailure("denied", "not allowed") }
     override suspend fun startAgent(spec: StartSpec) = "x"
     override suspend fun kill(id: String) {}
 }
@@ -70,6 +72,20 @@ class ReplyStateTest {
         val other = ReplyState(this, ref, drafts, AgentActions({ SendProbe() }, "t1"), { false })
         other.restore(drafts.load(ref))
         assertEquals(r.draft, other.draft)
+    }
+
+    @Test fun `stop interrupts the agent and leaves the draft alone`() = runTest {
+        val b = SendProbe()
+        val r = ReplyState(this, ref, DraftStore(MemoryKv()), AgentActions({ b }, "t1"), { false })
+        r.restore(""); r.onDraft("half a thought"); r.stop(); runCurrent()
+        assertEquals(1, b.interrupts); assertEquals("half a thought", r.draft); assertEquals(null, r.notice)
+    }
+
+    @Test fun `a refused stop says why`() = runTest {
+        val b = SendProbe().also { it.interruptFails = true }
+        val r = ReplyState(this, ref, DraftStore(MemoryKv()), AgentActions({ b }, "t1"), { false })
+        r.restore(""); r.stop(); runCurrent()
+        assertEquals("not allowed", r.notice)
     }
 
     @Test fun `a blank draft sends nothing and typing clears the notice`() = runTest {

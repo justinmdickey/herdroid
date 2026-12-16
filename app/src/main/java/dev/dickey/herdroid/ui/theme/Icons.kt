@@ -60,6 +60,10 @@ object HerdroidIcons {
     /** A prompt in a window: the live terminal entry. */
     val Terminal = line("M4 5h16v14H4zM7 10l3 2-3 2M12 15h4")
     val Text = line("M4 6h16M4 12h16M4 18h10")
+    /** A filled square: stop the agent's turn. */
+    val Stop = solid("M7 7h10v10H7z")
+    /** A keyboard: type straight into the terminal. */
+    val Keyboard = line("M3 6h18v12H3zM7 10h.01M11 10h.01M15 10h.01M7 14h10", strokeWidth = 2f)
     val Sort = line("M4 7h16M7 12h10M10 17h4")
     val More = solid(
         "M12 3.4a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2zM12 10.4a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2z" +

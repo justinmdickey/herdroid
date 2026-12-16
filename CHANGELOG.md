@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A better reply box on the live terminal. A rounded field is docked under the terminal: it grows to six lines, Send (the up arrow) sends the whole text as one paste plus Enter, and while the agent is working with nothing typed the same button becomes Stop, which presses the stop key (Esc for an agent that reports a status, such as Claude Code and Pi; Ctrl+C for a plain shell). The terminal shrinks above it and the keyboard lifts both, so output is never covered. Under the field, a keyboard toggle (type straight into the terminal, as before) and a Keys toggle for the quick-keys row, and a full-height editor button. A row of chips with a coloured status dot and the name of each live session lets you hop between agents without going back; every agent keeps its own draft. On the Herdr terminal app Stop now presses Esc for an agent too (it used Ctrl+C before).
 - A machine whose sessions would stop when the last login ends now says so on the Machines screen, with the one command that fixes it (`sudo loginctl enable-linger`) and a Copy command button. Shown only when herdr-core says lingering is off; nothing is shown when it is on or unknown. Not shown on the Herdr terminal app, which does not report this.
 
 ## 0.4.0

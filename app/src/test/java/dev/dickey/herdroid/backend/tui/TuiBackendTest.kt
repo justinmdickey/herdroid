@@ -185,10 +185,16 @@ class TuiBackendTest {
         val r = Rig(this); r.pane(FakePane("w1:p1", "idle", screen = "hello screen")); r.settle()
         assertEquals("hello screen", r.backend.readScreen("w1:p1").text)
         r.backend.interrupt("w1:p1")
-        assertEquals("ctrl+c", r.server.sent("pane.send_keys").single()["keys"]!!.jsonArray.single().jsonPrimitive.content)
+        assertEquals("a pane that reports a status is stopped with Esc, like herdr-core's terminal.interrupt", "esc", r.server.sent("pane.send_keys").single()["keys"]!!.jsonArray.single().jsonPrimitive.content)
         assertEquals("w2:p1", r.backend.startAgent(StartSpec(StartWhat.Line("claude"), cwd = "/work")))
         r.backend.kill("w1:p1")
         assertEquals("w1:p1", r.server.sent("pane.close").single()["pane_id"]!!.jsonPrimitive.content)
+    }
+
+    @Test fun `a plain shell pane is interrupted with ctrl+c`() = runTest {
+        val r = Rig(this); r.pane(FakePane("w1:p1", "unknown", agent = null)); r.settle()
+        r.backend.interrupt("w1:p1")
+        assertEquals("ctrl+c", r.server.sent("pane.send_keys").single()["keys"]!!.jsonArray.single().jsonPrimitive.content)
     }
 
     @Test fun `cancelling the backend closes every channel it opened`() = runTest {

@@ -241,7 +241,14 @@ class TuiBackend(
         })
     }
 
-    override suspend fun interrupt(id: String) = sendKeys(id, listOf("ctrl+c"))
+    /**
+     * The stop key, chosen the way herdr-core's `terminal.interrupt` does ("esc if it reports status, else ctrl+c"): an agent
+     * that reports a status is stopped with Esc (Claude Code and Pi stop a turn on Esc), a plain shell gets Ctrl+C.
+     */
+    override suspend fun interrupt(id: String) {
+        val reports = _agents.value.firstOrNull { it.id == id }?.let { it.app.isNotEmpty() || it.state != dev.dickey.herdroid.backend.AgentState.None } ?: false
+        sendKeys(id, listOf(if (reports) "esc" else "ctrl+c"))
+    }
 
     /** Reads the screen again at the moment of the tap, so the key matches the prompt that is there now. */
     override suspend fun approve(id: String) {
