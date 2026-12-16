@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Dragging the terminal always does something. Full-screen programs (Claude Code, OpenCode, Pi, vim) have no scrollback of their own, so a drag now scrolls them for you: mouse-wheel events if the program asked for the mouse, Page Up and Page Down if not. Plain shells keep their own scrollback. Fixes #76.
 - Real logos for the agent CLIs. Pi, Copilot, Claude Code, goose, Amp, Droid, Kiro, Kilo and Antigravity get their own marks instead of letters, and OpenHands, Continue, Mistral Vibe (`vibe`) and Auggie are recognised with theirs. Codex, Aider, Crush, Grok and Hermes keep a letter tile (no usable logo file). New session now looks for about 25 agent CLIs on the machine, with resume flags for Crush, Kilo, OpenHands, Vibe, Grok, Antigravity and Continue. Status from the screen for Crush, Kilo, OpenHands, Vibe, Grok, Antigravity and Continue where their source shows the wording. Refs #72.
 
 ## 0.16.1

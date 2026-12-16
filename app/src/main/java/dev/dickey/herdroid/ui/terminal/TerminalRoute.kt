@@ -79,6 +79,8 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)
     var keysShown by rememberSaveable { mutableStateOf(true) }
     var typeInTerminal by rememberSaveable { mutableStateOf(false) }
     val pasteMode = remember { BracketedPaste.Mode() }
+    val screenModes = remember { ScreenModes() }
+    val density = androidx.compose.ui.platform.LocalDensity.current
     var selection by remember { mutableStateOf<SelectionController?>(null) }
     val holder = remember { arrayOfNulls<TerminalPump>(1) }
     val modifiers = remember {
@@ -107,7 +109,7 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)
                 val b = c.connections.backend(ref.machineId) ?: throw LinkLost("Not connected")
                 b.attach(ref.agentId, cols, rws, control = control || !b.canView(ref.agentId))
             },
-            sink = { pasteMode.feed(it); runCatching { emulator.writeInput(ReplayFix.patch(it)) } },
+            sink = { pasteMode.feed(it); screenModes.feed(it); runCatching { emulator.writeInput(ReplayFix.patch(it)) } },
             stillAlive = { c.connections.rows.value.firstOrNull { it.ref == ref }?.agent?.live == true },
         ).also { holder[0] = it }
     }
@@ -171,6 +173,9 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)
             onAgentScreen = onAgentScreen,
             onRename = if (row != null) ({ stage = dev.dickey.herdroid.ui.agent.SessionStage.Rename }) else null,
             onJumpToBottom = { scrollHandle.jumpToBottom() },
+            altScreen = { screenModes.alternate },
+            scrollStepPx = { WheelScroll.stepPx(screenModes, with(density) { (fontSp * 1.4f).sp.toPx() }) },
+            onScrollSteps = { n -> val d = emulator.dimensions; holder[0]?.write(WheelScroll.encode(screenModes, n, d.columns / 2 + 1, d.rows / 2 + 1)) },
             onCompose = { composing = true },
             composer = ComposerCallbacks(
                 onDraft = reply::onDraft, onSend = { reply.send(false) }, onSendAnyway = { reply.send(true) }, onStop = reply::stop,

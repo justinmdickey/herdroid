@@ -108,6 +108,10 @@ class TerminalCallbacks(
     /** Opens the rename dialog. Null hides the item. */
     val onRename: (() -> Unit)? = null,
     val onJumpToBottom: () -> Unit = {},
+    /** True while the program is on the alternate screen: vertical drags become wheel events or Page keys instead of local scrolling. */
+    val altScreen: () -> Boolean = { false },
+    val scrollStepPx: () -> Float = { 40f },
+    val onScrollSteps: (Int) -> Unit = {},
     /** Open the compose sheet: a full-height editor for a long reply, sent as one paste plus Enter. */
     val onCompose: () -> Unit = {},
     val composer: ComposerCallbacks = ComposerCallbacks(),
@@ -159,7 +163,7 @@ fun TerminalContent(ui: TerminalUi, cb: TerminalCallbacks, pill: @Composable () 
         if (strip != null) AgentStrip(strip, ui.state == TermState.Live, ui.hasDraft, ui.composer != null, cb, watching)
         else if (watching != null) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) { watching() }
         Box(
-            Modifier.weight(1f).fillMaxWidth().background(Color(TerminalPalette.BACKGROUND)).padding(horizontal = 8.dp).pinchToZoom(cb.onSmaller, cb.onLarger).pointerInput(ui.viewOnly) {
+            Modifier.weight(1f).fillMaxWidth().background(Color(TerminalPalette.BACKGROUND)).padding(horizontal = 8.dp).pinchToZoom(cb.onSmaller, cb.onLarger).altScreenScroll({ cb.altScreen() && !ui.viewOnly }, cb.scrollStepPx, cb.onScrollSteps).pointerInput(ui.viewOnly) {
                 // Watching: a tap offers to take control. Looks at the tap without consuming it, so scrolling and selecting still work.
                 if (ui.viewOnly) awaitPointerEventScope { while (true) {
                     val down = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.pressed } ?: continue
