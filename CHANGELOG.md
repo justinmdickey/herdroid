@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The paperclip opens a small sheet: Photos (the system photo picker, up to five, no permission needed), Files, Camera, and Paste image when you have copied one. Several picks upload one after another and all their paths land in the draft. Fixes #78.
+
 ## 0.17.0
 
 - Dragging the terminal always does something. Full-screen programs (Claude Code, OpenCode, Pi, vim) have no scrollback of their own, so a drag now scrolls them for you: mouse-wheel events if the program asked for the mouse, Page Up and Page Down if not. Plain shells keep their own scrollback. Fixes #76.

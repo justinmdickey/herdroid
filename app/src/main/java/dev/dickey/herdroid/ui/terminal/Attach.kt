@@ -3,7 +3,17 @@ package dev.dickey.herdroid.ui.terminal
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
+import java.io.File
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.defaultMinSize
@@ -55,26 +65,31 @@ fun rememberAttach(machineId: String, onPath: (String) -> Unit): Attach {
     var ui by remember { mutableStateOf(AttachUi()) }
     var job by remember { mutableStateOf<Job?>(null) }
 
-    fun start(uri: Uri) {
+    /** Uploads each picked item in turn and adds all the paths to the draft in one go (one draft write: no stale-draft overwrites). */
+    fun start(uris: List<Uri>) {
+        if (uris.isEmpty()) return
         ui = AttachUi(busy = true)
         job = c.scope.launch {
             try {
                 val resolver = context.contentResolver
-                var display: String? = null
-                var size = -1L
-                runCatching {
-                    resolver.query(uri, null, null, null, null)?.use { q ->
-                        if (q.moveToFirst()) {
-                            q.getColumnIndex(OpenableColumns.DISPLAY_NAME).takeIf { it >= 0 }?.let { display = q.getString(it) }
-                            q.getColumnIndex(OpenableColumns.SIZE).takeIf { it >= 0 }?.let { size = q.getLong(it) }
+                val backend = c.connections.awaitBackend(machineId) ?: throw dev.dickey.herdroid.backend.LinkLost("Not connected")
+                val paths = ArrayList<String>()
+                for (uri in uris) {
+                    var display: String? = null
+                    var size = -1L
+                    runCatching {
+                        resolver.query(uri, null, null, null, null)?.use { q ->
+                            if (q.moveToFirst()) {
+                                q.getColumnIndex(OpenableColumns.DISPLAY_NAME).takeIf { it >= 0 }?.let { display = q.getString(it) }
+                                q.getColumnIndex(OpenableColumns.SIZE).takeIf { it >= 0 }?.let { size = q.getLong(it) }
+                            }
                         }
                     }
+                    val name = Attachment.remoteName(display, System.currentTimeMillis() + paths.size, resolver.getType(uri))
+                    val input = resolver.openInputStream(uri) ?: throw IllegalStateException("Could not read that file.")
+                    paths += backend.upload(Attachment.DIR, name, input) { sent -> ui = AttachUi(busy = true, percent = uploadPercent(sent, size)) }
                 }
-                val name = Attachment.remoteName(display, System.currentTimeMillis(), resolver.getType(uri))
-                val input = resolver.openInputStream(uri) ?: throw IllegalStateException("Could not read that file.")
-                val backend = c.connections.awaitBackend(machineId) ?: throw dev.dickey.herdroid.backend.LinkLost("Not connected")
-                val path = backend.upload(Attachment.DIR, name, input) { sent -> ui = AttachUi(busy = true, percent = uploadPercent(sent, size)) }
-                withContext(Dispatchers.Main) { onPath(path); ui = AttachUi() }
+                withContext(Dispatchers.Main) { onPath(paths.joinToString(" ")); ui = AttachUi() }
             } catch (e: CancellationException) {
                 ui = AttachUi()
                 throw e
@@ -84,8 +99,64 @@ fun rememberAttach(machineId: String, onPath: (String) -> Unit): Attach {
         }
     }
 
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> if (uri != null) start(uri) }
-    return Attach(ui, onTap = { if (ui.busy) job?.cancel() else picker.launch("*/*") }, dismissError = { ui = ui.copy(error = null) })
+    var sheet by remember { mutableStateOf(false) }
+    var cameraUri by remember { mutableStateOf<Uri?>(null) }
+    val photos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_PICKS)) { uris -> start(uris) }
+    val files = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> start(uris) }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> cameraUri?.takeIf { ok }?.let { start(listOf(it)) }; cameraUri = null }
+    if (sheet) {
+        val clip = remember(sheet) { clipboardImage(context) }
+        AttachSheet(
+            hasClipboardImage = clip != null,
+            onPhotos = { sheet = false; photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+            onFiles = { sheet = false; files.launch(arrayOf("*/*")) },
+            onCamera = {
+                sheet = false
+                runCatching {
+                    val dir = File(context.cacheDir, "attach").apply { mkdirs() }
+                    val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", File(dir, "photo-${System.currentTimeMillis()}.jpg"))
+                    cameraUri = uri; camera.launch(uri)
+                }.onFailure { ui = AttachUi(error = "Could not open the camera.") }
+            },
+            onPaste = { sheet = false; clip?.let { start(listOf(it)) } },
+            onDismiss = { sheet = false },
+        )
+    }
+    return Attach(ui, onTap = { if (ui.busy) job?.cancel() else sheet = true }, dismissError = { ui = ui.copy(error = null) })
+}
+
+internal const val MAX_PICKS = 5
+
+/** The image on the clipboard, if there is one (a content URI with an image type). */
+internal fun clipboardImage(context: android.content.Context): Uri? = runCatching {
+    val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+    val clip = cm.primaryClip ?: return null
+    val item = clip.getItemAt(0)?.uri ?: return null
+    val type = context.contentResolver.getType(item) ?: clip.description.getMimeType(0)
+    item.takeIf { type?.startsWith("image/") == true }
+}.getOrNull()
+
+/** Four ways in: the photo picker (no permission), any file, the camera, or the image on the clipboard. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+internal fun AttachSheet(hasClipboardImage: Boolean, onPhotos: () -> Unit, onFiles: () -> Unit, onCamera: () -> Unit, onPaste: () -> Unit, onDismiss: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = dev.dickey.herdroid.ui.theme.Raised) {
+        Column(Modifier.padding(bottom = 24.dp)) {
+            Text("Attach", color = dev.dickey.herdroid.ui.theme.TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+            SheetRow("Photos", "Pick up to $MAX_PICKS from your gallery", onPhotos)
+            SheetRow("Files", "Any file on this phone", onFiles)
+            SheetRow("Camera", "Take a photo now", onCamera)
+            if (hasClipboardImage) SheetRow("Paste image", "The image you copied", onPaste)
+        }
+    }
+}
+
+@Composable
+private fun SheetRow(title: String, sub: String, onClick: () -> Unit) {
+    Column(Modifier.fillMaxWidth().clickable(onClick = onClick).semantics { role = Role.Button; contentDescription = title }.padding(horizontal = 20.dp, vertical = 12.dp)) {
+        Text(title, color = dev.dickey.herdroid.ui.theme.TextPrimary, fontSize = 16.sp)
+        Text(sub, color = TextSecondary, fontSize = 13.sp)
+    }
 }
 
 /** The paperclip: tap to pick a file; while uploading it shows the progress and a tap cancels. */
