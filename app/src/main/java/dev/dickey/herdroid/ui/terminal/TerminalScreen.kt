@@ -10,6 +10,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.border
@@ -97,21 +102,58 @@ class TerminalCallbacks(
 @Composable
 fun TerminalContent(ui: TerminalUi, cb: TerminalCallbacks, terminal: @Composable () -> Unit) {
     Column(Modifier.fillMaxSize().background(Background)) {
+        var menu by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+        var askControl by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
         ScreenHeader(ui.title, ui.subtitle, onBack = cb.onBack) {
+            if (ui.viewOnly) Text(
+                "Watching · tap to take control", color = AccentText, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2,
+                modifier = Modifier.widthIn(max = 96.dp).padding(end = 4.dp).clip(RoundedCornerShape(10.dp)).background(Raised).clickable(onClick = cb.onTakeControl).padding(horizontal = 8.dp, vertical = 5.dp),
+            )
             Text("A−", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable(onClick = cb.onSmaller).defaultMinSize(minWidth = 40.dp, minHeight = 48.dp).padding(top = 12.dp))
             Text("A+", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable(onClick = cb.onLarger).defaultMinSize(minWidth = 40.dp, minHeight = 48.dp).padding(top = 12.dp))
             if (ui.canCopy) IconAction(HerdroidIcons.Copy, "Copy selection", onClick = cb.onCopy)
             cb.onAgentScreen?.let { IconAction(HerdroidIcons.Text, "Agent screen", onClick = it) }
+            if (ui.canSwitch) Box {
+                IconAction(HerdroidIcons.More, "More", onClick = { menu = true })
+                androidx.compose.material3.DropdownMenu(menu, { menu = false }, containerColor = Raised) {
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { Text(if (ui.viewOnly) "Take control" else "Watch only", color = TextPrimary) },
+                        onClick = { menu = false; if (ui.viewOnly) cb.onTakeControl() else cb.onViewOnly() },
+                    )
+                }
+            }
         }
+        if (askControl) androidx.compose.material3.AlertDialog(
+            onDismissRequest = { askControl = false }, containerColor = Raised,
+            title = { Text("Take control?", color = TextPrimary) },
+            text = { Text("You are only watching. Taking control lets you type, and sizes the session to this phone on any other screen showing it too.", color = TextSecondary) },
+            confirmButton = { Text("Take control", color = AccentText, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { askControl = false; cb.onTakeControl() }.padding(12.dp)) },
+            dismissButton = { Text("Keep watching", color = TextSecondary, modifier = Modifier.clickable { askControl = false }.padding(12.dp)) },
+        )
         ui.agent?.let { AgentStrip(it, ui.state == TermState.Live, ui.hasDraft, ui.composer != null, cb) }
-        if (ui.canSwitch || ui.showResizeNotice) ModeBar(ui.viewOnly, ui.canSwitch, ui.showResizeNotice, cb)
-        Box(Modifier.weight(1f).fillMaxWidth().background(Color(TerminalPalette.BACKGROUND))) {
+        Box(
+            Modifier.weight(1f).fillMaxWidth().background(Color(TerminalPalette.BACKGROUND)).pointerInput(ui.viewOnly) {
+                // Watching: a tap offers to take control. Looks at the tap without consuming it, so scrolling and selecting still work.
+                if (ui.viewOnly) awaitPointerEventScope { while (true) {
+                    val down = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.pressed } ?: continue
+                    val up = withTimeoutOrNull(250) { waitForUpOrCancellation(PointerEventPass.Initial) }
+                    if (up != null && (up.position - down.position).getDistance() < 20f) askControl = true
+                } }
+            },
+        ) {
             terminal()
             if (ui.scrolledUp) Text(
                 "Jump to bottom", color = OnAccent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp).clip(RoundedCornerShape(20.dp)).background(Accent)
                     .clickable(onClick = cb.onJumpToBottom).padding(horizontal = 16.dp, vertical = 10.dp),
             )
+            if (ui.showResizeNotice && !ui.viewOnly) {
+                androidx.compose.runtime.LaunchedEffect(Unit) { kotlinx.coroutines.delay(6000); cb.onDismissNotice() }
+                Text(
+                    "Sized to your phone, on any other screen showing this session too.", color = TextPrimary, fontSize = 13.sp, lineHeight = 18.sp,
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp).clip(RoundedCornerShape(12.dp)).background(Raised).clickable(onClick = cb.onDismissNotice).padding(horizontal = 14.dp, vertical = 10.dp),
+                )
+            }
             when (val s = ui.state) {
                 TermState.Connecting -> Status("Connecting…", null, Modifier.align(Alignment.Center))
                 TermState.Live -> Unit
@@ -128,27 +170,12 @@ fun TerminalContent(ui: TerminalUi, cb: TerminalCallbacks, terminal: @Composable
                 if (k == ExtraKey.Ctrl) CtrlChip(ui.ctrlOn) { cb.onKey(k) } else KeyChip(k.label, enabled = ui.state == TermState.Live && !ui.viewOnly) { cb.onKey(k) }
             }
         }
-        ui.composer?.let { Composer(it, cb.composer) }
-    }
-}
-
-/** Says which mode the live view is in and offers the other one. Taking control resizes the pane to this phone. */
-@Composable
-private fun ModeBar(viewOnly: Boolean, canSwitch: Boolean, notice: Boolean, cb: TerminalCallbacks) {
-    Row(Modifier.fillMaxWidth().background(Raised).padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(
-            when {
-                viewOnly -> "View only. The session keeps its size on your other screens."
-                notice -> "Controlling. This session is now sized to your phone, on any other screen showing it too."
-                else -> "Controlling."
-            },
-            color = TextSecondary, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.weight(1f),
-        )
-        if (notice && !viewOnly) Text("Got it", color = AccentText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable(onClick = cb.onDismissNotice).defaultMinSize(minHeight = 40.dp).padding(vertical = 10.dp))
-        if (canSwitch) Text(
-            if (viewOnly) "Take control" else "View only", color = AccentText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.clickable(onClick = if (viewOnly) cb.onTakeControl else cb.onViewOnly).defaultMinSize(minHeight = 40.dp).padding(vertical = 10.dp),
-        )
+        ui.composer?.let { c ->
+            Box {
+                Composer(c, cb.composer)
+                if (ui.viewOnly) Box(Modifier.matchParentSize().clickable { askControl = true })
+            }
+        }
     }
 }
 

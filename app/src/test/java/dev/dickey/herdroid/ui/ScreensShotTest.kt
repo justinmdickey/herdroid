@@ -244,6 +244,16 @@ class ScreensShotTest {
         onNodeWithContentDescription("Stop the agent").assertExists(); Unit
     }
 
+    @Test fun terminalWatching() = with(rule) {
+        val rows = demoRows().take(2)
+        val ui = dev.dickey.herdroid.ui.terminal.TerminalUi(
+            "build", "Laptop", dev.dickey.herdroid.ui.terminal.TermState.Live, agent = rows[0].agent, viewOnly = true, canSwitch = true,
+            composer = dev.dickey.herdroid.ui.terminal.ComposerUi(draft = "", chips = rows, current = rows[0].ref, keysShown = false),
+        )
+        shot("terminal-watching") { dev.dickey.herdroid.ui.terminal.TerminalContent(ui, dev.dickey.herdroid.ui.terminal.TerminalCallbacks()) { } }
+        onNodeWithText("Watching · tap to take control").assertExists(); Unit
+    }
+
     @Test fun voiceSettings() = with(rule) {
         val cfg = dev.dickey.herdroid.voice.VoiceConfig(dev.dickey.herdroid.voice.VoiceService.Custom, "https://stt.example.com/v1", "whisper-1", "Herdr, Claude", "en", hasKey = true)
         shot("voice-settings") { dev.dickey.herdroid.ui.settings.VoiceSettingsContent(cfg, dev.dickey.herdroid.ui.settings.VoiceCallbacks()) }
