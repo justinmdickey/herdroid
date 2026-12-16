@@ -71,6 +71,7 @@ import dev.dickey.herdroid.ui.theme.Error
 import dev.dickey.herdroid.backend.BlockedKind
 import dev.dickey.herdroid.ui.components.asksPermission
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.text.withStyle
 
 /**
  * The Agents tab across all machines: what needs you first, then a quieter group of terminals that report no status.
@@ -153,7 +154,7 @@ fun AgentsContent(
                         item(key = "folder-" + g.key) {
                             FolderHeader(g, git[g.key], closed, Modifier.animateItem()) { onFold?.invoke(g.key) }
                         }
-                        if (!closed) g.rows.forEach { r -> agentItems(r, 0, view, open, toggle, nowMs, previews, onMore, onOpen, onSwipeEnd, emptyMap(), actions) }   // the header already shows the folder's changes
+                        if (!closed) g.rows.forEach { r -> agentItems(r, 0, view, open, toggle, nowMs, previews, onMore, onOpen, onSwipeEnd, emptyMap(), actions, showMachine = false) }   // the header already shows the folder's changes
                     }
                     return@LazyColumn
                 }
@@ -182,7 +183,7 @@ fun AgentsContent(
 private fun androidx.compose.foundation.lazy.LazyListScope.agentItems(
     r: AgentRow, depth: Int, view: InboxView.Items, open: Set<String>, toggle: (String) -> Unit, nowMs: Long,
     previews: Map<String, String>, onMore: ((AgentRow) -> Unit)?, onOpen: (AgentRef) -> Unit, onSwipeEnd: ((AgentRow) -> Unit)?,
-    git: Map<String, GitInfo>, actions: RowActions?,
+    git: Map<String, GitInfo>, actions: RowActions?, showMachine: Boolean = true,
 ) {
     val key = r.ref.encode()
     val kids = view.helpers[r.ref].orEmpty()
@@ -192,48 +193,56 @@ private fun androidx.compose.foundation.lazy.LazyListScope.agentItems(
         val nest = HelperLine(kids.size, view.promoted[r.ref], key in open) { toggle(key) }
         Box(Modifier.animateItem()) {
             SwipeToEnd(r, onSwipeEnd, actions) {
-                if (r.agent.live && r.agent.state != AgentState.None) AgentCard(r, nowMs, longClick, depth, nest, diff, actions) { onOpen(r.ref) }
-                else OtherCard(r, previews[key], longClick, depth, nest, diff) { onOpen(r.ref) }
+                if (r.agent.live && r.agent.state != AgentState.None) AgentCard(r, nowMs, longClick, depth, nest, diff, actions, showMachine) { onOpen(r.ref) }
+                else OtherCard(r, previews[key], longClick, depth, nest, diff, showMachine) { onOpen(r.ref) }
             }
         }
     }
-    if (key in open) kids.forEach { agentItems(it, depth + 1, view, open, toggle, nowMs, previews, onMore, onOpen, onSwipeEnd, git, actions) }
+    if (key in open) kids.forEach { agentItems(it, depth + 1, view, open, toggle, nowMs, previews, onMore, onOpen, onSwipeEnd, git, actions, showMachine) }
 }
 
-/** The header of one folder in the folder-grouped list: name, where it is, how many agents, what needs you, the branch. Tap folds it. */
+/**
+ * The header of one folder in the folder-grouped list, one 56 dp row: chevron (48 dp target), folder name, count, how many wait on you;
+ * under it one line in the UI font: machine, branch, changed files, +N -N, with only the numbers coloured. Tap anywhere folds it.
+ */
 @Composable
 private fun FolderHeader(g: FolderGroup, git: GitInfo?, folded: Boolean, modifier: Modifier, onToggle: () -> Unit) {
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val rot by androidx.compose.animation.core.animateFloatAsState(if (folded) -90f else 0f, label = "chevron")
     Row(
-        modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(12.dp))
+        modifier.fillMaxWidth().padding(top = 6.dp).defaultMinSize(minHeight = 56.dp).clip(RoundedCornerShape(12.dp))
             .clickable { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove); onToggle() }
-            .semantics { contentDescription = (if (folded) "Show " else "Hide ") + g.name + ", " + g.rows.size + " agents" }
-            .padding(horizontal = 4.dp, vertical = 6.dp),
+            .semantics { contentDescription = (if (folded) "Show " else "Hide ") + g.name + ", " + g.rows.size + " agents" },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        androidx.compose.material3.Icon(HerdroidIcons.ChevronDown, null, tint = TextMuted, modifier = Modifier.size(18.dp).rotate(rot))
-        Spacer(Modifier.width(6.dp))
-        Column(Modifier.weight(1f)) {
+        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+            androidx.compose.material3.Icon(HerdroidIcons.ChevronDown, null, tint = TextMuted, modifier = Modifier.size(20.dp).rotate(rot))
+        }
+        Column(Modifier.weight(1f).padding(end = 8.dp), verticalArrangement = Arrangement.Center) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(g.name, color = TextPrimary, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                Text(g.name, color = TextPrimary, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 Spacer(Modifier.width(8.dp))
                 Text(g.rows.size.toString(), color = TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clip(CircleShape).background(Raised).padding(horizontal = 8.dp, vertical = 1.dp))
                 if (g.needsYou > 0) {
-                    Spacer(Modifier.width(6.dp))
-                    Text(g.needsYou.toString() + " waiting", color = Warning, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.width(8.dp))
+                    Text(g.needsYou.toString() + " waiting", color = Warning, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
                 }
             }
-            Text(g.machineName + (if (g.path.isNotEmpty()) " · " + g.path else ""), color = TextMuted, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        if (git != null) {
-            Spacer(Modifier.width(8.dp))
-            Column(horizontalAlignment = Alignment.End) {
-                BranchLine(git)
-                DiffStat(git)
-            }
+            Text(folderLine(g, git), fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
         }
     }
+}
+
+/** "Laptop · main · 3 changed · +61 −9": muted, with the numbers in their own colours. Without git, the machine and the path. */
+internal fun folderLine(g: FolderGroup, git: GitInfo?): androidx.compose.ui.text.AnnotatedString = androidx.compose.ui.text.buildAnnotatedString {
+    val muted = androidx.compose.ui.text.SpanStyle(color = TextMuted)
+    fun part(text: String) = withStyle(muted) { append(text) }
+    fun num(text: String, c: androidx.compose.ui.graphics.Color) = withStyle(androidx.compose.ui.text.SpanStyle(color = c, fontWeight = FontWeight.Medium)) { append(text) }
+    part(g.machineName)
+    if (git == null) { if (g.path.isNotEmpty()) part(" · " + g.path); return@buildAnnotatedString }
+    part(" · " + git.branch)
+    if (git.dirty > 0) { part(" · "); num(git.dirty.toString(), Warning); part(" changed") }
+    if (git.added > 0 || git.removed > 0) { part(" · "); num("+" + git.added, Success); part(" "); num("\u2212" + git.removed, Error) }
 }
 
 /** What a parent card says about its helpers: how many, which one needs you, and whether they are unfolded. */
@@ -242,11 +251,12 @@ class HelperLine(val count: Int, val promotion: Nesting.Promotion?, val expanded
 @Composable
 private fun HelperToggle(h: HelperLine) {
     val p = h.promotion
+    val rot by androidx.compose.animation.core.animateFloatAsState(if (h.expanded) 0f else -90f, label = "helperChevron")
     Row(
-        Modifier.padding(top = 8.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = h.onToggle).defaultMinSize(minHeight = 36.dp).padding(horizontal = 4.dp),
+        Modifier.padding(top = 4.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(onClick = h.onToggle).defaultMinSize(minHeight = 44.dp).padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(if (h.expanded) "▾" else "▸", color = AccentText, fontSize = 14.sp)
+        androidx.compose.material3.Icon(HerdroidIcons.ChevronDown, null, tint = AccentText, modifier = Modifier.size(18.dp).rotate(rot))
         Spacer(Modifier.width(6.dp))
         Text(if (h.count == 1) "1 helper" else "${h.count} helpers", color = AccentText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         if (p != null) {
@@ -259,7 +269,7 @@ private fun HelperToggle(h: HelperLine) {
 /** A terminal that reports no status: quieter than an agent card. Name (or command), machine, and the last line on its screen. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun OtherCard(row: AgentRow, lastLine: String?, onLongClick: (() -> Unit)? = null, depth: Int = 0, helpers: HelperLine? = null, diff: GitInfo? = null, onClick: () -> Unit) {
+fun OtherCard(row: AgentRow, lastLine: String?, onLongClick: (() -> Unit)? = null, depth: Int = 0, helpers: HelperLine? = null, diff: GitInfo? = null, showMachine: Boolean = true, onClick: () -> Unit) {
     val a = row.agent
     val line = (lastLine?.takeIf { it.isNotBlank() } ?: a.task).let { Format.taskLine(it) }
     Column(
@@ -277,8 +287,8 @@ fun OtherCard(row: AgentRow, lastLine: String?, onLongClick: (() -> Unit)? = nul
                         Text("Finished", color = TextMuted, fontSize = 12.sp, style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"), maxLines = 1, softWrap = false)
                     }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(row.machineName, color = TextSecondary, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                if (showMachine || diff != null) Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (showMachine) Text(row.machineName, color = TextSecondary, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)) else Spacer(Modifier.weight(1f))
                     if (diff != null) { Spacer(Modifier.width(8.dp)); DiffStat(diff) }
                 }
                 if (line.isNotBlank()) {
@@ -293,7 +303,7 @@ fun OtherCard(row: AgentRow, lastLine: String?, onLongClick: (() -> Unit)? = nul
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun AgentCard(row: AgentRow, nowMs: Long, onLongClick: (() -> Unit)? = null, depth: Int = 0, helpers: HelperLine? = null, diff: GitInfo? = null, actions: RowActions? = null, onClick: () -> Unit) {
+fun AgentCard(row: AgentRow, nowMs: Long, onLongClick: (() -> Unit)? = null, depth: Int = 0, helpers: HelperLine? = null, diff: GitInfo? = null, actions: RowActions? = null, showMachine: Boolean = true, onClick: () -> Unit) {
     val a = row.agent
     val color = stateColor(a.state)
     val loud = a.state == AgentState.Blocked || a.state == AgentState.Error
@@ -313,7 +323,7 @@ fun AgentCard(row: AgentRow, nowMs: Long, onLongClick: (() -> Unit)? = null, dep
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     StatePill(Format.stateLabel(a), color)
                     Spacer(Modifier.width(8.dp))
-                    Text(row.machineName, color = TextSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    if (showMachine) Text(row.machineName, color = TextSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)) else Spacer(Modifier.weight(1f))
                     if (diff != null) { Spacer(Modifier.width(8.dp)); DiffStat(diff) }
                 }
                 val body = Format.taskLine(if (loud) a.message.ifBlank { a.task } else a.task)

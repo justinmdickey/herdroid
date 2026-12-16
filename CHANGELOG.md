@@ -4,6 +4,7 @@
 
 - Act from the list: a card that waits on a permission has Approve and Deny buttons right on it, and a card with a question has Reply, which opens the full-height editor over the list. Swipe a permission card right to approve it (green reveal, a tick at the threshold and a confirm buzz); swiping a question card right does nothing. Fixes #63.
 - Next waiting: after Approve, Deny or Send on any agent (from the list, the agent screen or the terminal), a pill slides up above the reply box for 4 seconds: "Next: infra · has a question →". Tap it, or swipe it sideways, to go straight there. When nothing else needs you it says "All clear" with a soft tick and, on an agent or terminal screen, takes you back to the list. Fixes #67.
+- Grouped by folder, tidied: every card sits under a header, sessions with no folder go under "No folder" at the end, and cards inside a group no longer repeat the machine name. The header is one 56 dp row (a 48 dp chevron, the folder, a count, "N waiting") with one muted line under it: "Laptop · main · 3 changed · +61 −9", numbers coloured, no wrapping. The "3 helpers" row is a full 44 dp tap target with a turning chevron. Fixes #62.
 
 ## 0.10.0
 

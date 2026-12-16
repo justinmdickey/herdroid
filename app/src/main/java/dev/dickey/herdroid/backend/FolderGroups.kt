@@ -13,6 +13,9 @@ data class FolderGroup(
     /** How many of [rows] wait on you (blocked, error, finished and unread). */
     val needsYou: Int,
 ) {
+    /** Sessions without a folder: listed last. */
+    val noFolder: Boolean get() = dir.isEmpty()
+
     /** The folder to ask git about; empty when the agents have no folder. */
     val dir: String get() = rows.firstOrNull()?.agent?.cwd?.trimEnd('/').orEmpty()
 }
@@ -33,6 +36,6 @@ object FolderGroups {
                 machineId = a.machineId, machineName = l.first().machineName, rows = l,
                 needsYou = AgentSort.needsYou(l),
             )
-        }.sortedBy { g -> rank(g.rows) }
+        }.sortedWith(compareBy<FolderGroup> { it.noFolder }.thenBy { g -> rank(g.rows) })
     }
 }
