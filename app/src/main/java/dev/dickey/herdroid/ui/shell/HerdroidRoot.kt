@@ -60,6 +60,8 @@ import dev.dickey.herdroid.ui.agents.MachineChip
 import dev.dickey.herdroid.ui.agent.SessionActionDialogs
 import dev.dickey.herdroid.ui.agent.SessionStage
 import dev.dickey.herdroid.ui.agents.AgentsContent
+import dev.dickey.herdroid.ui.agents.RowActions
+import dev.dickey.herdroid.backend.AgentRow
 import dev.dickey.herdroid.ui.newsession.NewSessionRoute
 import dev.dickey.herdroid.ui.machines.KeyChangedDialog
 import dev.dickey.herdroid.ui.machines.MachineEditScreen
@@ -258,6 +260,18 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
         )
     }
 
+    // Act from the list: answer a permission without opening the agent; Reply opens the compose sheet over the list.
+    var replyFor by remember { mutableStateOf<AgentRef?>(null) }
+    replyFor?.let { r -> dev.dickey.herdroid.ui.agent.ListReplySheet(r, onSent = { }, onClose = { replyFor = null }) }
+    val answer: (AgentRow, Boolean) -> Unit = { r, yes ->
+        scope.launch {
+            val a = AgentActions({ c.connections.backend(r.ref.machineId) }, r.ref.agentId)
+            val res = if (yes) a.approve() else a.deny()
+            if (!res.ok) dev.dickey.herdroid.ui.agent.sayOnList(context, res.notice ?: "Failed")
+        }
+    }
+    val rowActions = remember { RowActions(onApprove = { answer(it, true) }, onDeny = { answer(it, false) }, onReply = { replyFor = it.ref }) }
+
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (tab) {
@@ -276,6 +290,7 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
                     onDemo = { scope.launch { addDemo(c) } },
                     onNewSession = { pushed = "new" },
                     onMore = { menuFor = it.ref.encode(); stage = SessionStage.Menu },
+                    actions = rowActions,
                     onSwipeEnd = { r ->
                         val finished = !r.agent.live
                         finishedRefs = if (finished) finishedRefs + r.ref else finishedRefs - r.ref

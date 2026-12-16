@@ -4,6 +4,8 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.longClick
@@ -86,6 +88,32 @@ class ScreensShotTest {
                 sort = dev.dickey.herdroid.backend.SortMode.Folder, onSort = {}, git = git, folded = setOf("demo-a|~/work/docs"), onFold = {})
         }
     }
+
+    @Test fun agentsActFromTheList() = with(rule) {
+        val rows = demoRows()
+        shot("agents-actions") {
+            AgentsContent(InboxView.of(rows, true, false), AgentSort.needsYou(rows), now, onOpen = {}, onAddMachine = {}, onDemo = {},
+                actions = dev.dickey.herdroid.ui.agents.RowActions({}, {}, {}))
+        }
+    }
+
+    @Test fun listButtonsAndSwipeAnswer() { with(rule) {
+        val rows = demoRows()
+        val got = mutableListOf<String>()
+        setContent { dev.dickey.herdroid.ui.theme.HerdroidTheme { AgentsContent(InboxView.of(rows, true, false), 0, now, onOpen = { got += "open" }, onAddMachine = {}, onDemo = {},
+            onSwipeEnd = {}, actions = dev.dickey.herdroid.ui.agents.RowActions({ got += "approve:" + it.agent.name }, { got += "deny:" + it.agent.name }, { got += "reply:" + it.agent.name })) } }
+        onAllNodesWithText("Approve")[0].performClick()
+        onAllNodesWithText("Deny")[0].performClick()
+        onNodeWithText("Reply").performClick()
+        assertEquals(listOf("approve:api-refactor", "deny:api-refactor", "reply:infra"), got)   // buttons never open the card
+        got.clear()
+        onNodeWithText("api-refactor").performTouchInput { swipeRight() }
+        waitForIdle()
+        assertEquals(listOf("approve:api-refactor"), got)
+        onNodeWithText("infra").performTouchInput { swipeRight() }   // a question cannot be approved by swiping
+        waitForIdle()
+        assertEquals(listOf("approve:api-refactor"), got)
+    } }
 
     @Test fun agentsEmpty() = with(rule) {
         shot("agents-empty") { AgentsContent(InboxView.NoMachines, 0, now, onOpen = {}, onAddMachine = {}, onDemo = {}) }

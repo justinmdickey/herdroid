@@ -66,6 +66,11 @@ import dev.dickey.herdroid.ui.theme.TextMuted
 import dev.dickey.herdroid.ui.theme.TextPrimary
 import dev.dickey.herdroid.ui.theme.TextSecondary
 import dev.dickey.herdroid.ui.theme.Warning
+import dev.dickey.herdroid.ui.theme.Success
+import dev.dickey.herdroid.ui.theme.Error
+import dev.dickey.herdroid.backend.BlockedKind
+import dev.dickey.herdroid.ui.components.asksPermission
+import androidx.compose.ui.semantics.role
 
 /**
  * The Agents tab across all machines: what needs you first, then a quieter group of terminals that report no status.
@@ -85,6 +90,8 @@ fun AgentsContent(
     onMore: ((AgentRow) -> Unit)? = null,
     /** Swipe a row left to end it (the caller shows Undo); null = no swipe. */
     onSwipeEnd: ((AgentRow) -> Unit)? = null,
+    /** Act from the list: Approve / Deny on a permission card, Reply on a question card; swipe right approves. Null = no buttons. */
+    actions: RowActions? = null,
     /** Search and chips: shown when [onFilter] is given and there is something to filter. */
     filter: AgentFilter = AgentFilter(),
     machines: List<MachineChip> = emptyList(),
@@ -146,7 +153,7 @@ fun AgentsContent(
                         item(key = "folder-" + g.key) {
                             FolderHeader(g, git[g.key], closed, Modifier.animateItem()) { onFold?.invoke(g.key) }
                         }
-                        if (!closed) g.rows.forEach { r -> agentItems(r, 0, view, open, toggle, nowMs, previews, onMore, onOpen, onSwipeEnd, emptyMap()) }   // the header already shows the folder's changes
+                        if (!closed) g.rows.forEach { r -> agentItems(r, 0, view, open, toggle, nowMs, previews, onMore, onOpen, onSwipeEnd, emptyMap(), actions) }   // the header already shows the folder's changes
                     }
                     return@LazyColumn
                 }
@@ -155,7 +162,7 @@ fun AgentsContent(
                     if (sort == SortMode.Grouped && !r.agent.pinned && (i == 0 || view.reporting[i - 1].agent.pinned || view.reporting[i - 1].machineName != r.machineName)) {
                         item(key = "machine-" + r.machineName + "-" + i) { Text(r.machineName, color = TextMuted, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp, top = if (i == 0) 4.dp else 8.dp)) }
                     }
-                    agentItems(r, 0, view, open, toggle, nowMs, previews, onMore, onOpen, onSwipeEnd, git)
+                    agentItems(r, 0, view, open, toggle, nowMs, previews, onMore, onOpen, onSwipeEnd, git, actions)
                 }
                 if (view.other.isNotEmpty()) {
                     item(key = "other-header") {
@@ -164,7 +171,7 @@ fun AgentsContent(
                             modifier = Modifier.padding(start = 4.dp, top = if (view.reporting.isEmpty()) 4.dp else 12.dp),
                         )
                     }
-                    view.other.forEach { r -> agentItems(r, 0, view, open, toggle, nowMs, previews, onMore, onOpen, onSwipeEnd, git) }
+                    view.other.forEach { r -> agentItems(r, 0, view, open, toggle, nowMs, previews, onMore, onOpen, onSwipeEnd, git, actions) }
                 }
             }
         }
@@ -175,7 +182,7 @@ fun AgentsContent(
 private fun androidx.compose.foundation.lazy.LazyListScope.agentItems(
     r: AgentRow, depth: Int, view: InboxView.Items, open: Set<String>, toggle: (String) -> Unit, nowMs: Long,
     previews: Map<String, String>, onMore: ((AgentRow) -> Unit)?, onOpen: (AgentRef) -> Unit, onSwipeEnd: ((AgentRow) -> Unit)?,
-    git: Map<String, GitInfo>,
+    git: Map<String, GitInfo>, actions: RowActions?,
 ) {
     val key = r.ref.encode()
     val kids = view.helpers[r.ref].orEmpty()
@@ -184,13 +191,13 @@ private fun androidx.compose.foundation.lazy.LazyListScope.agentItems(
     item(key = key) {
         val nest = HelperLine(kids.size, view.promoted[r.ref], key in open) { toggle(key) }
         Box(Modifier.animateItem()) {
-            SwipeToEnd(r, onSwipeEnd) {
-                if (r.agent.live && r.agent.state != AgentState.None) AgentCard(r, nowMs, longClick, depth, nest, diff) { onOpen(r.ref) }
+            SwipeToEnd(r, onSwipeEnd, actions) {
+                if (r.agent.live && r.agent.state != AgentState.None) AgentCard(r, nowMs, longClick, depth, nest, diff, actions) { onOpen(r.ref) }
                 else OtherCard(r, previews[key], longClick, depth, nest, diff) { onOpen(r.ref) }
             }
         }
     }
-    if (key in open) kids.forEach { agentItems(it, depth + 1, view, open, toggle, nowMs, previews, onMore, onOpen, onSwipeEnd, git) }
+    if (key in open) kids.forEach { agentItems(it, depth + 1, view, open, toggle, nowMs, previews, onMore, onOpen, onSwipeEnd, git, actions) }
 }
 
 /** The header of one folder in the folder-grouped list: name, where it is, how many agents, what needs you, the branch. Tap folds it. */
@@ -286,7 +293,7 @@ fun OtherCard(row: AgentRow, lastLine: String?, onLongClick: (() -> Unit)? = nul
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun AgentCard(row: AgentRow, nowMs: Long, onLongClick: (() -> Unit)? = null, depth: Int = 0, helpers: HelperLine? = null, diff: GitInfo? = null, onClick: () -> Unit) {
+fun AgentCard(row: AgentRow, nowMs: Long, onLongClick: (() -> Unit)? = null, depth: Int = 0, helpers: HelperLine? = null, diff: GitInfo? = null, actions: RowActions? = null, onClick: () -> Unit) {
     val a = row.agent
     val color = stateColor(a.state)
     val loud = a.state == AgentState.Blocked || a.state == AgentState.Error
@@ -316,32 +323,75 @@ fun AgentCard(row: AgentRow, nowMs: Long, onLongClick: (() -> Unit)? = null, dep
                 }
             }
         }
+        if (actions != null) CardActions(row, actions)
         if (helpers != null && helpers.count > 0) HelperToggle(helpers)
     }
+}
+
+/** What the list can do to a row without opening it. */
+class RowActions(val onApprove: (AgentRow) -> Unit, val onDeny: (AgentRow) -> Unit, val onReply: (AgentRow) -> Unit)
+
+/** The row's own answer buttons: Approve and Deny on a permission, Reply on a question. 44 dp tall, right-aligned. */
+@Composable
+private fun CardActions(row: AgentRow, actions: RowActions) {
+    val a = row.agent
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    when {
+        asksPermission(a) -> Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+            CardButton("Deny", Error, null) { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Reject); actions.onDeny(row) }
+            Spacer(Modifier.width(8.dp))
+            CardButton("Approve", Success, Success.copy(alpha = 0.16f)) { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm); actions.onApprove(row) }
+        }
+        a.state == AgentState.Blocked && a.kind == BlockedKind.Question -> Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.End) {
+            CardButton("Reply", AccentText, Accent.copy(alpha = 0.16f)) { actions.onReply(row) }
+        }
+    }
+}
+
+@Composable
+private fun CardButton(label: String, color: androidx.compose.ui.graphics.Color, fill: androidx.compose.ui.graphics.Color?, onClick: () -> Unit) {
+    Box(
+        Modifier.height(44.dp).defaultMinSize(minWidth = 76.dp).clip(RoundedCornerShape(12.dp)).then(if (fill != null) Modifier.background(fill) else Modifier)
+            .clickable(onClick = onClick).semantics { role = androidx.compose.ui.semantics.Role.Button }.padding(horizontal = 16.dp),
+        contentAlignment = Alignment.Center,
+    ) { Text(label, color = color, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false) }
 }
 
 /** Swipe left to end: a red End action shows under the row, a tick at the threshold, and letting go past it ends (Undo is the caller's). */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-private fun SwipeToEnd(row: AgentRow, onEnd: ((AgentRow) -> Unit)?, content: @Composable () -> Unit) {
+private fun SwipeToEnd(row: AgentRow, onEnd: ((AgentRow) -> Unit)?, actions: RowActions?, content: @Composable () -> Unit) {
     if (onEnd == null) { content(); return }
+    val canApprove = actions != null && row.agent.live && asksPermission(row.agent)
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val state = androidx.compose.material3.rememberSwipeToDismissBoxState(
         confirmValueChange = { v ->
             if (v == androidx.compose.material3.SwipeToDismissBoxValue.EndToStart) {
                 haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
                 onEnd(row); true
-            } else false
+            } else v == androidx.compose.material3.SwipeToDismissBoxValue.StartToEnd && canApprove
         },
         positionalThreshold = { it * 0.4f },
     )
+    // Swiped right past the threshold: approve once, then spring the row back (it shows its new state). Not in confirmValueChange, which can run more than once.
+    androidx.compose.runtime.LaunchedEffect(state.currentValue) {
+        if (state.currentValue == androidx.compose.material3.SwipeToDismissBoxValue.StartToEnd) {
+            haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm)
+            actions?.onApprove?.invoke(row)
+            state.reset()
+        }
+    }
     androidx.compose.material3.SwipeToDismissBox(
         state = state,
-        enableDismissFromStartToEnd = false,
+        enableDismissFromStartToEnd = canApprove,
         backgroundContent = {
             val active = state.dismissDirection == androidx.compose.material3.SwipeToDismissBoxValue.EndToStart
+            val approving = canApprove && state.dismissDirection == androidx.compose.material3.SwipeToDismissBoxValue.StartToEnd
             androidx.compose.runtime.LaunchedEffect(state.targetValue) {
-                if (state.targetValue == androidx.compose.material3.SwipeToDismissBoxValue.EndToStart) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                if (state.targetValue != androidx.compose.material3.SwipeToDismissBoxValue.Settled) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+            }
+            if (approving) Box(Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp)).background(Success.copy(alpha = 0.9f)).padding(start = 22.dp), contentAlignment = Alignment.CenterStart) {
+                Text("Approve", color = if (dev.dickey.herdroid.ui.theme.ThemeState.isDark) androidx.compose.ui.graphics.Color.Black else androidx.compose.ui.graphics.Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             }
             if (active) Box(Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp)).background(dev.dickey.herdroid.ui.theme.Error.copy(alpha = 0.9f)).padding(end = 22.dp), contentAlignment = Alignment.CenterEnd) {
                 Text(if (row.agent.live) "End" else "Remove", color = dev.dickey.herdroid.ui.theme.OnAccent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)

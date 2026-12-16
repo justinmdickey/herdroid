@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Act from the list: a card that waits on a permission has Approve and Deny buttons right on it, and a card with a question has Reply, which opens the full-height editor over the list. Swipe a permission card right to approve it (green reveal, a tick at the threshold and a confirm buzz); swiping a question card right does nothing. Fixes #63.
+
 ## 0.10.0
 
 - A machine that signed in before is no longer shown as "Sign-in refused" when a network flap cuts its login mid-handshake. It retries twice with backoff first; a key that never worked still stops at once. Refs #59.
