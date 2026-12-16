@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.0
 
 - Choose the terminal font: Settings > Terminal font has JetBrains Mono and Iosevka Term built in, Fira Code, Cascadia Code, Hack, Source Code Pro, Meslo LG, IBM Plex Mono and Victor Mono to download (checksum-verified), your own .ttf/.otf, a live preview with Nerd Font icons and the size slider. Prompt icons now draw in the font you pick. See docs/FONTS.md.
 - Agent CLIs that report no status (OpenCode, and 15 others such as Claude Code, Codex, Gemini, Aider, Goose) now show working, needs you and idle, read from their screen, with their logo, instead of sitting under "Other terminals". Where the server reports a status it is still used. See docs/HARNESSES.md.
