@@ -5,6 +5,29 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.style.TextOverflow
+import dev.dickey.herdroid.backend.AgentProgram
+import dev.dickey.herdroid.data.Recents
+import dev.dickey.herdroid.ui.logo.ProgramTile
+import dev.dickey.herdroid.ui.theme.Accent
+import dev.dickey.herdroid.ui.theme.HerdroidIcons
+import dev.dickey.herdroid.ui.theme.OnAccent
+import dev.dickey.herdroid.ui.theme.Raised
+import dev.dickey.herdroid.ui.theme.Scrim
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
@@ -67,6 +90,8 @@ data class NewSessionUi(
     val form: NewSessionForm = NewSessionForm(),
     val busy: Boolean = false,
     val error: String? = null,
+    /** Folders to offer for this machine, newest first (full paths). */
+    val recents: List<String> = emptyList(),
 )
 
 class NewSessionCallbacks(
@@ -76,55 +101,125 @@ class NewSessionCallbacks(
     val onStart: () -> Unit = {},
 )
 
-/** The whole screen as a function of [ui]: nothing here talks to a server. */
+/** The words on the Start button: "Start claude in ~/work/billing". Pure, so a JVM test can pin it. */
+fun startLabel(form: NewSessionForm, custom: Boolean, home: String): String {
+    val what = when {
+        form.template != null -> form.template
+        custom -> form.text.trim().substringBefore(' ').ifEmpty { "command" }
+        form.text.isBlank() -> "shell"
+        else -> form.text.trim().substringBefore(' ')
+    }
+    return "Start $what in " + Recents.short(form.cwd, home)
+}
+
+/**
+ * The New session launcher as a function of [ui] (the body of the bottom sheet): machine chips, agent tiles, folder chips and a
+ * pinned Start. Last used machine, agent and folder come preselected, so a known agent in a known folder is two taps: the button
+ * that opens the sheet, then Start. Nothing here talks to a server.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun NewSessionContent(ui: NewSessionUi, cb: NewSessionCallbacks) {
-    Column(Modifier.fillMaxSize()) {
-        SettingsHeader("New session", cb.onBack)
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(bottom = 24.dp)) {
-            if (ui.machines.isEmpty()) {
-                Text("No machine is connected right now. Connect one first, then start a session on it.", color = TextSecondary, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(vertical = 16.dp, horizontal = 4.dp))
-                return@Column
-            }
+    val form = ui.form
+    val home = ui.probe?.home.orEmpty()
+    var custom by rememberSaveable { mutableStateOf(false) }
+    // A folder that is typed, or none of the offered ones, shows the field.
+    var other by rememberSaveable { mutableStateOf(false) }
+    val template = form.template
+    val cwdKnown = form.cwd.isBlank() || ui.recents.any { it == form.cwd.trim() }
+    val showOther = other || !cwdKnown
+    Column(Modifier.fillMaxWidth().imePadding()) {
+        Text("New session", color = TextPrimary, fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+        if (ui.machines.isEmpty()) {
+            Text("No machine is connected right now. Connect one first, then start a session on it.", color = TextSecondary, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp).padding(bottom = 16.dp))
+            return@Column
+        }
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
             if (ui.machines.size > 1) {
-                Label("Machine")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     ui.machines.forEach { m -> Chip(m.name, ui.machineId == m.id) { cb.onMachine(m.id) } }
                 }
                 Spacer(Modifier.height(16.dp))
             }
-            SettingsField(ui.form.cwd, { cb.onForm(ui.form.copy(cwd = it)) }, "Folder", placeholder = "Home folder")
-            Spacer(Modifier.height(10.dp))
-            val template = ui.form.template
-            SettingsField(
-                ui.form.text, { cb.onForm(ui.form.copy(text = it)) }, if (template != null) "Task" else "Command",
-                placeholder = if (template != null) "What should it do?" else "Empty opens a shell",
-            )
-            Spacer(Modifier.height(12.dp))
-            Label("Quick start")
-            if (ui.probe == null) {
-                Text("Looking on the machine…", color = TextMuted, fontSize = 13.sp, modifier = Modifier.padding(start = 4.dp))
-            } else {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Chip("Shell", template == null && ui.form.text.isBlank()) { cb.onForm(ui.form.copy(text = "", template = null)) }
-                    ui.probe.quickPicks().forEach { c -> Chip(c, template == null && ui.form.text.trim() == c) { cb.onForm(ui.form.copy(text = c, template = null)) } }
-                    ui.templates.forEach { t -> Chip(t.name, template == t.name) { cb.onForm(ui.form.copy(template = if (template == t.name) null else t.name)) } }
+            Label("What")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Tile("shell", AgentProgram.Shell, template == null && !custom && form.text.isBlank()) { custom = false; cb.onForm(form.copy(text = "", template = null)) }
+                ui.probe?.quickPicks()?.forEach { c ->
+                    Tile(c, AgentProgram.fromName(c), template == null && !custom && form.text.trim() == c) { custom = false; cb.onForm(form.copy(text = c, template = null)) }
                 }
-                if (ui.probe.quickPicks().isEmpty() && ui.templates.isEmpty()) {
-                    Text("No agent CLIs found on this machine. Type any command above, or start a shell.", color = TextMuted, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(start = 4.dp, top = 8.dp))
-                }
+                ui.templates.forEach { t -> Tile(t.name, null, template == t.name, initial = t.name.take(1).uppercase()) { custom = false; cb.onForm(form.copy(text = "", template = t.name)) } }
+                Tile("custom", null, custom, icon = HerdroidIcons.Keyboard) { custom = true; cb.onForm(form.copy(text = "", template = null)) }
             }
-            Spacer(Modifier.height(20.dp))
-            ui.error?.let { Text(it, color = Error, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)) }
-            PillButton(if (ui.busy) "Starting…" else "Start", enabled = !ui.busy && ui.machineId != null, onClick = cb.onStart)
+            if (ui.probe == null) Text("Looking on the machine…", color = TextMuted, fontSize = 13.sp, modifier = Modifier.padding(start = 4.dp, top = 8.dp))
+            else if (ui.probe.quickPicks().isEmpty() && ui.templates.isEmpty()) Text("No agent CLIs found on this machine. Start a shell or type a command.", color = TextMuted, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(start = 4.dp, top = 8.dp))
+            if (custom || template != null) {
+                Spacer(Modifier.height(12.dp))
+                SettingsField(
+                    form.text, { cb.onForm(form.copy(text = it)) }, if (template != null) "Task" else "Command",
+                    placeholder = if (template != null) "What should it do?" else "Any command",
+                )
+            }
+            Spacer(Modifier.height(16.dp))
+            Label("Where")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val homeOffered = ui.recents.any { Recents.short(it, home) == "~" }
+                if (!homeOffered) Chip("~", form.cwd.isBlank() && !showOther) { other = false; cb.onForm(form.copy(cwd = "")) }
+                ui.recents.forEach { d -> Chip(Recents.short(d, home), form.cwd.trim() == d && !other) { other = false; cb.onForm(form.copy(cwd = d)) } }
+                Chip("Other…", showOther && (other || !cwdKnown)) { other = true }
+            }
+            if (showOther) {
+                Spacer(Modifier.height(12.dp))
+                SettingsField(form.cwd, { cb.onForm(form.copy(cwd = it)) }, "Folder", placeholder = "Home folder")
+            }
+            Spacer(Modifier.height(16.dp))
+        }
+        ui.error?.let { Text(it, color = Error, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(start = 20.dp, end = 16.dp, bottom = 8.dp)) }
+        val enabled = !ui.busy && ui.machineId != null
+        Box(
+            Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp).fillMaxWidth().height(52.dp).clip(RoundedCornerShape(26.dp))
+                .background(if (enabled) Accent else Track).then(if (enabled) Modifier.clickable(onClick = cb.onStart) else Modifier)
+                .semantics { role = Role.Button },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(if (ui.busy) "Starting…" else startLabel(form, custom, home), color = if (enabled) OnAccent else TextMuted, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 20.dp))
         }
     }
 }
 
+/** The launcher over the list: a bottom sheet, expanded at once (the folder field needs the room when the keyboard is up). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun NewSessionSheet(onDismiss: () -> Unit, content: @Composable () -> Unit) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = Raised, scrimColor = Scrim, contentWindowInsets = { WindowInsets(0) },
+    ) { Box(Modifier.navigationBarsPadding()) { content() } }
+}
+
 @Composable
 private fun Label(text: String) {
-    Text(text, color = TextSecondary, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 4.dp, bottom = 6.dp))
+    Text(text, color = TextSecondary, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
+}
+
+/** A 64 dp tile with the agent's logo and its command under it. Selected = accent outline; the state is also in the semantics for TalkBack. */
+@Composable
+private fun Tile(label: String, program: AgentProgram?, selected: Boolean, initial: String? = null, icon: ImageVector? = null, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        Modifier.width(64.dp).height(76.dp).clip(shape).border(if (selected) 2.dp else 1.dp, if (selected) AccentText else Track, shape)
+            .clickable(onClick = onClick).semantics { role = Role.RadioButton; this.selected = selected; contentDescription = label }.padding(top = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        when {
+            program != null -> ProgramTile(program, 36.dp)
+            else -> Box(Modifier.size(36.dp).clip(RoundedCornerShape(36.dp * 0.26f)).background(Track), contentAlignment = Alignment.Center) {
+                if (icon != null) Icon(icon, null, tint = TextPrimary, modifier = Modifier.size(20.dp))
+                else Text(initial.orEmpty(), color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(label, color = if (selected) AccentText else TextSecondary, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 4.dp))
+    }
 }
 
 /** A pill the user picks one of. Selected = accent outline and text; the state is also in the semantics for TalkBack. */
@@ -132,8 +227,8 @@ private fun Label(text: String) {
 private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(50)
     Text(
-        label, color = if (selected) AccentText else TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1,
-        modifier = Modifier.defaultMinSize(minHeight = 40.dp).clip(shape).border(if (selected) 2.dp else 1.dp, if (selected) AccentText else Track, shape)
+        label, color = if (selected) AccentText else TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.widthIn(max = 280.dp).defaultMinSize(minHeight = 40.dp).clip(shape).border(if (selected) 2.dp else 1.dp, if (selected) AccentText else Track, shape)
             .clickable(onClick = onClick).semantics { role = Role.RadioButton; this.selected = selected }.padding(horizontal = 16.dp, vertical = 10.dp),
     )
 }
@@ -150,9 +245,15 @@ fun NewSessionRoute(initialMachineId: String?, onBack: () -> Unit, onStarted: (A
     val status by c.connections.status.collectAsState()
     val usable = machines.filter { status[it.id]?.state == LinkState.Connected }.map { MachineChoice(it.id, it.name) }
     var picked by rememberSaveable { mutableStateOf(initialMachineId) }
+    // The machine a session was last started on is preselected (unless it is not connected).
+    LaunchedEffect(Unit) { if (picked == null) picked = c.settings.lastLaunchMachine() }
     val machineId = usable.firstOrNull { it.id == picked }?.id ?: usable.firstOrNull()?.id
     var text by rememberSaveable { mutableStateOf("") }
     var cwd by rememberSaveable { mutableStateOf("") }
+    var touched by remember { mutableStateOf(false) }   // once the user picks anything, remembered choices stop being applied
+    var memory by remember { mutableStateOf(dev.dickey.herdroid.data.LaunchMemory()) }
+    val rows by c.connections.rows.collectAsState()
+    val recents = Recents.offer(memory.dirs, rows.filter { it.agent.machineId == machineId && it.agent.live }.map { it.agent.cwd })
     var template by rememberSaveable { mutableStateOf<String?>(null) }
     var probe by remember { mutableStateOf<HostProbe?>(null) }
     var templates by remember { mutableStateOf<List<StartTemplate>>(emptyList()) }
@@ -161,6 +262,7 @@ fun NewSessionRoute(initialMachineId: String?, onBack: () -> Unit, onStarted: (A
 
     LaunchedEffect(machineId) {
         probe = null; templates = emptyList(); template = null
+        memory = machineId?.let { c.settings.launchMemory(it) } ?: dev.dickey.herdroid.data.LaunchMemory()
         val b = machineId?.let { c.connections.awaitBackend(it) }
         if (b == null) { probe = HostProbe(); return@LaunchedEffect }   // never leave "Looking on the machine" on screen for good
         coroutineScope {
@@ -168,15 +270,20 @@ fun NewSessionRoute(initialMachineId: String?, onBack: () -> Unit, onStarted: (A
             probe = withTimeoutOrNull(25_000) { runCatching { b.probeHost() }.getOrDefault(HostProbe()) } ?: HostProbe()
             templates = t.await()
         }
+        // Last time's agent and folder come back preselected, when that agent is still installed there.
+        if (!touched) {
+            text = memory.what.takeIf { it.isNotBlank() && it in (probe?.quickPicks().orEmpty()) }.orEmpty()
+            cwd = memory.dirs.firstOrNull().orEmpty()
+        }
     }
 
     val form = NewSessionForm(text, cwd, template)
     NewSessionContent(
-        NewSessionUi(usable, machineId, probe, templates, form, busy, error),
+        NewSessionUi(usable, machineId, probe, templates, form, busy, error, recents),
         NewSessionCallbacks(
             onBack = onBack,
-            onMachine = { picked = it; error = null },
-            onForm = { text = it.text; cwd = it.cwd; template = it.template; error = null },
+            onMachine = { picked = it; touched = false; error = null },
+            onForm = { touched = true; text = it.text; cwd = it.cwd; template = it.template; error = null },
             onStart = start@{
                 val id = machineId ?: return@start
                 busy = true; error = null
@@ -186,6 +293,9 @@ fun NewSessionRoute(initialMachineId: String?, onBack: () -> Unit, onStarted: (A
                         val b = c.connections.awaitBackend(id, 15_000) ?: run { busy = false; error = "Not connected. The machine is still reconnecting: try again in a moment."; return@launch }
                         val ref = b.startAgent(form.spec(probe ?: HostProbe()))
                         busy = false
+                        // Remember it for next time: a template or a typed line is not an agent tile, so it is not preselected.
+                        val dir = form.spec(probe ?: HostProbe()).cwd.orEmpty()
+                        runCatching { c.settings.rememberLaunch(id, if (template == null && text.trim() in (probe?.quickPicks().orEmpty())) text.trim() else "", dir) }
                         onStarted(AgentRef(id, ref))
                     } catch (e: kotlinx.coroutines.CancellationException) {
                         throw e

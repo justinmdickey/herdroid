@@ -73,7 +73,24 @@ class Settings(private val kv: KeyValueStore) {
         AccentState.set(argb)
     }
 
+    /** The machine the launcher preselects: the one a session was last started on. */
+    suspend fun lastLaunchMachine(): String? = kv.get(LAUNCH_MACHINE)
+
+    /** What the launcher remembers for one machine: the command last started (blank = shell) and its recent folders, newest first. */
+    suspend fun launchMemory(machineId: String): LaunchMemory =
+        LaunchMemory(kv.get(LAUNCH_WHAT + machineId).orEmpty(), kv.get(LAUNCH_DIRS + machineId).orEmpty().split('\n').filter { it.isNotBlank() })
+
+    suspend fun rememberLaunch(machineId: String, what: String, dir: String) {
+        kv.put(LAUNCH_MACHINE, machineId)
+        kv.put(LAUNCH_WHAT + machineId, what.ifBlank { null })
+        val dirs = Recents.push(launchMemory(machineId).dirs, dir)
+        kv.put(LAUNCH_DIRS + machineId, dirs.joinToString("\n").ifEmpty { null })
+    }
+
     private companion object {
+        const val LAUNCH_MACHINE = "launch_machine"
+        const val LAUNCH_WHAT = "launch_what:"
+        const val LAUNCH_DIRS = "launch_dirs:"
         const val THEME = "theme"
         const val ACCENT = "accent"
         const val SHOW_ALL = "show_all"
@@ -87,3 +104,6 @@ class Settings(private val kv: KeyValueStore) {
         const val RESIZE_NOTICE = "resize_notice_seen"
     }
 }
+
+/** What the New session sheet remembers about one machine. */
+data class LaunchMemory(val what: String = "", val dirs: List<String> = emptyList())

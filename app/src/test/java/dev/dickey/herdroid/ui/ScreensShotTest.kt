@@ -184,7 +184,12 @@ class ScreensShotTest {
     private val two = listOf(MachineChoice("a", "Laptop"), MachineChoice("b", "Server"))
 
     @Test fun newSession() = with(rule) {
-        shot("new-session") { NewSessionContent(NewSessionUi(two, "a", probe, listOf(StartTemplate("reviewer", "Read-only review"))), NewSessionCallbacks()) }
+        shot("new-session") {
+            NewSessionContent(
+                NewSessionUi(two, "a", probe, listOf(StartTemplate("reviewer", "Read-only review")), form = NewSessionForm("claude", "/home/me/work/billing"), recents = listOf("/home/me/work/billing", "/home/me/work/app", "/home/me/infra")),
+                NewSessionCallbacks(),
+            )
+        }
     }
 
     @Test fun newSessionQuickPicksFillTheCommandAndStartFires() = with(rule) {
@@ -198,14 +203,21 @@ class ScreensShotTest {
         onNodeWithText("claude").performClick()
         assertEquals("claude", form.text)
         onNodeWithText("Server").performClick(); assertEquals("b", machine)
-        onNodeWithText("Start").performClick(); assertEquals(1, started)
+        onNodeWithText("Start claude in ~", substring = true).performClick(); assertEquals(1, started)
     }
 
     @Test fun newSessionWithOneMachineSkipsThePickerAndNoneSaysSo() { with(rule) {
         setContent { dev.dickey.herdroid.ui.theme.HerdroidTheme { NewSessionContent(NewSessionUi(listOf(MachineChoice("a", "Laptop")), "a", probe), NewSessionCallbacks()) } }
-        onNodeWithText("Machine").assertDoesNotExist()
-        onNodeWithText("Folder").assertExists()
+        onNodeWithText("Laptop").assertDoesNotExist()   // one machine: no machine chips
+        onNodeWithText("Where").assertExists()
     } }
+
+    @Test fun newSessionKnownAgentAndFolderIsTwoTaps() = with(rule) {
+        var started = 0; var form = NewSessionForm("pi", "/home/me/work/billing")
+        setContent { dev.dickey.herdroid.ui.theme.HerdroidTheme { NewSessionContent(NewSessionUi(two, "a", probe, form = form, recents = listOf("/home/me/work/billing")), NewSessionCallbacks(onStart = { started++ })) } }
+        onNodeWithText("Start pi in ~/work/billing").performClick()   // the sheet opened preselected: this is the second tap
+        assertEquals(1, started)
+    }
 
     @Test fun newSessionNoMachineConnected() { with(rule) {
         setContent { dev.dickey.herdroid.ui.theme.HerdroidTheme { NewSessionContent(NewSessionUi(emptyList(), null, null), NewSessionCallbacks()) } }

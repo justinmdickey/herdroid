@@ -115,6 +115,7 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
     var tab by rememberSaveable { mutableStateOf(Tab.Agents) }
     // Pushed screen, saved as text: "agent:<ref>", "machine:<id>", "machine:new", "key". Null = a tab.
     var pushed by rememberSaveable { mutableStateOf<String?>(null) }
+    var launcher by rememberSaveable { mutableStateOf(false) }   // the New session sheet over the list
     var settingsSub by remember { mutableStateOf(false) }
     LaunchedEffect(deepLink) { if (deepLink != null) { tab = Tab.Agents; pushed = "agent:" + deepLink.encode(); onDeepLinkHandled() } }
     // The terminal opened by "New session": Back from it returns to the list.
@@ -141,10 +142,6 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
     if (p != null) {
         when {
             p.startsWith("agent:") -> AgentRef.decode(p.removePrefix("agent:"))?.let { r -> AgentRoute(r, onBack = { pushed = null }, onHop = { n -> openAgent(n) }, onTerminal = { pushed = "terminal:" + r.encode() }, onEnded = { m -> endedToList(m) }) } ?: run { pushed = null }
-            p == "new" -> NewSessionRoute(
-                initialMachineId = null, onBack = { pushed = null },
-                onStarted = { r -> liveFromNew = r.encode(); pushed = "terminal:" + r.encode() },
-            )
             p.startsWith("terminal:") -> AgentRef.decode(p.removePrefix("terminal:"))?.let { r ->
                 // A session just started from the New session screen goes back to the list, not to an agent screen it never visited.
                 val back = { if (liveFromNew == r.encode()) { liveFromNew = null; pushed = null } else pushed = "agent:" + r.encode() }
@@ -290,7 +287,7 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
                     onOpen = openAgent,
                     onAddMachine = { tab = Tab.Machines; pushed = "machine:new" },
                     onDemo = { scope.launch { addDemo(c) } },
-                    onNewSession = { pushed = "new" },
+                    onNewSession = { launcher = true },
                     onRefresh = { scope.launch { c.connections.retryNow() } },
                     onMore = { menuFor = it.ref.encode(); stage = SessionStage.Menu },
                     actions = rowActions,
@@ -330,7 +327,7 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
                 Tab.Settings -> SettingsRoute(onShowKey = { pushed = "key" }, onDiagnostics = { pushed = "diagnostics" }, onSubPage = { settingsSub = it })
             }
             if (tab == Tab.Agents) dev.dickey.herdroid.ui.agent.NextPill(c.next, onHop = openAgent, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 76.dp))
-            if (tab == Tab.Agents && view is InboxView.Items) NewSessionFab(Modifier.align(Alignment.BottomEnd).padding(16.dp)) { pushed = "new" }
+            if (tab == Tab.Agents && view is InboxView.Items) NewSessionFab(Modifier.align(Alignment.BottomEnd).padding(16.dp)) { launcher = true }
             val fabUp by androidx.compose.animation.core.animateDpAsState(if (tab == Tab.Agents && view is InboxView.Items) 88.dp else 12.dp, label = "snackbarLift")
             androidx.compose.material3.SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = fabUp)) { d ->
                 androidx.compose.material3.Snackbar(
@@ -344,6 +341,9 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
         if (!(tab == Tab.Settings && settingsSub)) BottomBar(tab, needsYou = AgentSort.needsYou(shownRows)) { tab = it }
     }
 
+    if (launcher) dev.dickey.herdroid.ui.newsession.NewSessionSheet(onDismiss = { launcher = false }) {
+        NewSessionRoute(initialMachineId = null, onBack = { launcher = false }, onStarted = { r -> launcher = false; liveFromNew = r.encode(); pushed = "terminal:" + r.encode() })
+    }
     trust?.let { m ->
         TrustDialog(m.host, status[m.id]?.fingerprint.orEmpty(),
             onTrust = { val key = status[m.id]?.offeredHostKey.orEmpty(); trust = null; if (key.isNotBlank()) scope.launch { c.machines.trust(m.id, key) } },
