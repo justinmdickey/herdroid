@@ -58,6 +58,7 @@ class AppContainer(private val context: Context, val scope: CoroutineScope) {
     val alertActions by lazy { AlertActions({ ref -> connections.rows.value.firstOrNull { it.ref == ref } }, { alertEngine.tracker.token(it) }, { connections.backend(it) }) }
 
     val http: OkHttpClient by lazy { OkHttpClient.Builder().build() }
+    val fonts: dev.dickey.herdroid.ui.terminal.font.FontStore by lazy { dev.dickey.herdroid.ui.terminal.font.FontStore(java.io.File(context.filesDir, "fonts"), http) }
 
     private val updatePrefs by lazy {
         DataStoreUpdatePrefs(PreferenceDataStoreFactory.create { File(context.filesDir, "datastore/update.preferences_pb") })

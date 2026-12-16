@@ -90,7 +90,8 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)
             onClipboardCopy = { copyToClipboard(context, it) },
         ).also { it.applyColorScheme(TerminalPalette.ANSI, TerminalPalette.FOREGROUND, TerminalPalette.BACKGROUND) }
     }
-    val symbolsTypeface = remember { symbolsFallbackTypeface(context) }
+    val fontId by c.settings.terminalFont.collectAsState(initial = dev.dickey.herdroid.ui.terminal.font.FontCatalog.DEFAULT_ID)
+    val symbolsTypeface = remember(fontId) { c.fonts.typeface(context, dev.dickey.herdroid.ui.terminal.font.FontCatalog.byId(fontId), symbolsFamily(context)) }
     val pump = remember {
         TerminalPump(
             scope,
@@ -168,7 +169,7 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)
         ),
     ) {
         // Pinching inside the view zooms for this visit; A- / A+ above is the saved setting.
-        key(fontSp) {
+        key(fontSp, fontId) {
             ScrollableTerminal(
                 terminalEmulator = emulator,
                 scroll = scrollHandle,
@@ -199,6 +200,10 @@ private fun copyToClipboard(context: Context, text: String) {
  * The system monospace font with Symbols Nerd Font Mono ahead of it, so Powerline and Nerd Font icons draw instead of empty boxes.
  * The symbols font only has private-use glyphs; every letter still comes from the system font. Falls back to plain monospace if the font cannot be built.
  */
+internal fun symbolsFamily(context: Context): android.graphics.fonts.FontFamily? = runCatching {
+    android.graphics.fonts.FontFamily.Builder(android.graphics.fonts.Font.Builder(context.resources, dev.dickey.herdroid.R.font.symbols_nerd_font_mono).build()).build()
+}.getOrNull()
+
 internal fun symbolsFallbackTypeface(context: Context): android.graphics.Typeface = runCatching {
     val font = android.graphics.fonts.Font.Builder(context.resources, dev.dickey.herdroid.R.font.symbols_nerd_font_mono).build()
     val family = android.graphics.fonts.FontFamily.Builder(font).build()

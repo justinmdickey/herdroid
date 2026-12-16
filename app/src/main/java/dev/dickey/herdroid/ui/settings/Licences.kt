@@ -24,6 +24,8 @@ object Licences {
         LicenceEntry("libvterm", "MIT"),
         LicenceEntry("Inter typeface", "SIL OFL 1.1"),
         LicenceEntry("Agent logos (Simple Icons)", "CC0 1.0; the marks stay their owners' trademarks"),
+        LicenceEntry("JetBrains Mono, Iosevka Term (Nerd Font builds)", "SIL OFL 1.1"),
+        LicenceEntry("Downloadable terminal fonts (Fira Code, Cascadia Code, Source Code Pro, IBM Plex Mono, Victor Mono: SIL OFL 1.1; Hack: MIT; Meslo LG: Apache 2.0)", "Nerd Fonts patched builds, fetched on demand"),
         LicenceEntry("Symbols Nerd Font Mono", "MIT (icon sets under their own open licences)"),
     )
 }

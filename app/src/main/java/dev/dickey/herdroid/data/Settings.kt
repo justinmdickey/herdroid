@@ -18,6 +18,11 @@ class Settings(private val kv: KeyValueStore) {
     /** Live terminal text size in sp (pinching in the terminal changes it for that visit only). */
     val terminalFontSp: Flow<Int> = kv.flow(TERM_FONT).map { it?.toIntOrNull()?.coerceIn(TERM_FONT_MIN, TERM_FONT_MAX) ?: TERM_FONT_DEFAULT }
 
+    /** Which font the live terminal uses (an id from FontCatalog). */
+    val terminalFont: Flow<String> = kv.flow(TERM_FONT_ID).map { it ?: dev.dickey.herdroid.ui.terminal.font.FontCatalog.DEFAULT_ID }
+
+    suspend fun setTerminalFont(id: String) = kv.put(TERM_FONT_ID, id)
+
     suspend fun setTerminalFontSp(sp: Int) = kv.put(TERM_FONT, sp.coerceIn(TERM_FONT_MIN, TERM_FONT_MAX).toString())
 
     /** "Open terminals as": taking control (the default) or view only. Servers that cannot watch without owning the size always take control. */
@@ -76,6 +81,7 @@ class Settings(private val kv: KeyValueStore) {
         const val ALERTS_DONE = "alerts_done"
         const val NOTIF_ASKED = "notif_asked"
         const val TERM_FONT = "terminal_font_sp"
+        const val TERM_FONT_ID = "terminal_font_id"
         const val SORT_MODE = "sort_mode"
         const val TERM_VIEW_ONLY = "terminal_view_only"
         const val RESIZE_NOTICE = "resize_notice_seen"

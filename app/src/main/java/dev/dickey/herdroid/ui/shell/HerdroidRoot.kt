@@ -186,7 +186,8 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
             delay(6_000)
         }
     }
-    val view = InboxView.of(filter.apply(InferredStatus.overlay(rows, readings)), hasMachines = machines.isNotEmpty(), showFinished = showAll, mode = sortMode)
+    val shownRows = InferredStatus.overlay(rows, readings)
+    val view = InboxView.of(filter.apply(shownRows), hasMachines = machines.isNotEmpty(), showFinished = showAll, mode = sortMode)
     // The last screen line of the quiet terminals (the few the list shows), refreshed while the Agents tab is up.
     val previews = remember { mutableStateMapOf<String, String>() }
     val quiet = (view as? InboxView.Items)?.other.orEmpty().filter { it.agent.live }.take(MAX_PREVIEWS).map { it.ref }
@@ -220,7 +221,7 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (tab) {
                 Tab.Agents -> AgentsContent(
-                    view = view, needsYou = AgentSort.needsYou(rows), nowMs = now, previews = previews,
+                    view = view, needsYou = AgentSort.needsYou(shownRows), nowMs = now, previews = previews,
                     filter = filter, canFilter = rows.isNotEmpty(), machines = machines.map { MachineChip(it.id, it.name) },
                     sort = sortMode, onSort = { m -> scope.launch { c.settings.setSortMode(m) } },
                     onFilter = { f -> fQuery = f.query; fNeeds = f.needsYouOnly; fMachine = f.machineId },
@@ -269,7 +270,7 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
             if (tab == Tab.Agents && view is InboxView.Items) NewSessionFab(Modifier.align(Alignment.BottomEnd).padding(16.dp)) { pushed = "new" }
             androidx.compose.material3.SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = if (tab == Tab.Agents && view is InboxView.Items) 88.dp else 8.dp))
         }
-        BottomBar(tab, needsYou = AgentSort.needsYou(rows)) { tab = it }
+        BottomBar(tab, needsYou = AgentSort.needsYou(shownRows)) { tab = it }
     }
 
     trust?.let { m ->

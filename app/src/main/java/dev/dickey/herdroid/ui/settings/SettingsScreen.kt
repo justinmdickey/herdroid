@@ -54,9 +54,10 @@ class SettingsCallbacks(
     val onKey: () -> Unit = {},
     val onLicences: () -> Unit = {},
     val onVoice: () -> Unit = {},
+    val onFonts: () -> Unit = {},
 )
 
-private enum class Page { Root, Licences, Voice }
+private enum class Page { Root, Licences, Voice, Fonts }
 
 /** Settings, to the suite standard: Agents, Access, Appearance, About. Everything saves at once. */
 @Composable
@@ -75,6 +76,7 @@ fun SettingsRoute(onShowKey: () -> Unit) {
     when (page) {
         Page.Licences -> LicencesScreen { page = Page.Root }
         Page.Voice -> VoiceSettingsRoute { page = Page.Root }
+        Page.Fonts -> dev.dickey.herdroid.ui.terminal.font.TerminalFontScreen { page = Page.Root }
         Page.Root -> SettingsContent(
             SettingsUi(showAll, alerts, alertsDone, viewOnly, ThemeState.mode, BuildConfig.VERSION_NAME, update),
             SettingsCallbacks(
@@ -90,6 +92,7 @@ fun SettingsRoute(onShowKey: () -> Unit) {
                 onKey = onShowKey,
                 onLicences = { page = Page.Licences },
                 onVoice = { page = Page.Voice },
+                onFonts = { page = Page.Fonts },
             ),
         )
     }
@@ -105,6 +108,9 @@ fun SettingsContent(ui: SettingsUi, cb: SettingsCallbacks) {
             SettingsSection("Agents") {
                 ToggleRow("Show finished terminals", ui.showAll, second = "Keep ended terminals in the list", onChange = cb.onShowAll)
                 ChoiceRow("Open terminals as", if (ui.terminalViewOnly) "View only" else "Take control", second = "Taking control sizes the session to this phone, on your other screens too", onClick = { pickingOpen = true })
+            }
+            SettingsSection("Terminal") {
+                OpenRow("Terminal font", onClick = cb.onFonts)
             }
             SettingsSection("Alerts") {
                 ToggleRow("Alerts", ui.alerts, second = "When an agent needs you. Keeps a quiet notification running", onChange = cb.onAlerts)
