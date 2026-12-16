@@ -61,7 +61,19 @@ class TuiBackend(
 
     override suspend fun attach(id: String, cols: Int, rows: Int, control: Boolean): dev.dickey.herdroid.backend.TerminalSession {
         val o = ptyOpener ?: throw Unsupported("Live terminal is not available on this server")
-        return if (control) TuiAttach.open(o, id, cols, rows) else TuiObserve.open(o, id, cols, rows)
+        if (!control) return TuiObserve.open(o, id, cols, rows)
+        // A plain shell has no agent identity, so `agent attach` refuses it: attach by terminal id instead.
+        val pane = try {
+            (client.call("pane.list")["panes"] as? kotlinx.serialization.json.JsonArray).orEmpty()
+                .mapNotNull { it as? JsonObject }.firstOrNull { (it["pane_id"] as? JsonPrimitive)?.contentOrNull == id }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null // cannot tell: try the agent form, which is what every agent pane needs
+        }
+        val isAgent = (pane?.get("agent") as? JsonPrimitive)?.contentOrNull != null
+        val terminalId = (pane?.get("terminal_id") as? JsonPrimitive)?.contentOrNull
+        return if (!isAgent && terminalId != null) TuiAttach.open(o, terminalId, cols, rows, terminal = true) else TuiAttach.open(o, id, cols, rows)
     }
 
     override fun canView(id: String) = ptyOpener != null

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Take control on a plain shell terminal on the Herdr TUI now works; it printed "agent_not_found" because the app asked Herdr to attach to an agent that a shell does not have.
+- Fixed the connection to a machine dropping a few seconds after it opened on Android, which made starting a session (and anything busy) fail with "Connection lost". The app now uses AES-CTR with HMAC-SHA2 for the SSH link, which Android handles correctly.
 - A new session no longer drops the connection on the Herdr TUI: when a terminal closed right as the app subscribed to it, the app treated Herdr's "pane not found" answer as a broken link and reconnected, taking the start with it.
 - A failed start now says why ("Connection lost (session is down)") instead of only "Connection lost".
 - The agent screen fits the phone: empty rows above and below the text are cut, the text sits at the bottom like a chat, and the text size shrinks to fit the width (then wraps) instead of scrolling sideways. Colours and bold/dim from the terminal are shown on the Herdr TUI (herdr-core's read call has no colour option, so it stays plain). Powerline and Nerd Font icons draw instead of empty boxes, on the agent screen and in the live terminal (Symbols Nerd Font Mono, MIT).

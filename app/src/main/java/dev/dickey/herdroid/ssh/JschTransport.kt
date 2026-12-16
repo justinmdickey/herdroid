@@ -116,6 +116,12 @@ class JschTransport : SshTransport {
             JSch.setConfig("keypairgen_fromprivate.eddsa", "com.jcraft.jsch.bc.KeyPairGenEdDSA")
             JSch.setConfig("xdh", "com.jcraft.jsch.bc.XDH")
             // Skip the post-quantum key exchanges: they need JDK/BC classes we do not ship.
+            // On Android the default AES-GCM / ETM-MAC suites made the server drop a busy session ("message authentication code incorrect") a few seconds in,
+            // while the same code on a desktop JVM was fine. Plain AES-CTR with HMAC-SHA2 is rock solid on both and supported by every OpenSSH of the last decade.
+            for (d in listOf("c2s", "s2c")) {
+                JSch.setConfig("cipher.$d", "aes128-ctr,aes256-ctr,aes192-ctr")
+                JSch.setConfig("mac.$d", "hmac-sha2-256,hmac-sha2-512")
+            }
             JSch.setConfig("kex", "curve25519-sha256,curve25519-sha256@libssh.org,ecdh-sha2-nistp256,ecdh-sha2-nistp384,ecdh-sha2-nistp521,diffie-hellman-group-exchange-sha256,diffie-hellman-group16-sha512,diffie-hellman-group14-sha256")
             done = true
         }

@@ -42,6 +42,20 @@ class TuiBackendTest {
         fun pane(p: FakePane) { server.panes[p.id] = p }
     }
 
+    private class Opened { var cmd = ""; val opener = dev.dickey.herdroid.backend.PtyOpener { c, _, _ -> cmd = c; dev.dickey.herdroid.testing.MemoryByteLink().client } }
+
+    @Test fun `control attach uses agent attach for an agent and terminal attach by id for a plain shell`() = runTest {
+        val o = Opened()
+        val server = FakeTuiServer(backgroundScope)
+        server.panes["w1:p1"] = FakePane("w1:p1", agent = "claude")
+        server.panes["w2:p1"] = FakePane("w2:p1", agent = null, status = "unknown", workspace = "w2")
+        val backend = TuiBackend("m1", server.opener, TuiTiming(callTimeoutMs = 5_000, pingEveryMs = 30_000), ptyOpener = o.opener)
+        backend.attach("w1:p1", 80, 24, control = true).close()
+        assertTrue(o.cmd, o.cmd.contains("herdr agent attach w1:p1 --takeover"))
+        backend.attach("w2:p1", 80, 24, control = true).close()
+        assertTrue(o.cmd, o.cmd.contains("herdr terminal attach term_w2_p1 --takeover"))
+    }
+
     private fun Rig.settle(ms: Long = 1_000) { scope.advanceTimeBy(ms); scope.runCurrent() }
 
     @Test fun `snapshot becomes agents with mapped state, names and no early empty list`() = runTest {

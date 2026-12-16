@@ -13,7 +13,7 @@ import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * The Herdr TUI has no raw-stream API, so a live terminal is the TUI's own client: `herdr agent attach <target>` on an SSH
+ * The Herdr TUI has no raw-stream API, so a live terminal is the TUI's own client: `herdr agent attach <target>` (or `terminal attach <terminal id>` for a plain shell) on an SSH
  * pseudo-terminal sized to the view. The PTY carries keys in, screen bytes out, and the SSH window-change request is the
  * resize. Detach is closing the channel (the client gets a hangup; its own key is prefix then q), the agent keeps running.
  */
@@ -21,13 +21,16 @@ object TuiAttach {
     /** Pane ids look like `w1:p2`, names like `reviewer`. Nothing else goes into a shell command line. */
     internal val SAFE_TARGET = Regex("[A-Za-z0-9][A-Za-z0-9:_.-]{0,63}")
 
-    fun command(target: String): String {
-        if (!SAFE_TARGET.matches(target)) throw Unsupported("Cannot attach to \"$target\"")
-        return "sh -c 'PATH=\"\$HOME/.local/bin:\$HOME/.cargo/bin:/usr/local/bin:\$PATH\"; exec herdr agent attach $target --takeover'"
+    /** `agent attach` takes a pane or agent name but refuses a pane with no agent; `terminal attach` takes a terminal id (`term_…`). */
+    fun command(target: String, terminal: Boolean = false): String {
+        if (!SAFE_TARGET.matches(target) && !(terminal && SAFE_TERMINAL.matches(target))) throw Unsupported("Cannot attach to \"$target\"")
+        return "sh -c 'PATH=\"\$HOME/.local/bin:\$HOME/.cargo/bin:/usr/local/bin:\$PATH\"; exec herdr ${if (terminal) "terminal" else "agent"} attach $target --takeover'"
     }
 
-    suspend fun open(opener: PtyOpener, target: String, cols: Int, rows: Int): TerminalSession =
-        PtyTerminalSession(opener.open(command(target), cols, rows))
+    internal val SAFE_TERMINAL = Regex("[A-Za-z0-9_-]{1,64}")
+
+    suspend fun open(opener: PtyOpener, target: String, cols: Int, rows: Int, terminal: Boolean = false): TerminalSession =
+        PtyTerminalSession(opener.open(command(target, terminal), cols, rows))
 }
 
 /**

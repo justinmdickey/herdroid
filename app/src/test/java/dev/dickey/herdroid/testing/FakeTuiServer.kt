@@ -33,7 +33,7 @@ class FakePane(
 ) {
     /** `session.snapshot.panes[]` entry (schema/panes.rs PaneInfo): every pane is here, agent or not. */
     fun paneInfo(): JsonElement = raw ?: buildJsonObject {
-        put("pane_id", id); put("workspace_id", workspace); put("agent_status", status)
+        put("pane_id", id); put("terminal_id", "term_" + id.replace(':', '_')); put("workspace_id", workspace); put("agent_status", status)
         label?.let { put("label", it) }; agent?.let { put("agent", it) }
         terminalTitle?.let { put("terminal_title", it); put("terminal_title_stripped", it) }
         put("cwd", "/work/$id")
@@ -131,6 +131,7 @@ class FakeTuiServer(private val scope: CoroutineScope) {
         return when (method) {
             "ping" -> ok(id, buildJsonObject { put("type", "pong"); put("version", version); put("protocol", 19) })
             "session.snapshot" -> ok(id, snapshot())
+            "pane.list" -> ok(id, buildJsonObject { put("type", "pane_list"); put("panes", buildJsonArray { panes.values.forEach { add(it.paneInfo()) } }) })
             "pane.read" -> pane()?.let { p ->
                 ok(id, buildJsonObject { put("type", "pane_read"); put("read", buildJsonObject {
                     put("pane_id", p.id); put("workspace_id", "w1"); put("tab_id", "w1:t1"); put("source", params["source"]!!.jsonPrimitive.content)
