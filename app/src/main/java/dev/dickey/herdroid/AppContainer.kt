@@ -93,7 +93,7 @@ class AppContainer(private val context: Context, val scope: CoroutineScope) {
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager ?: return
         runCatching {
             cm.registerDefaultNetworkCallback(object : android.net.ConnectivityManager.NetworkCallback() {
-                override fun onAvailable(network: android.net.Network) { connections.nudge() }
+                override fun onAvailable(network: android.net.Network) { connections.nudge(); scope.launch { connections.probeConnected() } }
                 override fun onCapabilitiesChanged(network: android.net.Network, caps: android.net.NetworkCapabilities) {}
             })
         }

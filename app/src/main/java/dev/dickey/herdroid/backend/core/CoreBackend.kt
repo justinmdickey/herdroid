@@ -180,6 +180,10 @@ class CoreBackend(
 
     private suspend fun client(): CoreClient = links.await().quick
 
+    override suspend fun probe(timeoutMs: Long): Boolean = try {
+        kotlinx.coroutines.withTimeoutOrNull(timeoutMs) { client().call("server.status"); true } ?: false
+    } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { false }
+
     override suspend fun readScreen(id: String, historyLines: Int): ScreenText {
         val r = client().callAs<ReadDto>("terminal.read", buildJsonObject {
             put("terminal", id)

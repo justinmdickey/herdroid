@@ -113,6 +113,28 @@ class ConnectionManager(
             kickChannel(id).trySend(Unit)
         }
     }
+
+    /**
+     * The app came to the front or the network changed: a link that looks connected may be dead (a phone asleep, a Wi-Fi swap). Each
+     * connected machine gets one cheap round trip with [timeoutMs] to answer; only a machine that fails it reconnects. A link that
+     * answers is never touched, so coming back to the app opens no login at all.
+     */
+    suspend fun probeConnected(timeoutMs: Long = 4_000) {
+        val now = clock()
+        if (now - lastProbe < PROBE_GAP_MS) return
+        lastProbe = now
+        val ids = status.value.filterValues { it.state == LinkState.Connected }.keys
+        kotlinx.coroutines.coroutineScope {
+            for (id in ids) launch {
+                val b = backend(id) ?: return@launch
+                if (!b.probe(timeoutMs)) {
+                    stats.dropped(id, "no answer after returning to the app")
+                    reconnect(id)
+                }
+            }
+        }
+    }
+    @Volatile private var lastProbe = Long.MIN_VALUE / 2
     private var watcher: Job? = null
 
     fun start() {
@@ -233,4 +255,5 @@ class ConnectionManager(
 }
 
 private const val NUDGE_GAP_MS = 10_000L
+private const val PROBE_GAP_MS = 5_000L
 private const val AUTH_RETRY_GAP_MS = 120_000L

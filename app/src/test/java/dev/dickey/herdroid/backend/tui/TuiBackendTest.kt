@@ -289,6 +289,17 @@ class TuiBackendTest {
         assertTrue(r.server.sent("pane.send_input").isEmpty())
     }
 
+    @Test fun `an agent started through agent start gets the login PATH exported into its pane first`() = runTest {
+        val r = Rig(this); r.settle()
+        val path = "/home/me/.npm-global/bin:/usr/bin"
+        val d = async { r.backend.startAgent(StartSpec(StartWhat.Program(listOf("pi")), cwd = "/work", path = path)) }; r.settle(); d.await()
+        val typed = r.server.sent("pane.send_input").single()
+        assertEquals("export PATH='$path'", typed["text"]!!.jsonPrimitive.content)
+        assertEquals("the same pane the agent is then started in", r.server.sent("agent.start").single()["pane_id"]!!.jsonPrimitive.content, typed["pane_id"]!!.jsonPrimitive.content)
+        val order = r.server.calls.map { it.first }.filter { it == "pane.send_input" || it == "agent.start" }
+        assertEquals(listOf("pane.send_input", "agent.start"), order)
+    }
+
     @Test fun `a program the TUI does not know is typed with each word quoted`() = runTest {
         val r = Rig(this); r.settle()
         val d = async { r.backend.startAgent(StartSpec(StartWhat.Program(listOf("htop", "--user", "it's; me")))) }; r.settle(); d.await()

@@ -35,6 +35,8 @@ class CombinedBackend(private val core: HerdrBackend, private val tui: HerdrBack
 
     override val latencyMs: StateFlow<Long?> get() = core.latencyMs
 
+    override suspend fun probe(timeoutMs: Long): Boolean = core.probe(timeoutMs) && tui.probe(timeoutMs)
+
     override suspend fun run() = coroutineScope {
         launch { core.run() }
         launch { tui.run() }

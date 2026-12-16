@@ -42,6 +42,7 @@ fun DiagnosticsContent(machines: List<Machine>, status: Map<String, MachineStatu
                 SettingsSection(m.name) {
                     InfoRow("Link", Format.linkLabel(status[m.id]))
                     InfoRow("SSH logins opened", st.sessionsOpened.toString())
+                    if (st.openedBy.isNotEmpty()) InfoRow("By cause", st.openedBy.entries.sortedByDescending { it.value }.joinToString(" · ") { it.key + " " + it.value })
                     InfoRow("Connected", st.connects.toString() + " time" + if (st.connects == 1) "" else "s")
                     InfoRow("Dropped", st.drops.toString() + (st.lastDropMs?.let { " · last " + Format.ago(nowMs, it) + " ago" } ?: ""))
                     if (st.lastError.isNotBlank()) InfoRow("Last error", st.lastError)

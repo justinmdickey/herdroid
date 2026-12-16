@@ -29,6 +29,9 @@ interface HerdrBackend {
      */
     suspend fun run()
 
+    /** One cheap round trip (`server.status` / `ping`) that must answer within [timeoutMs]; false when it does not. Used when the app returns to the front. */
+    suspend fun probe(timeoutMs: Long = 4_000): Boolean = true
+
     suspend fun readScreen(id: String, historyLines: Int = 0): ScreenText
 
     /** The screen with its colours as ANSI escapes where the server can give them (the Herdr TUI can; herdr-core's read has no such option, so it returns plain text). */

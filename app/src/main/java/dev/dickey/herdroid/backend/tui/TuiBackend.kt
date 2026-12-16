@@ -122,6 +122,10 @@ class TuiBackend(
         }
     }
 
+    override suspend fun probe(timeoutMs: Long): Boolean = try {
+        kotlinx.coroutines.withTimeoutOrNull(timeoutMs) { client.call("ping"); true } ?: false
+    } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { false }
+
     private suspend fun pingLoop(kick: Channel<Unit>) {
         var missed = 0
         while (true) {
