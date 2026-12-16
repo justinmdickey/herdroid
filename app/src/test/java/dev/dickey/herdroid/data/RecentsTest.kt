@@ -81,6 +81,15 @@ class RecentsTest {
         assertEquals(12, Recents.offer((1..20).map { "/p$it" }, emptyList()).size)
     }
 
+    @Test fun `past conversations are searched by title, and only long lists get a search box`() {
+        val past = (1..9).map { dev.dickey.herdroid.backend.PastSession("id$it", if (it == 3) "Fix the Billing export" else "Task $it", it.toLong()) }
+        assertEquals(false, ResumeNow.needsSearch(past.take(8)))
+        assertEquals(true, ResumeNow.needsSearch(past))
+        assertEquals(past, ResumeNow.filter(past, "  "))
+        assertEquals(listOf("id3"), ResumeNow.filter(past, "billing").map { it.id })
+        assertEquals(emptyList<String>(), ResumeNow.filter(past, "zzz").map { it.id })
+    }
+
     @Test fun `continue follows the agent and the folder`() {
         val past = listOf(dev.dickey.herdroid.backend.PastSession("id", "t", 1L))
         assertEquals(dev.dickey.herdroid.backend.ResumeMode.Last, ResumeNow.mode(dev.dickey.herdroid.backend.AgentProgram.Claude))

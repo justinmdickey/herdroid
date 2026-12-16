@@ -18,4 +18,12 @@ object ResumeNow {
     /** Continue is live when the agent can resume and, where the app can read the folder's conversations, there is at least one ([past] null = not read yet). */
     fun canContinue(p: AgentProgram?, past: List<PastSession>?): Boolean =
         mode(p) != null && !(ResumeCommands.canList(p) && past != null && past.isEmpty())
+
+    /** A search box is worth its space above this many conversations. */
+    const val SEARCH_OVER = 8
+    fun needsSearch(past: List<PastSession>) = past.size > SEARCH_OVER
+
+    /** The conversations whose title contains [query] (ignoring case); all of them for a blank query. */
+    fun filter(past: List<PastSession>, query: String): List<PastSession> =
+        query.trim().let { q -> if (q.isEmpty()) past else past.filter { it.title.contains(q, ignoreCase = true) } }
 }

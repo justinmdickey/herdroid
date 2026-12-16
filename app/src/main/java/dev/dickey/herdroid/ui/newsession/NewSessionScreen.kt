@@ -4,6 +4,10 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.Row
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -123,6 +127,7 @@ class NewSessionCallbacks(
     val onForm: (NewSessionForm) -> Unit = {},
     val onStart: () -> Unit = {},
     val onContinue: () -> Unit = {},
+    val onContinueSession: (dev.dickey.herdroid.backend.PastSession) -> Unit = {},
     val onPin: (String) -> Unit = {},
 )
 
@@ -140,9 +145,13 @@ fun startLabel(form: NewSessionForm, custom: Boolean, home: String): String {
 }
 
 /** Fixed sizes: the sheet is as tall for 3 agents and no folders as for 15 agents and 20 folders (the lists scroll inside). */
-private val AgentAreaHeight = 184.dp
+private val TileHeight = 76.dp
+private val TileGap = 8.dp
+/** Three whole rows of tiles: no tile is ever cut in half at rest. */
+private val AgentAreaHeight = TileHeight * 3 + TileGap * 2
 private val FolderRowHeight = 44.dp
-private val FolderAreaHeight = 216.dp
+/** Four whole rows (with their 4 dp gaps). */
+private val FolderAreaHeight = FolderRowHeight * 4 + 4.dp * 3
 private val Motion = tween<Color>(durationMillis = 200, easing = FastOutSlowInEasing)
 
 /**
@@ -162,6 +171,8 @@ fun NewSessionContent(ui: NewSessionUi, cb: NewSessionCallbacks) {
     val template = form.template
     val cwdKnown = form.cwd.isBlank() || ui.recents.any { it == form.cwd.trim() }
     val showOther = other || !cwdKnown
+    var showPast by rememberSaveable { mutableStateOf(false) }
+    if (showPast) PastSheet(ui.past, ui.nowMs, onDismiss = { showPast = false }) { showPast = false; cb.onContinueSession(it) }
     Column(Modifier.fillMaxWidth().imePadding().testTag("newSession")) {
         Text("New session", color = TextPrimary, fontSize = 20.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
         if (ui.machines.isEmpty()) {
@@ -177,8 +188,8 @@ fun NewSessionContent(ui: NewSessionUi, cb: NewSessionCallbacks) {
             }
             Label("Agent")
             val agentScroll = rememberScrollState()
-            Column(Modifier.fillMaxWidth().height(AgentAreaHeight).verticalScroll(agentScroll)) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.fillMaxWidth().height(AgentAreaHeight).fadeBottom(agentScroll).verticalScroll(agentScroll)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(TileGap), verticalArrangement = Arrangement.spacedBy(TileGap)) {
                     Tile("shell", AgentProgram.Shell, template == null && !custom && form.text.isBlank()) { custom = false; cb.onForm(form.copy(text = "", template = null, resume = ResumeMode.New)) }
                     Tile("custom", null, custom, icon = HerdroidIcons.Keyboard) { custom = true; cb.onForm(form.copy(text = "", template = null, resume = ResumeMode.New)) }
                     AgentUse.sorted(ui.probe?.quickPicks().orEmpty(), ui.uses).forEach { c ->
@@ -201,7 +212,7 @@ fun NewSessionContent(ui: NewSessionUi, cb: NewSessionCallbacks) {
             Spacer(Modifier.height(16.dp))
             Label("Folder")
             val folderScroll = rememberScrollState()
-            Column(Modifier.fillMaxWidth().height(FolderAreaHeight).verticalScroll(folderScroll), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.fillMaxWidth().height(FolderAreaHeight).fadeBottom(folderScroll).verticalScroll(folderScroll), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 val homeOffered = ui.recents.any { Recents.short(it, home) == "~" }
                 if (!homeOffered) FolderRow("~", form.cwd.isBlank() && !showOther, null) { other = false; cb.onForm(form.copy(cwd = "")) }
                 ui.recents.forEach { d ->
@@ -222,9 +233,89 @@ fun NewSessionContent(ui: NewSessionUi, cb: NewSessionCallbacks) {
         val program = if (template == null && !custom) AgentProgram.fromName(form.text.trim()) else null
         val enabled = !ui.busy && ui.machineId != null
         val canContinue = enabled && ResumeNow.canContinue(program, ui.past)
-        Row(Modifier.padding(horizontal = 20.dp).padding(bottom = 16.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ActionButton("Continue", canContinue, false, Modifier.width(112.dp), cb.onContinue)
+        Row(Modifier.padding(horizontal = 20.dp).padding(top = 4.dp, bottom = 16.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val canPick = enabled && ResumeCommands.canList(program) && ui.past?.isEmpty() != true
+            ContinueButton(canContinue, canPick, Modifier.width(152.dp), cb.onContinue) { showPast = true }
             ActionButton(if (ui.busy) "Starting…" else startLabel(form, custom, home), enabled, true, Modifier.weight(1f), cb.onStart)
+        }
+    }
+}
+
+/**
+ * Continue: tap continues the last conversation; long-press, or the chevron, opens the list of earlier ones. Greyed (never hidden) when
+ * there is nothing to continue; the chevron is greyed unless the app can list this agent's conversations.
+ */
+@Composable
+private fun ContinueButton(enabled: Boolean, canPick: Boolean, modifier: Modifier, onContinue: () -> Unit, onPick: () -> Unit) {
+    val bg by animateColorAsState(Track, Motion, label = "continue")
+    val haptic = LocalHapticFeedback.current
+    Row(modifier.height(52.dp).clip(RoundedCornerShape(26.dp)).background(bg), verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier.weight(1f).fillMaxSize().then(
+                if (enabled || canPick) Modifier.combinedClickable(
+                    enabled = true, onClick = { if (enabled) onContinue() else onPick() },
+                    onLongClick = if (canPick) ({ haptic.performHapticFeedback(HapticFeedbackType.LongPress); onPick() }) else null,
+                ) else Modifier,
+            ).semantics(mergeDescendants = true) { role = Role.Button; if (!enabled) disabled() },
+            contentAlignment = Alignment.Center,
+        ) { Text("Continue", color = if (enabled) TextPrimary else TextMuted, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+        Box(Modifier.width(1.dp).height(24.dp).background(Raised))
+        Box(
+            Modifier.width(40.dp).fillMaxHeight().then(if (canPick) Modifier.clickable(onClick = onPick) else Modifier)
+                .semantics(mergeDescendants = true) { role = Role.Button; contentDescription = "Earlier conversations"; if (!canPick) disabled() },
+            contentAlignment = Alignment.Center,
+        ) { Icon(HerdroidIcons.ChevronDown, null, tint = if (canPick) TextPrimary else TextMuted, modifier = Modifier.size(18.dp)) }
+    }
+}
+
+/** The earlier conversations in this agent and folder, newest first; a search box above eight. Tapping one continues it. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PastSheet(past: List<dev.dickey.herdroid.backend.PastSession>?, nowMs: Long, onDismiss: () -> Unit, onPick: (dev.dickey.herdroid.backend.PastSession) -> Unit) {
+    var query by rememberSaveable { mutableStateOf("") }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = Raised, scrimColor = Scrim, contentWindowInsets = { WindowInsets(0) },
+    ) {
+        Column(Modifier.navigationBarsPadding().imePadding().padding(horizontal = 20.dp).padding(bottom = 16.dp)) {
+            Text("Earlier conversations", color = TextPrimary, fontSize = 20.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 8.dp))
+            when {
+                past == null -> Hint("Looking for conversations…")
+                past.isEmpty() -> Hint("None in this folder.")
+                else -> {
+                    if (ResumeNow.needsSearch(past)) { SettingsField(query, { query = it }, "Search", placeholder = "Title"); Spacer(Modifier.height(8.dp)) }
+                    Column(Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        val shown = ResumeNow.filter(past, query)
+                        if (shown.isEmpty()) Hint("No match.")
+                        shown.forEach { p ->
+                            Column(
+                                Modifier.fillMaxWidth().defaultMinSize(minHeight = 52.dp).clip(RoundedCornerShape(12.dp)).background(Track.copy(alpha = 0.5f))
+                                    .clickable { onPick(p) }.semantics { role = Role.Button }.padding(horizontal = 16.dp, vertical = 8.dp),
+                                verticalArrangement = Arrangement.Center,
+                            ) {
+                                Text(p.title.ifBlank { "Untitled" }, color = TextPrimary, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(dev.dickey.herdroid.ui.Format.ago(nowMs, p.atMs).let { if (it == "now" || it.isEmpty()) it else "$it ago" }, color = TextMuted, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Fades the bottom of a scroll area while there is more below, and shows a small chevron: no half tile ever looks like a cut-off. */
+@Composable
+private fun Modifier.fadeBottom(state: androidx.compose.foundation.ScrollState): Modifier {
+    val alpha by androidx.compose.animation.core.animateFloatAsState(if (state.maxValue - state.value > 12) 1f else 0f, label = "fade")
+    return this.graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.drawWithContent {
+        drawContent()
+        if (alpha > 0f) {
+            val h = 36.dp.toPx()
+            drawRect(
+                androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Black, Color.Black.copy(alpha = 1f - 0.85f * alpha)), startY = size.height - h, endY = size.height),
+                topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - h), size = androidx.compose.ui.geometry.Size(size.width, h), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+            )
         }
     }
 }
@@ -277,7 +368,7 @@ private fun Tile(label: String, program: AgentProgram?, selected: Boolean, initi
     val bg by animateColorAsState(if (selected) AccentDim else Track.copy(alpha = 0.5f), Motion, label = "tile")
     val fg by animateColorAsState(if (selected) TextPrimary else TextSecondary, Motion, label = "tileText")
     Column(
-        Modifier.width(64.dp).height(76.dp).clip(shape).background(bg)
+        Modifier.width(64.dp).height(TileHeight).clip(shape).background(bg)
             .clickable { if (!selected) tick(); onClick() }.semantics { role = Role.RadioButton; this.selected = selected; contentDescription = label }.padding(top = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -411,6 +502,7 @@ fun NewSessionRoute(initialMachineId: String?, onBack: () -> Unit, onStarted: (A
             onMachine = { picked = it; touched = false; error = null },
             onForm = { touched = true; text = it.text; cwd = it.cwd; template = it.template; resume = it.resume; error = null },
             onStart = { startWith(form) },
+            onContinueSession = { p -> startWith(form.copy(resume = ResumeMode.Session(p.id, p.title))) },
             onContinue = { ResumeNow.mode(AgentProgram.fromName(form.text.trim()))?.let { m -> startWith(form.copy(resume = m)) } },
             onPin = { dir ->
                 val id = machineId

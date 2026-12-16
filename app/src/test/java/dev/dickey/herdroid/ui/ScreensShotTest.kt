@@ -236,6 +236,9 @@ class ScreensShotTest {
         waitForIdle(); assertEquals(h3, height())
         ui = ui.copy(probe = null, error = "Could not start: no such folder")
         waitForIdle(); assertEquals(h3, height())
+        // two machines (the picker row) and three, one with a long name: the same height
+        ui = ui.copy(machines = two + MachineChoice("c", "A machine with a rather long name"), probe = agents(15))
+        waitForIdle(); onNodeWithText("Server").assertExists(); assertEquals(h3, height())
         ui = ui.copy(probe = agents(15), form = NewSessionForm("pi", "/nowhere/typed"), error = null)   // the typed-folder field opens inside the list
         waitForIdle(); assertEquals(h3, height())
     }
@@ -254,6 +257,24 @@ class ScreensShotTest {
     @Test fun newSessionContinueIsGreyForAShell() = with(rule) {
         setContent { dev.dickey.herdroid.ui.theme.HerdroidTheme { NewSessionContent(NewSessionUi(two, "a", probe, form = NewSessionForm("", "")), NewSessionCallbacks()) } }
         onNodeWithText("Continue").assertExists().assertIsNotEnabled(); Unit
+    }
+
+    @Test fun newSessionLongPressContinueListsEarlierConversationsAndPicksOne() = with(rule) {
+        val past = (1..10).map { dev.dickey.herdroid.backend.PastSession("id$it", "Conversation number $it", now - it * 60_000L) }
+        var picked = ""; var continued = 0
+        setContent {
+            dev.dickey.herdroid.ui.theme.HerdroidTheme {
+                NewSessionContent(
+                    NewSessionUi(two, "a", probe, form = NewSessionForm("claude", "/home/me/a"), recents = listOf("/home/me/a"), past = past, nowMs = now),
+                    NewSessionCallbacks(onContinue = { continued++ }, onContinueSession = { picked = it.id }),
+                )
+            }
+        }
+        onNodeWithText("Continue").performTouchInput { longClick() }
+        onNodeWithText("Earlier conversations").assertExists()
+        onNodeWithText("Search").assertExists()   // more than eight
+        onNodeWithText("Conversation number 4").performClick()
+        assertEquals("id4", picked); assertEquals(0, continued); Unit
     }
 
     @Test fun newSessionPinTogglesAFolder() = with(rule) {
