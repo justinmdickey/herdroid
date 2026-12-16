@@ -170,7 +170,7 @@ class TuiBackend(
                                     val err = m.error
                                     when {
                                         // Fell behind, or a pane vanished between the snapshot and the subscribe: both end this connection.
-                                        err != null && (err.code == "events_lost" || err.code == "not_found") -> resubscribe = true
+                                        err != null && (err.code == "events_lost" || err.code.endsWith("not_found")) -> resubscribe = true // "pane_not_found" on a real Herdr
                                         err != null -> throw RpcFailure(err.code, err.message.ifBlank { err.code })
                                         else -> {
                                             // Acknowledged. Anything that happened before this point is only in a fresh snapshot.
@@ -194,17 +194,22 @@ class TuiBackend(
         }
     }
 
-    private suspend fun read(paneId: String, source: String, lines: Int): TuiRead {
+    private suspend fun read(paneId: String, source: String, lines: Int, ansi: Boolean = false): TuiRead {
         val r = client.call("pane.read", buildJsonObject {
             put("pane_id", paneId); put("source", source)
             if (lines > 0) put("lines", lines)
-            put("format", "text"); put("strip_ansi", true)
+            put("format", if (ansi) "ansi" else "text"); put("strip_ansi", !ansi)
         })
         return runCatching { TuiJson.decodeFromJsonElement(TuiRead.serializer(), r["read"] ?: JsonObject(emptyMap())) }.getOrDefault(TuiRead())
     }
 
     override suspend fun readScreen(id: String, historyLines: Int): ScreenText {
         val r = if (historyLines > 0) read(id, "recent", historyLines) else read(id, "visible", 0)
+        return ScreenText(r.text, !r.truncated)
+    }
+
+    override suspend fun readScreenStyled(id: String, historyLines: Int): ScreenText {
+        val r = if (historyLines > 0) read(id, "recent", historyLines, ansi = true) else read(id, "visible", 0, ansi = true)
         return ScreenText(r.text, !r.truncated)
     }
 

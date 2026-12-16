@@ -23,6 +23,7 @@ object Licences {
         LicenceEntry("ConnectBot termlib", "Apache 2.0"),
         LicenceEntry("libvterm", "MIT"),
         LicenceEntry("Inter typeface", "SIL OFL 1.1"),
+        LicenceEntry("Symbols Nerd Font Mono", "MIT (icon sets under their own open licences)"),
     )
 }
 

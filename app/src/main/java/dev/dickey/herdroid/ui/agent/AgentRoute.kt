@@ -47,7 +47,7 @@ fun AgentRoute(ref: AgentRef, onBack: () -> Unit, onTerminal: () -> Unit = {}) {
 
     suspend fun refresh() {
         val b = c.connections.backend(ref.machineId) ?: return
-        runCatching { b.readScreen(ref.agentId) }.onSuccess { screen = it.text }
+        runCatching { b.readScreenStyled(ref.agentId) }.onSuccess { screen = it.text }
     }
     // Re-read when the agent changes state or turn, and every few seconds while it is open and connected.
     LaunchedEffect(ref, connected, row?.agent?.state, row?.agent?.turn) {

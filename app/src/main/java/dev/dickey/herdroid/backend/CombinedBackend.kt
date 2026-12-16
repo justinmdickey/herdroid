@@ -49,6 +49,7 @@ class CombinedBackend(private val core: HerdrBackend, private val tui: HerdrBack
     }
 
     override suspend fun readScreen(id: String, historyLines: Int) = route(id).let { (b, i) -> b.readScreen(i, historyLines) }
+    override suspend fun readScreenStyled(id: String, historyLines: Int) = route(id).let { (b, i) -> b.readScreenStyled(i, historyLines) }
     override suspend fun sendText(id: String, text: String, force: Boolean) = route(id).let { (b, i) -> b.sendText(i, text, force) }
     override suspend fun sendKeys(id: String, keys: List<String>) = route(id).let { (b, i) -> b.sendKeys(i, keys) }
     override suspend fun interrupt(id: String) = route(id).let { (b, i) -> b.interrupt(i) }

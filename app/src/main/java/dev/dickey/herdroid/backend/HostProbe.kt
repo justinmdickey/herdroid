@@ -58,7 +58,7 @@ data class NewSessionForm(val text: String = "", val cwd: String = "", val templ
         /** A failed start in plain words. */
         fun describe(e: Throwable): String = when {
             e is CallTimeout -> "The machine did not answer in time. It may still have started: check the list."
-            e is LinkLost -> "Connection lost."
+            e is LinkLost -> (listOfNotNull(e.message, e.cause?.message).firstOrNull { it.isNotBlank() && !it.startsWith("Connection lost") })?.let { "Connection lost ($it)." } ?: "Connection lost."
             e is RpcFailure && e.kind == "name_taken" -> "That name is already used on this machine."
             e is RpcFailure && e.kind == "spawn_failed" -> "Could not start it: ${e.message}"
             e is RpcFailure && (e.kind == "not_found" || e.kind == "invalid_template") -> "This machine's Herdr does not have a template with that name."

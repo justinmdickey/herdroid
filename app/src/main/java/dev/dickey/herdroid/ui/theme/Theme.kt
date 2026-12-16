@@ -24,6 +24,9 @@ val Inter = FontFamily(
     Font(R.font.inter_bold, FontWeight.Bold),
 )
 
+/** Symbols Nerd Font Mono (MIT, licenses/SymbolsNerdFont-MIT.txt): Powerline and Nerd Font icons, used only for private-use code points. */
+val SymbolsFont = FontFamily(Font(R.font.symbols_nerd_font_mono))
+
 private fun herdroidColorScheme(): ColorScheme = (if (ThemeState.isDark) darkColorScheme() else lightColorScheme()).copy(
     primary = Accent,
     onPrimary = OnAccent,

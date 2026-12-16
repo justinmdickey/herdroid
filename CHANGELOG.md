@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- A new session no longer drops the connection on the Herdr TUI: when a terminal closed right as the app subscribed to it, the app treated Herdr's "pane not found" answer as a broken link and reconnected, taking the start with it.
+- A failed start now says why ("Connection lost (session is down)") instead of only "Connection lost".
+- The agent screen fits the phone: empty rows above and below the text are cut, the text sits at the bottom like a chat, and the text size shrinks to fit the width (then wraps) instead of scrolling sideways. Colours and bold/dim from the terminal are shown on the Herdr TUI (herdr-core's read call has no colour option, so it stays plain). Powerline and Nerd Font icons draw instead of empty boxes, on the agent screen and in the live terminal (Symbols Nerd Font Mono, MIT).
+- Calmer quick keys: one row with the arrows as a single control and Enter; 1/2/3 only while a numbered prompt is on screen; Esc, Ctrl+C and Tab behind "Keys".
 - End a session: in the agent screen's menu, or by long-pressing a row in the list. A live session is stopped and its terminal closed after a confirmation; a finished one is simply removed from the list.
 - Rename a session the same way. On herdr-core the name is kept as a label on the terminal (the core has no rename call); on the Herdr TUI an agent's name follows the TUI's own rule (lowercase letters, digits, - and _), and the app tells you what it saved.
 - Live terminal on a Herdr TUI host opens view only by default. Before, opening it attached as the owner, which resized the session to the phone and made it jump around on your desktop. Now the session keeps its size, the phone gets its own fitted view, and a bar offers Take control (type, resize to the phone) and View only to go back.

@@ -176,6 +176,12 @@ class FakeTuiServer(private val scope: CoroutineScope) {
         subs.forEach { it.serverWrite(error("sub_x", "events_lost", "event subscription fell behind retained history")); it.closeFromServer() }
     }
 
+    /** What the real Herdr answers when a subscribed pane was closed a moment ago (the code is "pane_not_found", not "not_found"). */
+    fun subscribeRefused(code: String, message: String) {
+        val subs = subscribers.toList(); subscribers.clear()
+        subs.forEach { it.serverWrite(error("sub_x", code, message)); it.closeFromServer() }
+    }
+
     fun dropSubscribers() { val s = subscribers.toList(); subscribers.clear(); s.forEach { it.closeFromServer() } }
 
     fun sent(method: String) = calls.filter { it.first == method }.map { it.second }

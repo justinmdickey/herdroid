@@ -31,6 +31,9 @@ interface HerdrBackend {
 
     suspend fun readScreen(id: String, historyLines: Int = 0): ScreenText
 
+    /** The screen with its colours as ANSI escapes where the server can give them (the Herdr TUI can; herdr-core's read has no such option, so it returns plain text). */
+    suspend fun readScreenStyled(id: String, historyLines: Int = 0): ScreenText = readScreen(id, historyLines)
+
     /**
      * Types [text] and presses Enter. herdr-core refuses a send into a blocked terminal unless [force]; the TUI has no such guard.
      * The client-side guard ([dev.dickey.herdroid.ui.agent.sendGuard]) is what every caller applies for both.

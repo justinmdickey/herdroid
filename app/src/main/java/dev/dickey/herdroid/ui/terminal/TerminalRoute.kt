@@ -70,6 +70,7 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit) {
             onClipboardCopy = { copyToClipboard(context, it) },
         ).also { it.applyColorScheme(TerminalPalette.ANSI, TerminalPalette.FOREGROUND, TerminalPalette.BACKGROUND) }
     }
+    val symbolsTypeface = remember { symbolsFallbackTypeface(context) }
     val pump = remember {
         TerminalPump(
             scope,
@@ -125,6 +126,7 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit) {
             Terminal(
                 terminalEmulator = emulator,
                 modifier = Modifier,
+                typeface = symbolsTypeface,
                 initialFontSize = fontSp.sp,
                 minFontSize = 6.sp,
                 maxFontSize = 32.sp,
@@ -145,3 +147,13 @@ private fun copyToClipboard(context: Context, text: String) {
     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     cm.setPrimaryClip(ClipData.newPlainText("terminal", text))
 }
+
+/**
+ * The system monospace font with Symbols Nerd Font Mono ahead of it, so Powerline and Nerd Font icons draw instead of empty boxes.
+ * The symbols font only has private-use glyphs; every letter still comes from the system font. Falls back to plain monospace if the font cannot be built.
+ */
+internal fun symbolsFallbackTypeface(context: Context): android.graphics.Typeface = runCatching {
+    val font = android.graphics.fonts.Font.Builder(context.resources, dev.dickey.herdroid.R.font.symbols_nerd_font_mono).build()
+    val family = android.graphics.fonts.FontFamily.Builder(font).build()
+    android.graphics.Typeface.CustomFallbackBuilder(family).setSystemFallback("monospace").build()
+}.getOrDefault(android.graphics.Typeface.MONOSPACE)

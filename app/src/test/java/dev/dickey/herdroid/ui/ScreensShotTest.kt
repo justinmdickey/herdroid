@@ -157,6 +157,45 @@ class ScreensShotTest {
         shot("agent") { AgentContent(AgentUi(row, screenText, connected = true, draft = "", nowMs = now), AgentCallbacks()) }
     }
 
+    /** A Claude Code screen read from a 120-column laptop terminal: padded rows, empty top, Powerline status line, 16/256/truecolour. */
+    private val wideScreen: String = run {
+        val e = "\u001b"
+        val pad = { t: String -> t }
+        "\n\n\n\n" +
+            "$e[1m$e[38;5;214m● Update(app/src/main/java/Config.kt)$e[0m\n" +
+            "  $e[2m⎿ Updated app/src/main/java/Config.kt with 3 additions and 1 removal$e[0m\n" +
+            "    $e[32m+ val retries = 3$e[0m   $e[31m- val retries = 1$e[0m\n\n" +
+            pad("  Do you want to make this edit to Config.kt, which changes how every long running request is retried?") + "\n" +
+            "  $e[38;5;75m❯ 1. Yes$e[0m\n    2. Yes, allow all edits during this session (shift+tab)\n    3. No, and tell Claude what to do differently (esc)\n\n" +
+            "$e[38;2;30;30;30;48;2;97;175;239m \uF015 ~/code/herdroid $e[38;2;97;175;239;48;2;152;195;121m\uE0B0$e[38;2;30;30;30m \uE0A0 main $e[0m$e[38;2;152;195;121m\uE0B0$e[0m  $e[2m\uDB80\uDC01 opus$e[0m" + " ".repeat(40) + "\n\n\n"
+    }
+
+    @Test fun agentWideColourScreen() = with(rule) {
+        val row = demoRows().first { it.agent.state == AgentState.Blocked && it.agent.kind == BlockedKind.Permission }
+        shot("agent-wide-colour") { AgentContent(AgentUi(row, wideScreen, connected = true, draft = "", nowMs = now), AgentCallbacks()) }
+        Unit
+    }
+
+    @Test fun keyPanelShowsDigitsOnlyForANumberedPrompt() = with(rule) {
+        val row = demoRows().first { it.agent.state == AgentState.Working }
+        setContent { dev.dickey.herdroid.ui.theme.HerdroidTheme { AgentContent(AgentUi(row, "just working\n", connected = true, draft = "", nowMs = now), AgentCallbacks()) } }
+        onNodeWithText("1").assertDoesNotExist()
+        onNodeWithText("Enter").assertExists()
+        onNodeWithText("Esc").assertDoesNotExist()
+        onNodeWithText("Keys").performClick()
+        onNodeWithText("Esc").assertExists(); onNodeWithText("Ctrl+C").assertExists()
+        Unit
+    }
+
+    @Test fun keyPanelWithANumberedPromptOffersTheDigits() = with(rule) {
+        val row = demoRows().first { it.agent.state == AgentState.Blocked && it.agent.kind == BlockedKind.Permission }
+        val sent = mutableListOf<String>()
+        setContent { dev.dickey.herdroid.ui.theme.HerdroidTheme { AgentContent(AgentUi(row, screenText, connected = true, draft = "", nowMs = now), AgentCallbacks(onKey = { sent += it })) } }
+        onNodeWithText("2").performClick(); onNodeWithContentDescription("Arrow up").performClick()
+        assertEquals(listOf("2", "up"), sent)
+        Unit
+    }
+
     @Test fun agentGuard() = with(rule) {
         val row = demoRows().first { it.agent.kind == BlockedKind.Question }
         shot("agent-guard") {

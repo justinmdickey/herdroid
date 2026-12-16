@@ -51,7 +51,8 @@ class NewSessionFormTest {
 
     @Test fun `failures are described in plain words`() {
         assertEquals("The machine did not answer in time. It may still have started: check the list.", NewSessionForm.describe(CallTimeout("x")))
-        assertEquals("Connection lost.", NewSessionForm.describe(LinkLost("x")))
+        assertEquals("Connection lost (x).", NewSessionForm.describe(LinkLost("x")))
+        assertEquals("Connection lost.", NewSessionForm.describe(LinkLost("Connection lost")))
         assertEquals("That name is already used on this machine.", NewSessionForm.describe(RpcFailure("name_taken", "name_taken")))
         assertEquals("Could not start it: no such file", NewSessionForm.describe(RpcFailure("spawn_failed", "no such file")))
         assertEquals("This machine's Herdr does not have a template with that name.", NewSessionForm.describe(RpcFailure("not_found", "nf")))

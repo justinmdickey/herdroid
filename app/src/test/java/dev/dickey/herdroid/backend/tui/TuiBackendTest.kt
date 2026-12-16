@@ -82,6 +82,14 @@ class TuiBackendTest {
         assertTrue(r.job.isActive) // not a link failure
     }
 
+    @Test fun `a subscribe refused because a pane just closed resubscribes, it does not end the backend`() = runTest {
+        val r = Rig(this); r.pane(FakePane("w1:p1", "working")); r.settle()
+        r.server.subscribeRefused("pane_not_found", "pane w1:p9 not found") // seen on a real Herdr right after a workspace was created and closed
+        r.settle()
+        assertEquals(2, r.server.subscribes)
+        assertTrue(r.job.isActive)
+    }
+
     @Test fun `a new pane resubscribes so its status changes are heard`() = runTest {
         val r = Rig(this); r.pane(FakePane("w1:p1", "idle")); r.settle()
         r.pane(FakePane("w1:p2", "working"))
@@ -311,5 +319,15 @@ class TuiBackendTest {
         val k = async { r.backend.kill("w1:p1") }; r.settle(); k.await()
         assertEquals("w1:p1", r.server.sent("pane.close").single()["pane_id"]!!.jsonPrimitive.content)
         val rm = async { r.backend.remove("w1:p1") }; r.settle(); rm.await() // not_found is swallowed
+    }
+
+    @Test fun `the styled read asks for ansi and keeps the escapes, the plain read still strips them`() = runTest {
+        val r = Rig(this); r.pane(FakePane("w1:p1", "working", screen = "\u001b[31mred\u001b[0m")); r.settle()
+        val a = async { r.backend.readScreenStyled("w1:p1") }; r.settle(); a.await()
+        val styled = r.server.sent("pane.read").last()
+        assertEquals("ansi", styled["format"]!!.jsonPrimitive.content); assertEquals("false", styled["strip_ansi"]!!.jsonPrimitive.content)
+        val b = async { r.backend.readScreen("w1:p1") }; r.settle(); b.await()
+        val plain = r.server.sent("pane.read").last()
+        assertEquals("text", plain["format"]!!.jsonPrimitive.content); assertEquals("true", plain["strip_ansi"]!!.jsonPrimitive.content)
     }
 }

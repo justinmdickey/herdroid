@@ -41,7 +41,7 @@ import dev.dickey.herdroid.backend.AgentState
 import dev.dickey.herdroid.backend.BlockedKind
 import dev.dickey.herdroid.ui.Format
 import dev.dickey.herdroid.ui.components.IconAction
-import dev.dickey.herdroid.ui.components.KeyChip
+import dev.dickey.herdroid.ui.text.FittedScreen
 import dev.dickey.herdroid.ui.components.ScreenHeader
 import dev.dickey.herdroid.ui.components.SolidButton
 import dev.dickey.herdroid.ui.components.StatePill
@@ -62,12 +62,6 @@ import dev.dickey.herdroid.ui.theme.Warning
 
 /** The Terminal button on the Agent screen; it also needs a server that can attach ([AgentUi.canTerminal]). */
 const val SHOW_LIVE_TERMINAL = true
-
-/** The quick keys, in the order of the row. Labels are what the user reads, [keys] what the server is sent. */
-val QuickKeys: List<Pair<String, String>> = listOf(
-    "1" to "1", "2" to "2", "3" to "3", "Enter" to "enter", "Esc" to "esc", "Ctrl+C" to "ctrl+c",
-    "↑" to "up", "↓" to "down", "←" to "left", "→" to "right",
-)
 
 data class AgentUi(
     val row: AgentRow?,
@@ -100,7 +94,6 @@ class AgentCallbacks(
     val onLiveTerminal: () -> Unit = {},
 )
 
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun AgentContent(ui: AgentUi, cb: AgentCallbacks) {
     val row = ui.row
@@ -134,7 +127,7 @@ fun AgentContent(ui: AgentUi, cb: AgentCallbacks) {
         if (!ui.connected) {
             Text("Not connected. Waiting to reconnect.", color = Warning, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
         }
-        ScreenBox(ui.screen, Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp))
+        FittedScreen(ui.screen, Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp))
         ui.notice?.let { n ->
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(n, color = if (ui.needsForce) Warning else Error, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.weight(1f))
@@ -151,26 +144,8 @@ fun AgentContent(ui: AgentUi, cb: AgentCallbacks) {
                 SolidButton("Deny", Modifier.weight(1f), fill = Error, onFill = onSolid, enabled = ui.connected, onClick = cb.onDeny)
             }
         }
-        FlowRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            QuickKeys.forEach { (label, key) -> KeyChip(label, enabled = ui.connected) { cb.onKey(key) } }
-        }
+        QuickKeyPanel(NumberedPrompt.digits(ui.screen), ui.connected, cb.onKey)
         ReplyBar(ui, cb)
-    }
-}
-
-@Composable
-private fun ScreenBox(text: String, modifier: Modifier) {
-    val v = rememberScrollState()
-    val h = rememberScrollState()
-    LaunchedEffect(text) { v.scrollTo(v.maxValue) }
-    Box(modifier.clip(RoundedCornerShape(12.dp)).background(Surface).padding(10.dp)) {
-        Text(
-            text.ifEmpty { "No output yet." },
-            color = if (text.isEmpty()) TextMuted else TextPrimary,
-            style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.sp, lineHeight = 16.sp),
-            softWrap = false,
-            modifier = Modifier.fillMaxSize().verticalScroll(v).horizontalScroll(h),
-        )
     }
 }
 
