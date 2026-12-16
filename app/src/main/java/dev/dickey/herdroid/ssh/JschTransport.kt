@@ -16,6 +16,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.BufferedReader
 import java.io.InputStreamReader
@@ -273,10 +274,25 @@ private class JschSession(private val s: Session, private val jump: Session? = n
         SocketLines(ch, BufferedReader(InputStreamReader(out, Charsets.UTF_8)), inp)
     }
 
-    override fun close() { runCatching { s.disconnect() }; jump?.let { runCatching { it.disconnect() } } }
+    override fun close() = closeOffMain { runCatching { s.disconnect() }; jump?.let { runCatching { it.disconnect() } } }
 }
 
-private val ioScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
+internal val ioScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
+
+/** True on the Android main thread. A var so a test can name its own thread "main" (JUnit has no Looper). */
+internal var onMainThread: () -> Boolean = { runCatching { android.os.Looper.getMainLooper().thread === Thread.currentThread() }.getOrDefault(false) }
+
+/**
+ * Closing a JSch channel or session writes a packet (CHANNEL_CLOSE, DISCONNECT). On the main thread Android's StrictMode throws
+ * NetworkOnMainThreadException from that socket write, but only after JSch has already encrypted the packet, so the cipher
+ * stream is one packet ahead of what the server received and the next packet from any thread decrypts to garbage on the server:
+ * "Bad packet length", "message authentication code incorrect", and the whole login drops (issue #59). Callers that run on the
+ * main dispatcher (a cancelled coroutine's `finally`, a ViewModel's onCleared) must therefore never reach a JSch close directly:
+ * every close goes through here, and the main thread only hands it over.
+ */
+internal fun closeOffMain(block: () -> Unit) {
+    if (onMainThread()) ioScope.launch { runCatching(block) } else runCatching(block)
+}
 
 /**
  * The transport contract for every [LineChannel]: a blocked socket read cannot be interrupted, so cancelling the caller runs
@@ -312,7 +328,7 @@ private class ExecLines(
         synchronized(writeLock) { out.write((line + "\n").toByteArray(Charsets.UTF_8)); out.flush() }
     }
 
-    override fun close() { runCatching { ch.disconnect() } }
+    override fun close() = closeOffMain { ch.disconnect() }
 }
 
 /** Raw bytes over a JSch channel. Blocking I/O runs on [ioScope]; a cancelled caller closes the channel, which ends a stuck read. */
@@ -344,7 +360,7 @@ private class JschByteLink(
 
     override suspend fun resize(cols: Int, rows: Int) = blocking { runCatching { ch.setPtySize(cols, rows, 0, 0) }; Unit }
 
-    override fun close() { runCatching { ch.disconnect() } }
+    override fun close() = closeOffMain { ch.disconnect() }
 }
 
 /** JSch's own wording ("Session.connect: java.net.SocketException: Connection reset") turned into words for a status line. */

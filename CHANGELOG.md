@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fixed the connection that kept dropping on machines that run the Herdr TUI ("connection closed", one new SSH login after another, "Bad packet length" in the server log). Closing a request's channel from the main thread made Android refuse the network write after the SSH layer had already counted the packet, so every later packet on that login was garbage to the server and it hung up. Channels and logins are now always closed off the main thread. Refs #59.
 - Coming back to the app (or the network returning) now checks each connected machine with one quick 4-second round trip and reconnects only the ones that fail it, instead of opening new logins for all of them.
 - The link, server scans and probes share one SSH login per machine; a link that ended never reuses its old login, and live terminals no longer retry into new logins within 5 seconds of a failed one.
 - Settings > Diagnostics shows why each SSH login was opened (link, scan, terminal).

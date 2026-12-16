@@ -24,5 +24,5 @@ internal class SocketLines(private val ch: Channel, private val reader: Buffered
         }
     }
 
-    override fun close() { runCatching { ch.disconnect() } }
+    override fun close() = closeOffMain { ch.disconnect() }
 }
