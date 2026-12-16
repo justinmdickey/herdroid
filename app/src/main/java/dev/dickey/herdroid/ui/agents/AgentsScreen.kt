@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -42,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.dickey.herdroid.backend.AgentRow
 import dev.dickey.herdroid.backend.InboxView
+import dev.dickey.herdroid.backend.Nesting
 import dev.dickey.herdroid.backend.AgentState
 import dev.dickey.herdroid.backend.AgentRef
 import dev.dickey.herdroid.ui.Format
@@ -81,6 +83,9 @@ fun AgentsContent(
     sort: SortMode = SortMode.Priority,
     onSort: ((SortMode) -> Unit)? = null,
 ) {
+    // Helpers start folded (the desktop's default); the chevron on a parent unfolds it.
+    var open by remember { mutableStateOf(emptySet<String>()) }
+    val toggle: (String) -> Unit = { k -> open = if (k in open) open - k else open + k }
     Column(Modifier.fillMaxSize()) {
         var sortMenu by remember { mutableStateOf(false) }
         ScreenHeader(if (needsYou > 0) "Agents · $needsYou waiting" else "Agents") {
@@ -125,7 +130,7 @@ fun AgentsContent(
                     if (sort == SortMode.Grouped && !r.agent.pinned && (i == 0 || view.reporting[i - 1].agent.pinned || view.reporting[i - 1].machineName != r.machineName)) {
                         item(key = "machine-" + r.machineName + "-" + i) { Text(r.machineName, color = TextMuted, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp, top = if (i == 0) 4.dp else 8.dp)) }
                     }
-                    item(key = r.ref.encode()) { AgentCard(r, nowMs, onLongClick = onMore?.let { m -> { m(r) } }) { onOpen(r.ref) } }
+                    agentItems(r, 0, view, open, toggle, nowMs, previews, onMore, onOpen)
                 }
                 if (view.other.isNotEmpty()) {
                     item(key = "other-header") {
@@ -134,9 +139,45 @@ fun AgentsContent(
                             modifier = Modifier.padding(start = 4.dp, top = if (view.reporting.isEmpty()) 4.dp else 12.dp),
                         )
                     }
-                    items(view.other, key = { it.ref.encode() }) { OtherCard(it, previews[it.ref.encode()], onLongClick = onMore?.let { m -> { m(it) } }) { onOpen(it.ref) } }
+                    view.other.forEach { r -> agentItems(r, 0, view, open, toggle, nowMs, previews, onMore, onOpen) }
                 }
             }
+        }
+    }
+}
+
+/** One row of the list and, when it is unfolded, its helpers below it, each one step further in. */
+private fun androidx.compose.foundation.lazy.LazyListScope.agentItems(
+    r: AgentRow, depth: Int, view: InboxView.Items, open: Set<String>, toggle: (String) -> Unit, nowMs: Long,
+    previews: Map<String, String>, onMore: ((AgentRow) -> Unit)?, onOpen: (AgentRef) -> Unit,
+) {
+    val key = r.ref.encode()
+    val kids = view.helpers[r.ref].orEmpty()
+    val longClick = onMore?.let { m -> { m(r) } }
+    item(key = key) {
+        val nest = HelperLine(kids.size, view.promoted[r.ref], key in open) { toggle(key) }
+        if (r.agent.live && r.agent.state != AgentState.None) AgentCard(r, nowMs, longClick, depth, nest) { onOpen(r.ref) }
+        else OtherCard(r, previews[key], longClick, depth, nest) { onOpen(r.ref) }
+    }
+    if (key in open) kids.forEach { agentItems(it, depth + 1, view, open, toggle, nowMs, previews, onMore, onOpen) }
+}
+
+/** What a parent card says about its helpers: how many, which one needs you, and whether they are unfolded. */
+class HelperLine(val count: Int, val promotion: Nesting.Promotion?, val expanded: Boolean, val onToggle: () -> Unit)
+
+@Composable
+private fun HelperToggle(h: HelperLine) {
+    val p = h.promotion
+    Row(
+        Modifier.padding(top = 8.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = h.onToggle).defaultMinSize(minHeight = 36.dp).padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(if (h.expanded) "▾" else "▸", color = AccentText, fontSize = 14.sp)
+        Spacer(Modifier.width(6.dp))
+        Text(if (h.count == 1) "1 helper" else "${h.count} helpers", color = AccentText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        if (p != null) {
+            Text(" · ", color = TextMuted, fontSize = 13.sp)
+            Text("${p.helper.agent.name}: ${Format.stateLabel(p.helper.agent)}", color = stateColor(p.state), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -144,11 +185,11 @@ fun AgentsContent(
 /** A terminal that reports no status: quieter than an agent card. Name (or command), machine, and the last line on its screen. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun OtherCard(row: AgentRow, lastLine: String?, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
+fun OtherCard(row: AgentRow, lastLine: String?, onLongClick: (() -> Unit)? = null, depth: Int = 0, helpers: HelperLine? = null, onClick: () -> Unit) {
     val a = row.agent
     val line = lastLine?.takeIf { it.isNotBlank() } ?: a.task
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Surface)
+        Modifier.padding(start = (depth * 16).dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Surface)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -164,17 +205,18 @@ fun OtherCard(row: AgentRow, lastLine: String?, onLongClick: (() -> Unit)? = nul
             Spacer(Modifier.height(6.dp))
             Text(line, color = TextMuted, fontSize = 12.sp, lineHeight = 16.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+        if (helpers != null && helpers.count > 0) HelperToggle(helpers)
     }
 }
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun AgentCard(row: AgentRow, nowMs: Long, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
+fun AgentCard(row: AgentRow, nowMs: Long, onLongClick: (() -> Unit)? = null, depth: Int = 0, helpers: HelperLine? = null, onClick: () -> Unit) {
     val a = row.agent
     val color = stateColor(a.state)
     val loud = a.state == AgentState.Blocked || a.state == AgentState.Error
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Surface).combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(14.dp),
+        Modifier.padding(start = (depth * 16).dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Surface).combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (a.unread) {
@@ -197,5 +239,6 @@ fun AgentCard(row: AgentRow, nowMs: Long, onLongClick: (() -> Unit)? = null, onC
             Spacer(Modifier.height(8.dp))
             Text(body, color = if (loud) TextPrimary else TextSecondary, fontSize = 14.sp, lineHeight = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
+        if (helpers != null && helpers.count > 0) HelperToggle(helpers)
     }
 }

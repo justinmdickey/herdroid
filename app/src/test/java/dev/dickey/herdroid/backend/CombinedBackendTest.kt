@@ -45,6 +45,16 @@ class CombinedBackendTest {
         assertEquals(listOf("core:t1"), view.other.map { it.agent.id })
     }
 
+    @Test fun `a helper's parent link carries the same server prefix, so it still finds its parent`() = runTest {
+        val core = StubBackend(BackendKind.Core, "0.2"); val tui = StubBackend(BackendKind.Tui, "0.9.5")
+        core.list.value = listOf(Agent("m", "t1", "release", state = AgentState.Working), Agent("m", "t2", "publish", state = AgentState.Blocked, parentId = "t1"))
+        val b = CombinedBackend(core, tui)
+        assertEquals("core:t1", b.agents.value.first { it.id == "core:t2" }.parentId)
+        val view = InboxView.of(b.agents.value.map { AgentRow(it, "box") }, hasMachines = true, showFinished = false) as InboxView.Items
+        assertEquals(listOf("core:t1"), view.reporting.map { it.agent.id })
+        assertEquals(listOf("core:t2"), view.helpers.getValue(AgentRef("m", "core:t1")).map { it.agent.id })
+    }
+
     @Test fun `an action goes to the server the id came from, with its own id`() = runTest {
         val core = StubBackend(BackendKind.Core, "0.2"); val tui = StubBackend(BackendKind.Tui, "0.9.5")
         val b = CombinedBackend(core, tui)

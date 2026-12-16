@@ -39,6 +39,11 @@ data class Agent(
     val pinned: Boolean = false,
     /** The server keeps a shared `herdr.pinned` label for this terminal (herdr-core), so Pin and Unpin are offered. */
     val pinSync: Boolean = false,
+    /**
+     * The terminal that started this one (herdr-core `Terminal.parent`, "set once at start"): its helper, nested under it in the list.
+     * Null for a top-level terminal and on the Herdr TUI, which has no such link.
+     */
+    val parentId: String? = null,
 ) {
     val ref: AgentRef get() = AgentRef(machineId, id)
 

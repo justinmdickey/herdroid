@@ -8,7 +8,7 @@ package dev.dickey.herdroid.backend
 enum class SortMode(val label: String) { Priority("Priority"), Grouped("Grouped by machine") }
 
 object AgentSort {
-    private fun rank(s: AgentState) = when (s) {
+    fun rank(s: AgentState) = when (s) {
         AgentState.Blocked -> 0
         AgentState.Error -> 1
         AgentState.Done -> 2

@@ -40,6 +40,15 @@ class TerminalTableTest {
         assertEquals(AgentState.Blocked, a.state); assertEquals(BlockedKind.Question, a.kind)
     }
 
+    @Test fun `a terminal started by another carries its parent, a top-level one has none`() {
+        val child = CoreJson.decodeFromString(TerminalDto.serializer(), """{"address":"t2","reported":true,"parent":"t1"}""")
+        assertEquals("t1", TerminalTable.toAgent("m", child).parentId)
+        val top = CoreJson.decodeFromString(TerminalDto.serializer(), """{"address":"t1","reported":true}""")
+        assertNull(TerminalTable.toAgent("m", top).parentId)
+        val blank = CoreJson.decodeFromString(TerminalDto.serializer(), """{"address":"t3","parent":""}""")
+        assertNull(TerminalTable.toAgent("m", blank).parentId)
+    }
+
     @Test fun `created adds, removed drops`() {
         val t = table(10)
         assertTrue(t.apply(ev(11, "created", "t1", Fixtures.working())))

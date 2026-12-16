@@ -147,6 +147,7 @@ class TerminalTable {
                 seen = seen,
                 seenSync = state != AgentState.None,
                 pinned = t.labels[PINNED_LABEL]?.isNotEmpty() == true, pinSync = true,
+                parentId = t.parent?.takeIf { it.isNotBlank() },
             )
         }
     }

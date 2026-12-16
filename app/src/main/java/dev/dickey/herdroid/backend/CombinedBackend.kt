@@ -20,7 +20,7 @@ class CombinedBackend(private val core: HerdrBackend, private val tui: HerdrBack
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
 
-    private fun tag(prefix: String, list: List<Agent>) = list.map { it.copy(id = prefix + it.id) }
+    private fun tag(prefix: String, list: List<Agent>) = list.map { it.copy(id = prefix + it.id, parentId = it.parentId?.let { p -> prefix + p }) }
 
     override val agents: StateFlow<List<Agent>> =
         combine(core.agents, tui.agents) { c, t -> tag(CORE, c) + tag(TUI, t) }.stateIn(scope, SharingStarted.Eagerly, emptyList())

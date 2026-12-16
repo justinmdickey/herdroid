@@ -35,6 +35,11 @@ class DemoBackend(private val machineId: String, private val nowMs: () -> Long =
             Agent(machineId, "t1", "api-refactor", "Migrate the billing module", "claude-code", "~/work/billing", AgentState.Blocked, BlockedKind.Permission, "Run: rm -rf build/", now - 90_000),
             Agent(machineId, "t2", "docs", "Rewrite the install guide", "claude-code", "~/work/docs", AgentState.Working, sinceMs = now - 600_000),
             Agent(machineId, "t3", "tests", "Fix the flaky login test", "claude-code", "~/work/app", AgentState.Done, message = "All 212 tests pass", sinceMs = now - 240_000, turn = 2, seen = 1),
+            // A parent with three helpers, one of them blocked: the parent sorts as blocked and names it.
+            Agent(machineId, "t4", "release", "Cut the 2.1 release", "claude-code", "~/work/app", AgentState.Working, sinceMs = now - 900_000),
+            Agent(machineId, "t5", "changelog", "Write the release notes", "claude-code", "~/work/app", AgentState.Working, sinceMs = now - 800_000, parentId = "t4"),
+            Agent(machineId, "t6", "publish", "Push the tag", "claude-code", "~/work/app", AgentState.Blocked, BlockedKind.Permission, "Run: git push origin v2.1", now - 60_000, parentId = "t4"),
+            Agent(machineId, "t7", "smoke-test", "Check the staging build", "claude-code", "~/work/app", AgentState.Idle, sinceMs = now - 700_000, parentId = "t4"),
         ) else listOf(
             Agent(machineId, "t1", "infra", "Which region should the bucket use?", "claude-code", "~/infra", AgentState.Blocked, BlockedKind.Question, "eu-west-1 or us-east-1?", now - 30_000),
             Agent(machineId, "t2", "scratch", "", "shell", "~", AgentState.Idle, sinceMs = now - 3_600_000),

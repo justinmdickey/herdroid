@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Helpers now sit under the terminal that started them. A parent shows how many helpers it has, a fold arrow opens them, and a helper that needs you moves its parent up the list and is named on the parent's card. Helpers start folded. Not shown on the Herdr terminal app, which has no such link.
+
 - Write long replies in a full-height editor. The reply box on the agent screen has an expand button, and the live terminal has a "Reply" action next to the status. Both open the same editor with a Paste button that inserts the clipboard where the cursor is. Send sends the whole text as one paste followed by Enter, so blank lines and long text arrive intact, and a terminal that is waiting on a prompt still refuses it until you choose "Send anyway". The draft is kept per agent and is the same one in the reply box, the editor and the live terminal.
 - The live terminal has a Paste key in its extra-keys row. It pastes the clipboard as a bracketed paste when the program asked for that (shells, editors, agent CLIs), so multi-line text is not run line by line, and as plain typed text when it did not.
 - A new machine you saved before installing the phone's key no longer sits on a bare "Sign-in refused". The machine card now says the key is not on it yet, with "Copy command" and "Retry" buttons, and the app also tries again by itself each time you come back to it (once per return, so a host that bans failed logins is not hammered). Works the same for the Herdr TUI and herdr-core machines.
