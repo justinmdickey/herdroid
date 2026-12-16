@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.0
 
 - Swipe a session row left to end it: a red End action shows, a tick at the threshold, and an Undo bar for four seconds before the end is actually sent. A refusal brings the row back with the reason.
 
