@@ -15,6 +15,9 @@ interface AlertSink {
     fun finished(row: AgentRow)
     fun cleared(ref: AgentRef)
     fun clearAll()
+
+    /** The grouped summary of everyone who needs you (null = nobody: take it down). Called only when its words change. */
+    fun rollUp(summary: RollUp?) {}
 }
 
 /**
@@ -30,18 +33,21 @@ class AlertEngine(
     val tracker: AlertTracker = AlertTracker(),
 ) {
     private var job: Job? = null
+    private var lastRollUp: String? = null
 
     fun start() {
         if (job != null) return
         job = scope.launch {
             alertsOn.collectLatest { on ->
-                if (!on) { tracker.reset(); sink.clearAll(); return@collectLatest }
+                if (!on) { tracker.reset(); lastRollUp = null; sink.clearAll(); return@collectLatest }
                 combine(rows, alertOnDone) { r, d -> r to d }.collect { (r, d) ->
                     for (e in tracker.observe(r, d)) when (e) {
                         is AlertEvent.Blocked -> sink.blocked(e.row, e.token)
                         is AlertEvent.Finished -> sink.finished(e.row)
                         is AlertEvent.Cleared -> sink.cleared(e.ref)
                     }
+                    val summary = RollUp.of(r)
+                    if (summary?.key != lastRollUp) { lastRollUp = summary?.key; sink.rollUp(summary) }
                 }
             }
         }

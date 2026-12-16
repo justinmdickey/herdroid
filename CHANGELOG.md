@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- One roll-up notification for everything that needs you: when agents wait, a single summary sits above their alerts ("3 need you", one line per agent with its machine and question, and "1 working · 2 done" under it). Each agent's own alert stays its child with Approve, Deny and Reply as before, and tapping the summary opens the app. The summary is silent (the per-agent alerts make the sound), updates as agents come and go, and disappears when nobody needs you. Fixes #52.
 - Slash commands in the reply box: type `/` as the first character and a list of that agent's commands opens above the field (Claude Code, Codex, Pi, Gemini, OpenCode, Hermes, Cursor, Aider and the other harnesses that have them), filtered as you type. Besides the built-ins it shows the custom commands and skills found on the machine, in your home folder and in the session's folder, with their first description line and a "project" or "yours" tag. Tap one to put `/name ` in the field without sending it. A plain shell or an editor gets no list. Fixes #51.
 
 ## 0.13.0

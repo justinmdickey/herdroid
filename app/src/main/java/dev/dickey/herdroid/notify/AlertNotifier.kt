@@ -22,6 +22,8 @@ object AlertIds {
     const val CHANNEL_ALERTS = "alerts"
     const val CHANNEL_WATCH = "watch"
     const val WATCH_NOTIFICATION = 1
+    const val ROLLUP_NOTIFICATION = 2
+    const val GROUP = "dev.dickey.herdroid.NEEDS_YOU"
     const val EXTRA_REF = "dev.dickey.herdroid.REF"
     const val EXTRA_TURN = "dev.dickey.herdroid.TURN"
     const val EXTRA_EPISODE = "dev.dickey.herdroid.EPISODE"
@@ -73,6 +75,8 @@ class AlertNotifier(private val context: Context) : AlertSink {
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setContentIntent(open(ref, id))
+            .setGroup(AlertIds.GROUP)
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
@@ -117,6 +121,39 @@ class AlertNotifier(private val context: Context) : AlertSink {
 
     override fun clearAll() {
         nm.activeNotifications.filter { it.id >= 1000 }.forEach { nm.cancel(it.id) }
+        nm.cancel(AlertIds.ROLLUP_NOTIFICATION)
+    }
+
+    /**
+     * One silent summary above the per-agent alerts ("3 need you", the agents on separate lines, "1 working · 2 done" under it). Each
+     * agent's own alert stays its child with its Approve / Deny / Reply buttons; the summary never makes a sound (children alert),
+     * and goes when nobody needs you. Android shows the children alone while there is only one.
+     */
+    override fun rollUp(summary: RollUp?) {
+        if (summary == null) { nm.cancel(AlertIds.ROLLUP_NOTIFICATION); return }
+        val style = NotificationCompat.InboxStyle().setBigContentTitle(summary.title)
+        summary.lines.forEach { style.addLine(it) }
+        if (summary.more > 0) style.addLine("+${summary.more} more")
+        summary.subText.takeIf { it.isNotEmpty() }?.let { style.setSummaryText(it) }
+        val open = PendingIntent.getActivity(
+            context, 7,
+            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        post(
+            AlertIds.ROLLUP_NOTIFICATION,
+            NotificationCompat.Builder(context, AlertIds.CHANNEL_ALERTS)
+                .setSmallIcon(R.drawable.ic_notify)
+                .setContentTitle(summary.title)
+                .setContentText(summary.names)
+                .setSubText(summary.subText.takeIf { it.isNotEmpty() })
+                .setStyle(style)
+                .setGroup(AlertIds.GROUP).setGroupSummary(true).setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+                .setContentIntent(open)
+                .setOnlyAlertOnce(true).setSilent(true)
+                .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+                .build(),
+        )
     }
 
     /** Replaces the alert with a one-line outcome and no buttons (what a tap on Approve or a Reply did, or why it did nothing). */
