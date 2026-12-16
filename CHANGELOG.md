@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A new machine you saved before installing the phone's key no longer sits on a bare "Sign-in refused". The machine card now says the key is not on it yet, with "Copy command" and "Retry" buttons, and the app also tries again by itself each time you come back to it (once per return, so a host that bans failed logins is not hammered). Works the same for the Herdr TUI and herdr-core machines.
 - The live terminal has a "Jump to bottom" button. After you scroll up through the history it appears over the bottom of the screen; tap it to get back to the live end. Typing a character or pressing a key button also snaps back to the live end, so what you type is never sent while you are looking at old output.
 
 ## 0.3.0

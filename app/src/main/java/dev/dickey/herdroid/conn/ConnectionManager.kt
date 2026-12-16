@@ -101,6 +101,14 @@ class ConnectionManager(
         }
     }
 
+    /**
+     * Tries again for every machine whose sign-in was refused: the user may just have installed this phone's key on it. The app calls
+     * this when it comes back to the front, once per return, so a wrong key is never hammered (a host with fail2ban would ban the phone).
+     */
+    fun retryAuthFailed() {
+        status.value.filterValues { it.state == LinkState.AuthFailed }.keys.forEach { reconnect(it) }
+    }
+
     private fun set(id: String, f: (MachineStatus) -> MachineStatus) = _status.update { it + (id to f(it[id] ?: MachineStatus())) }
 
     private suspend fun loop(m: Machine) {

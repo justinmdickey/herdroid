@@ -15,6 +15,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -95,6 +96,10 @@ internal fun KeptForm(holder: SaveableStateHolder, route: String, content: @Comp
 @Composable
 private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () -> Unit) {
     val scope = rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    // Back in the app (after installing a key on a machine, say): try the machines that refused the sign-in once more.
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle) { lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) { c.connections.retryAuthFailed() } }
     var tab by rememberSaveable { mutableStateOf(Tab.Agents) }
     // Pushed screen, saved as text: "agent:<ref>", "machine:<id>", "machine:new", "key". Null = a tab.
     var pushed by rememberSaveable { mutableStateOf<String?>(null) }
@@ -202,6 +207,8 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
                         }
                     },
                     onAdd = { pushed = "machine:new" },
+                    onRetry = { m -> c.connections.reconnect(m.id) },
+                    onCopyAuthorize = { scope.launch { val key = c.identity.publicKey(); (context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Authorize command", dev.dickey.herdroid.ssh.Identity.authorizeCommand(key))) } },
                     onExitDemo = if (machines.any { it.demo }) ({ scope.launch { machines.filter { it.demo }.forEach { c.machines.remove(it.id) } } }) else null,
                 )
                 Tab.Settings -> SettingsRoute(onShowKey = { pushed = "key" })

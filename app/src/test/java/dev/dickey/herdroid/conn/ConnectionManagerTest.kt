@@ -14,6 +14,7 @@ import dev.dickey.herdroid.data.Machine
 import dev.dickey.herdroid.data.MachineStore
 import dev.dickey.herdroid.data.MemoryKv
 import dev.dickey.herdroid.data.SecretCipher
+import dev.dickey.herdroid.ssh.AuthFailed
 import dev.dickey.herdroid.ssh.HostKeyUnknown
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
@@ -98,6 +99,26 @@ class ConnectionManagerTest {
         // trusting it saves the key; the machine changed, so the loop starts again
         st.trust("m1", "ssh-ed25519 AAAA"); runCurrent()
         assertEquals(2, attempts)
+    }
+
+    @Test fun `a refused sign-in waits, then retries once when asked, and connects when the key is in`() = runTest {
+        val st = store()
+        var attempts = 0
+        var keyInstalled = false
+        val cm = ConnectionManager(backgroundScope, st, { attempts++; if (keyInstalled) ScriptedBackend("m1", listOf(agent), null) else throw AuthFailed("Sign-in refused") })
+        cm.start(); runCurrent()
+        assertEquals(LinkState.AuthFailed, cm.status.value["m1"]!!.state)
+        advanceTimeBy(120_000); runCurrent()
+        assertEquals("no retry storm against a host that refuses the key", 1, attempts)
+        cm.retryAuthFailed(); runCurrent()
+        assertEquals("still refused: one more try, then it waits again", 2, attempts)
+        assertEquals(LinkState.AuthFailed, cm.status.value["m1"]!!.state)
+        keyInstalled = true
+        cm.retryAuthFailed(); runCurrent()
+        assertEquals(LinkState.Connected, cm.status.value["m1"]!!.state)
+        assertEquals(3, attempts)
+        cm.retryAuthFailed(); runCurrent()
+        assertEquals("a connected machine is left alone", 3, attempts)
     }
 
     @Test fun `removing a machine stops its loop and clears its status`() = runTest {

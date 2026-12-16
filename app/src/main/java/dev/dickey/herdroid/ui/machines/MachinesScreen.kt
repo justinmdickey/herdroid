@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -28,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.dickey.herdroid.conn.LinkState
 import dev.dickey.herdroid.conn.MachineStatus
+import dev.dickey.herdroid.data.AuthMode
 import dev.dickey.herdroid.data.Machine
 import dev.dickey.herdroid.ui.Format
 import dev.dickey.herdroid.ui.components.EmptyState
@@ -52,6 +54,21 @@ fun linkColor(s: LinkState?) = when (s) {
     else -> TextMuted
 }
 
+/** A key-auth machine that refused the sign-in: the key is most likely not installed on it yet. */
+fun needsKeyInstall(m: Machine, st: MachineStatus?): Boolean = !m.demo && m.auth == AuthMode.Key && st?.state == LinkState.AuthFailed
+
+/** Under a refused machine: what to do (install the key), a button that copies the command, and Retry. */
+@Composable
+private fun KeyInstallStep(onCopy: () -> Unit, onRetry: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 6.dp)) {
+        Text("This phone's key is not on the machine yet. Run the copied command there once, then tap Retry.", color = TextSecondary, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 8.dp))
+        Row(Modifier.padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Copy command", color = AccentText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable(onClick = onCopy).defaultMinSize(minHeight = 44.dp).padding(vertical = 12.dp, horizontal = 4.dp))
+            Text("Retry", color = AccentText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable(onClick = onRetry).defaultMinSize(minHeight = 44.dp).padding(vertical = 12.dp, horizontal = 12.dp))
+        }
+    }
+}
+
 /** The saved machines with their connection state. Tap one to edit it, or to answer a trust question. */
 @Composable
 fun MachinesContent(
@@ -60,6 +77,10 @@ fun MachinesContent(
     onOpen: (Machine) -> Unit,
     onAdd: () -> Unit,
     onExitDemo: (() -> Unit)?,
+    /** Try the sign-in again (after the key was installed). */
+    onRetry: (Machine) -> Unit = {},
+    /** Copies the one line that installs this phone's key on a machine. */
+    onCopyAuthorize: () -> Unit = {},
 ) {
     Column(Modifier.fillMaxSize()) {
         ScreenHeader("Machines") { IconAction(HerdroidIcons.Plus, "Add a machine", onClick = onAdd) }
@@ -73,6 +94,7 @@ fun MachinesContent(
             LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(machines, key = { it.id }) { m ->
                     val st = status[m.id]
+                    Column {
                     Row(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Surface).clickable { onOpen(m) }.padding(14.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -88,6 +110,8 @@ fun MachinesContent(
                             }
                         }
                         androidx.compose.material3.Icon(HerdroidIcons.ChevronRight, null, tint = TextMuted, modifier = Modifier.size(20.dp))
+                    }
+                    if (needsKeyInstall(m, st)) KeyInstallStep({ onCopyAuthorize() }, { onRetry(m) })
                     }
                 }
                 if (onExitDemo != null) item {
