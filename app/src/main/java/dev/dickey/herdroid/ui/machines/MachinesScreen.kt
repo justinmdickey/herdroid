@@ -28,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.dickey.herdroid.backend.BackendKind
 import dev.dickey.herdroid.conn.LinkState
 import dev.dickey.herdroid.conn.MachineStatus
 import dev.dickey.herdroid.data.AuthMode
@@ -57,6 +58,22 @@ fun linkColor(s: LinkState?) = when (s) {
 
 /** A key-auth machine that refused the sign-in: the key is most likely not installed on it yet. */
 fun needsKeyInstall(m: Machine, st: MachineStatus?): Boolean = !m.demo && m.auth == AuthMode.Key && st?.state == LinkState.AuthFailed
+
+/** "Server: Herdr TUI · Change", and when the chosen server is silent but the other answers, a one-tap switch. */
+@Composable
+private fun ServerLine(m: Machine, st: MachineStatus?, suggestion: BackendKind?, onChange: () -> Unit, onUse: (BackendKind) -> Unit) {
+    val shown = st?.kind ?: m.server
+    Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp)) {
+        Row(Modifier.clickable(onClick = onChange).defaultMinSize(minHeight = 44.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Server: " + shown.label, color = TextSecondary, fontSize = 13.sp)
+            Text(" · Change", color = AccentText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        }
+        if (suggestion != null) {
+            Text(m.server.label + " is not answering, but " + suggestion.label + " is.", color = Warning, fontSize = 13.sp, lineHeight = 18.sp)
+            Text("Use " + suggestion.label + " instead", color = AccentText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { onUse(suggestion) }.defaultMinSize(minHeight = 44.dp).padding(vertical = 12.dp))
+        }
+    }
+}
 
 /** Under a refused machine: what to do (install the key), a button that copies the command, and Retry. */
 @Composable
@@ -94,6 +111,11 @@ fun MachinesContent(
     onCopyAuthorize: () -> Unit = {},
     /** Copies a command shown on a machine card (the "stops at logout" fix). */
     onCopyText: (String) -> Unit = {},
+    /** Opens the server picker for a machine. */
+    onChangeServer: (Machine) -> Unit = {},
+    /** The other server that still answers, for a machine whose chosen one does not: a one-tap switch. */
+    suggest: Map<String, BackendKind> = emptyMap(),
+    onUse: (Machine, BackendKind) -> Unit = { _, _ -> },
 ) {
     Column(Modifier.fillMaxSize()) {
         ScreenHeader("Machines") { IconAction(HerdroidIcons.Plus, "Add a machine", onClick = onAdd) }
@@ -124,6 +146,7 @@ fun MachinesContent(
                         }
                         androidx.compose.material3.Icon(HerdroidIcons.ChevronRight, null, tint = TextMuted, modifier = Modifier.size(20.dp))
                     }
+                    if (!m.demo) ServerLine(m, st, suggest[m.id], { onChangeServer(m) }, { k -> onUse(m, k) })
                     if (needsKeyInstall(m, st)) KeyInstallStep({ onCopyAuthorize() }, { onRetry(m) })
                     else if (st?.state == LinkState.Connected && st.logoutFix != null) LogoutWarning(st.logoutFix, onCopyText)
                     }

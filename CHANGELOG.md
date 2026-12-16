@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Group agents by project folder: Sort > "Grouped by folder" puts the agents of each folder under one header with the folder name, the machine and path, a count, how many wait on you and, when the folder is a git repository, its branch, changed files and +N -N. Tap a header to fold the folder. In the other orders each card shows the +N -N of its folder next to the machine name. Git is read over the machine's existing SSH link, once per folder every 30 seconds, and nothing is shown for folders that are not repositories.
+- Each machine card says which server it uses ("Server: Herdr TUI · Change"). Change opens a sheet that looks again at what runs on the machine and applies your choice with one tap: herdr-core, the Herdr TUI, both together, or Auto. When the server you picked stops answering but the other one does, the card says so and offers "Use ... instead".
+- A steadier connection: a machine that connects and drops again keeps backing off instead of retrying every second, retries are spread out a little, a network change or coming back to the app retries waiting machines at once (never more than once in 10 seconds), and a refused sign-in is only tried again every 2 minutes. Live terminals, scans and probes now share one extra SSH login per machine instead of opening one each. Settings > Diagnostics shows, per machine, how many SSH logins the app opened, how often the link dropped and the last error.
+- Starting "pi" (or another agent) on a machine that runs both herdr-core and the Herdr TUI now finds it in your own folders (the shell gets your PATH first), the machine scan also reads nvm installs, and New session waits a few seconds for a reconnecting machine instead of saying "Not connected."
+
 ## 0.8.0
 
 - Choose the terminal font: Settings > Terminal font has JetBrains Mono and Iosevka Term built in, Fira Code, Cascadia Code, Hack, Source Code Pro, Meslo LG, IBM Plex Mono and Victor Mono to download (checksum-verified), your own .ttf/.otf, a live preview with Nerd Font icons and the size slider. Prompt icons now draw in the font you pick. See docs/FONTS.md.

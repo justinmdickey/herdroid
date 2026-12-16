@@ -9,4 +9,7 @@ import dev.dickey.herdroid.data.Machine
  */
 fun interface BackendFactory {
     suspend fun create(machine: Machine): HerdrBackend
+
+    /** Asks the machine which Herdr servers answer (for "change server"); null where that cannot be asked. Throws when the machine cannot be reached. */
+    suspend fun scanServers(machine: Machine): dev.dickey.herdroid.conn.ServerScan? = null
 }

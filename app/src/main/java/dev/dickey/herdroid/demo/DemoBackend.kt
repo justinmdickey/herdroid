@@ -101,6 +101,14 @@ class DemoBackend(private val machineId: String, private val nowMs: () -> Long =
         return id
     }
 
+    override suspend fun gitInfo(dir: String): dev.dickey.herdroid.backend.GitInfo? = when (dir.trimEnd('/')) {
+        "~/work/app" -> dev.dickey.herdroid.backend.GitInfo("release-2.1", 5, 142, 38)
+        "~/work/billing" -> dev.dickey.herdroid.backend.GitInfo("main", 3, 61, 9)
+        "~/work/docs" -> dev.dickey.herdroid.backend.GitInfo("install-guide", 1, 24, 7)
+        "~/infra" -> dev.dickey.herdroid.backend.GitInfo("main")
+        else -> null
+    }
+
     override suspend fun probeHost() = HostProbe("/home/demo", listOf("claude", "pi"))
 
     override suspend fun kill(id: String) { _agents.update { l -> l.filterNot { it.id == id } } }

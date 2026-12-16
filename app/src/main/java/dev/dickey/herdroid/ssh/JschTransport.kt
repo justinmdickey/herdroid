@@ -174,6 +174,8 @@ class JschTransport : SshTransport {
 }
 
 private class JschSession(private val s: Session, private val jump: Session? = null) : SshSession {
+    override val isOpen: Boolean get() = s.isConnected && (jump?.isConnected ?: true)
+
     override suspend fun exec(command: String): LineChannel = withContext(Dispatchers.IO) {
         // JSch throws JSchException ("session is down", a refused channel) for a dead link: that is LinkLost, never a crash.
         val ch = try { s.openChannel("exec") as ChannelExec } catch (e: JSchException) { throw LinkLost(friendlyLinkMessage(e.message), e) }

@@ -28,4 +28,14 @@ class SortSettingTest {
         assertEquals(SortMode.Grouped, Settings(DataStoreKv(PreferenceDataStoreFactory.create(scope = b) { file })).sortMode.first())
         b.cancel()
     }
+
+    @Test fun `grouped by folder is remembered too`() = runTest {
+        val a = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val s = Settings(DataStoreKv(PreferenceDataStoreFactory.create(scope = a) { File(tmp.root, "f.preferences_pb") }))
+        s.setSortMode(SortMode.Folder)
+        assertEquals(SortMode.Folder, s.sortMode.first())
+        s.setSortMode(SortMode.Priority)
+        assertEquals(SortMode.Priority, s.sortMode.first())
+        a.cancel()
+    }
 }

@@ -4,8 +4,8 @@ package dev.dickey.herdroid.backend
  * The inbox order. What needs you comes first: blocked, then errors, then done, then working, then idle, then agents that
  * never reported (those are listed apart, see [groups]). Inside a group the one that changed state most recently is on top; ties by machine, then name, then id.
  */
-/** How the Agents list is ordered: by priority (today's order) or grouped under each machine. */
-enum class SortMode(val label: String) { Priority("Priority"), Grouped("Grouped by machine") }
+/** How the Agents list is ordered: by priority (today's order), grouped under each machine, or grouped by project folder. */
+enum class SortMode(val label: String) { Priority("Priority"), Grouped("Grouped by machine"), Folder("Grouped by folder") }
 
 object AgentSort {
     fun rank(s: AgentState) = when (s) {

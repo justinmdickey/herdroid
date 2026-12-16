@@ -55,13 +55,14 @@ class SettingsCallbacks(
     val onLicences: () -> Unit = {},
     val onVoice: () -> Unit = {},
     val onFonts: () -> Unit = {},
+    val onDiagnostics: () -> Unit = {},
 )
 
 private enum class Page { Root, Licences, Voice, Fonts }
 
 /** Settings, to the suite standard: Agents, Access, Appearance, About. Everything saves at once. */
 @Composable
-fun SettingsRoute(onShowKey: () -> Unit) {
+fun SettingsRoute(onShowKey: () -> Unit, onDiagnostics: () -> Unit = {}) {
     val c = LocalContainer.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -93,6 +94,7 @@ fun SettingsRoute(onShowKey: () -> Unit) {
                 onLicences = { page = Page.Licences },
                 onVoice = { page = Page.Voice },
                 onFonts = { page = Page.Fonts },
+                onDiagnostics = onDiagnostics,
             ),
         )
     }
@@ -134,6 +136,7 @@ fun SettingsContent(ui: SettingsUi, cb: SettingsCallbacks) {
                 if (ui.update != UpdateState.Disabled) {
                     ActionRow(updateTitle(ui.update), updateSummary(ui.update), secondIsError = updateIsError(ui.update), enabled = updateEnabled(ui.update), onClick = cb.onUpdateTap)
                 }
+                OpenRow("Diagnostics", onClick = cb.onDiagnostics)
                 OpenRow("Source", onClick = cb.onSource)
                 OpenRow("Licences", onClick = cb.onLicences)
             }

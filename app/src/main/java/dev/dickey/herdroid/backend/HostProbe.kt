@@ -21,15 +21,16 @@ data class HostProbe(
 
         /**
          * One remote command for any login shell. An SSH exec runs a non-login shell whose PATH lacks the user's own directories
-         * (~/.npm-global/bin, nvm, bun, cargo), so the script asks the user's login shell for its PATH (`$SHELL -lc 'printenv PATH'`,
+         * (~/.npm-global/bin, nvm, bun, cargo), so the script asks the user's login shell for its PATH (`$SHELL -ilc 'printenv PATH'`,
          * five seconds at most, works for bash, zsh and fish) and adds the usual user directories as a fallback. It prints `home=...`,
          * `path=...`, and for each command found `cmd=<name>` and `bin=<name>=<absolute path>`.
          */
         fun command(names: List<String> = KNOWN): String {
             val script = "T=; command -v timeout >/dev/null 2>&1 && T='timeout 5'; " +
-                "LP=\$(\$T \"\${SHELL:-sh}\" -lc 'printenv PATH' </dev/null 2>/dev/null | tail -n 1); " +
+                "LP=\$(\$T \"\${SHELL:-sh}\" -ilc 'printenv PATH' </dev/null 2>/dev/null | tail -n 1); " +
                 "[ -n \"\$LP\" ] && PATH=\"\$LP:\$PATH\"; " +
                 "PATH=\"\$HOME/.local/bin:\$HOME/.npm-global/bin:\$HOME/.bun/bin:\$HOME/.cargo/bin:/usr/local/bin:\$PATH\"; " +
+                "for d in \"\$HOME\"/.nvm/versions/node/*/bin; do [ -d \"\$d\" ] && PATH=\"\$PATH:\$d\"; done; " +
                 "echo \"home=\$HOME\"; echo \"path=\$PATH\"; " +
                 "for c in ${names.joinToString(" ") { ShellQuote.word(it) }}; do p=\$(command -v \"\$c\" 2>/dev/null) && case \"\$p\" in /*) echo \"cmd=\$c\"; echo \"bin=\$c=\$p\";; esac; done; true"
             return "sh -c " + ShellQuote.single(script)

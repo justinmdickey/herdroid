@@ -80,6 +80,7 @@ import kotlinx.coroutines.launch
 
 private const val MAX_PREVIEWS = 8
 private const val MAX_READINGS = 16
+private const val MAX_GIT_FOLDERS = 12
 
 private enum class Tab(val label: String, val icon: ImageVector) {
     Agents("Agents", HerdroidIcons.Agents), Machines("Machines", HerdroidIcons.Machines), Settings("Settings", HerdroidIcons.Settings)
@@ -105,7 +106,7 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
     val context = androidx.compose.ui.platform.LocalContext.current
     // Back in the app (after installing a key on a machine, say): try the machines that refused the sign-in once more.
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(lifecycle) { lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) { c.connections.retryAuthFailed() } }
+    LaunchedEffect(lifecycle) { lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) { c.connections.retryAuthFailed(); c.connections.nudge() } }
     var tab by rememberSaveable { mutableStateOf(Tab.Agents) }
     // Pushed screen, saved as text: "agent:<ref>", "machine:<id>", "machine:new", "key". Null = a tab.
     var pushed by rememberSaveable { mutableStateOf<String?>(null) }
@@ -144,6 +145,7 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
             p.startsWith("machine:") -> KeptForm(formState, p) {
                 MachineEditScreen(p.removePrefix("machine:").takeIf { it != "new" }, onBack = { formState.removeState(p); pushed = null }, onShowKey = { formRoute = p; pushed = "key" })
             }
+            p == "diagnostics" -> dev.dickey.herdroid.ui.settings.DiagnosticsRoute { pushed = null }
             p == "key" -> KeyScreen { pushed = formRoute; formRoute = null }
         }
         return
@@ -200,12 +202,47 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
             delay(8_000)
         }
     }
+    // Git branch and changes per project folder: one call per distinct folder of the rows on screen, every 30 s while the list is up.
+    val git by c.git.infos.collectAsState()
+    val gitDirs = ((view as? InboxView.Items)?.let { it.reporting + it.other }.orEmpty()).filter { it.agent.live && it.agent.cwd.isNotBlank() }
+        .map { it.agent.machineId to it.agent.cwd }.distinct().take(MAX_GIT_FOLDERS)
+    LaunchedEffect(gitDirs, tab) {
+        while (tab == Tab.Agents && gitDirs.isNotEmpty()) {
+            for ((m, d) in gitDirs) c.git.refresh(m, d, maxAgeMs = 25_000)
+            delay(30_000)
+        }
+    }
+    var foldedRaw by rememberSaveable { mutableStateOf("") }
+    val folded = foldedRaw.split('\n').filter { it.isNotEmpty() }.toSet()
     var trust by remember { mutableStateOf<Machine?>(null) }
     // Long-press on a list row: the session it was on, and which of its dialogs is up.
     var menuFor by remember { mutableStateOf<String?>(null) }
     var stage by remember { mutableStateOf<SessionStage?>(null) }
     rows.firstOrNull { it.ref.encode() == menuFor }?.let { r -> SessionActionDialogs(r, stage, { stage = it; if (it == null) menuFor = null }, onEnded = { stage = null; menuFor = null }) }
     var changed by remember { mutableStateOf<Machine?>(null) }
+    // "Change server" sheet for a machine, and the "use the other one" hints for machines whose chosen server is silent.
+    var serverFor by remember { mutableStateOf<Machine?>(null) }
+    var serverScan by remember { mutableStateOf<dev.dickey.herdroid.ui.machines.ScanState>(dev.dickey.herdroid.ui.machines.ScanState.Scanning) }
+    LaunchedEffect(serverFor?.id) {
+        val m = serverFor ?: return@LaunchedEffect
+        serverScan = dev.dickey.herdroid.ui.machines.ScanState.Scanning
+        serverScan = try { c.connections.scanServers(m.id)?.let { dev.dickey.herdroid.ui.machines.ScanState.Done(it) } ?: dev.dickey.herdroid.ui.machines.ScanState.Failed("This machine cannot be scanned.", false) }
+        catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (e: Exception) { dev.dickey.herdroid.ui.machines.ScanState.Failed(e.message ?: "Could not reach the machine.", false) }
+    }
+    val suggest = remember { mutableStateMapOf<String, dev.dickey.herdroid.backend.BackendKind>() }
+    val silentServers = machines.filter { m -> !m.demo && (m.server == dev.dickey.herdroid.backend.BackendKind.Core || m.server == dev.dickey.herdroid.backend.BackendKind.Tui) && status[m.id]?.state.let { it == LinkState.Reconnecting || it == LinkState.Failed } }.map { it.id to it.server }
+    LaunchedEffect(silentServers, tab) {
+        if (tab == Tab.Machines) for ((id, chosen) in silentServers) {
+            val sc = runCatching { c.connections.scanServers(id) }.getOrNull() ?: continue
+            val k = dev.dickey.herdroid.conn.ServerSwitch.suggestion(chosen, sc)
+            if (k != null) suggest[id] = k else suggest.remove(id)
+        }
+    }
+    suggest.keys.filter { id -> silentServers.none { it.first == id } }.forEach { suggest.remove(it) }
+    serverFor?.let { m ->
+        dev.dickey.herdroid.ui.machines.ServerSheet(m.name, m.server, serverScan, onPick = { k -> serverFor = null; scope.launch { c.machines.save(m.copy(server = k)) } }, onDismiss = { serverFor = null })
+    }
     // Swipe a row left to end it: gone at once, an Undo bar for four seconds, then the end is sent.
     var finishedRefs by remember { mutableStateOf(emptySet<AgentRef>()) }
     val snackbar = remember { androidx.compose.material3.SnackbarHostState() }
@@ -224,6 +261,7 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
                     view = view, needsYou = AgentSort.needsYou(shownRows), nowMs = now, previews = previews,
                     filter = filter, canFilter = rows.isNotEmpty(), machines = machines.map { MachineChip(it.id, it.name) },
                     sort = sortMode, onSort = { m -> scope.launch { c.settings.setSortMode(m) } },
+                    git = git, folded = folded, onFold = { k -> foldedRaw = (if (k in folded) folded - k else folded + k).joinToString("\n") },
                     onFilter = { f -> fQuery = f.query; fNeeds = f.needsYouOnly; fMachine = f.machineId },
                     // The live terminal is the main view where the server can attach; the agent screen is the second view (and the fallback).
                     onOpen = { r ->
@@ -260,12 +298,14 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
                         }
                     },
                     onAdd = { pushed = "machine:new" },
+                    onChangeServer = { serverFor = it },
+                    suggest = suggest, onUse = { m, k -> suggest.remove(m.id); scope.launch { c.machines.save(m.copy(server = k)) } },
                     onRetry = { m -> c.connections.reconnect(m.id) },
                     onCopyAuthorize = { scope.launch { val key = c.identity.publicKey(); (context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Authorize command", dev.dickey.herdroid.ssh.Identity.authorizeCommand(key))) } },
                     onCopyText = { t -> (context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Command", t)) },
                     onExitDemo = if (machines.any { it.demo }) ({ scope.launch { machines.filter { it.demo }.forEach { c.machines.remove(it.id) } } }) else null,
                 )
-                Tab.Settings -> SettingsRoute(onShowKey = { pushed = "key" })
+                Tab.Settings -> SettingsRoute(onShowKey = { pushed = "key" }, onDiagnostics = { pushed = "diagnostics" })
             }
             if (tab == Tab.Agents && view is InboxView.Items) NewSessionFab(Modifier.align(Alignment.BottomEnd).padding(16.dp)) { pushed = "new" }
             androidx.compose.material3.SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = if (tab == Tab.Agents && view is InboxView.Items) 88.dp else 8.dp))

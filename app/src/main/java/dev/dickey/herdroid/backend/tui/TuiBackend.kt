@@ -287,6 +287,8 @@ class TuiBackend(
                 is StartWhat.Line -> type(pane, if (spec.path != null) "export PATH=" + ShellQuote.single(spec.path) + "; " + w.text else w.text)
                 is StartWhat.Program ->
                     if (w.argv.firstOrNull() in TuiNames.KINDS) {
+                        // agent.start takes no PATH: the pane's shell must already have the user's (node, bun, nvm), or "pi" is not found.
+                        if (spec.path != null) type(pane, "export PATH=" + ShellQuote.single(spec.path))
                         client.call("agent.start", buildJsonObject {
                             put("name", spec.name?.takeIf(TuiNames::valid) ?: TuiNames.forKind(w.argv.first(), kotlin.random.Random.nextLong()))
                             put("kind", w.argv.first()); put("pane_id", pane)

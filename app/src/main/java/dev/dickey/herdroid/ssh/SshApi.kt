@@ -52,6 +52,9 @@ interface SshSession {
     suspend fun upload(dir: String, name: String, input: java.io.InputStream, onProgress: (Long) -> Unit = {}): String =
         throw dev.dickey.herdroid.backend.Unsupported("This connection cannot send files")
 
+    /** False once the link is known to be dead, so a holder of this session knows to make a new one. */
+    val isOpen: Boolean get() = true
+
     fun close()
 }
 

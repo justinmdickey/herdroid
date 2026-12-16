@@ -30,6 +30,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import dev.dickey.herdroid.backend.SortMode
+import dev.dickey.herdroid.backend.GitInfo
+import dev.dickey.herdroid.backend.GitStatusCache
+import dev.dickey.herdroid.backend.FolderGroup
+import dev.dickey.herdroid.backend.FolderGroups
+import dev.dickey.herdroid.ui.components.DiffStat
+import dev.dickey.herdroid.ui.components.BranchLine
 import dev.dickey.herdroid.ui.components.IconAction
 import dev.dickey.herdroid.ui.theme.HerdroidIcons
 import dev.dickey.herdroid.ui.theme.Raised
@@ -37,6 +43,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -85,6 +92,11 @@ fun AgentsContent(
     onFilter: ((AgentFilter) -> Unit)? = null,
     sort: SortMode = SortMode.Priority,
     onSort: ((SortMode) -> Unit)? = null,
+    /** Git state by [GitStatusCache.key]; a folder that is not in it shows nothing. */
+    git: Map<String, GitInfo> = emptyMap(),
+    /** Folder groups the user folded (keys from [FolderGroup.key]). */
+    folded: Set<String> = emptySet(),
+    onFold: ((String) -> Unit)? = null,
 ) {
     // Helpers start folded (the desktop's default); the chevron on a parent unfolds it.
     var open by remember { mutableStateOf(emptySet<String>()) }
@@ -128,12 +140,22 @@ fun AgentsContent(
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = if (onNewSession != null) 88.dp else 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                if (sort == SortMode.Folder) {
+                    FolderGroups.of(view.reporting + view.other).forEach { g ->
+                        val closed = g.key in folded
+                        item(key = "folder-" + g.key) {
+                            FolderHeader(g, git[g.key], closed, Modifier.animateItem()) { onFold?.invoke(g.key) }
+                        }
+                        if (!closed) g.rows.forEach { r -> agentItems(r, 0, view, open, toggle, nowMs, previews, onMore, onOpen, onSwipeEnd, emptyMap()) }   // the header already shows the folder's changes
+                    }
+                    return@LazyColumn
+                }
                 view.reporting.forEachIndexed { i, r ->
                     // Grouped: a header at each change of machine, among the unpinned rows (pinned ones lead, above every header).
                     if (sort == SortMode.Grouped && !r.agent.pinned && (i == 0 || view.reporting[i - 1].agent.pinned || view.reporting[i - 1].machineName != r.machineName)) {
                         item(key = "machine-" + r.machineName + "-" + i) { Text(r.machineName, color = TextMuted, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp, top = if (i == 0) 4.dp else 8.dp)) }
                     }
-                    agentItems(r, 0, view, open, toggle, nowMs, previews, onMore, onOpen, onSwipeEnd)
+                    agentItems(r, 0, view, open, toggle, nowMs, previews, onMore, onOpen, onSwipeEnd, git)
                 }
                 if (view.other.isNotEmpty()) {
                     item(key = "other-header") {
@@ -142,7 +164,7 @@ fun AgentsContent(
                             modifier = Modifier.padding(start = 4.dp, top = if (view.reporting.isEmpty()) 4.dp else 12.dp),
                         )
                     }
-                    view.other.forEach { r -> agentItems(r, 0, view, open, toggle, nowMs, previews, onMore, onOpen, onSwipeEnd) }
+                    view.other.forEach { r -> agentItems(r, 0, view, open, toggle, nowMs, previews, onMore, onOpen, onSwipeEnd, git) }
                 }
             }
         }
@@ -153,18 +175,58 @@ fun AgentsContent(
 private fun androidx.compose.foundation.lazy.LazyListScope.agentItems(
     r: AgentRow, depth: Int, view: InboxView.Items, open: Set<String>, toggle: (String) -> Unit, nowMs: Long,
     previews: Map<String, String>, onMore: ((AgentRow) -> Unit)?, onOpen: (AgentRef) -> Unit, onSwipeEnd: ((AgentRow) -> Unit)?,
+    git: Map<String, GitInfo>,
 ) {
     val key = r.ref.encode()
     val kids = view.helpers[r.ref].orEmpty()
     val longClick = onMore?.let { m -> { m(r) } }
+    val diff = git[GitStatusCache.key(r.agent.machineId, r.agent.cwd)]?.takeIf { it.added > 0 || it.removed > 0 }
     item(key = key) {
         val nest = HelperLine(kids.size, view.promoted[r.ref], key in open) { toggle(key) }
-        SwipeToEnd(r, onSwipeEnd) {
-            if (r.agent.live && r.agent.state != AgentState.None) AgentCard(r, nowMs, longClick, depth, nest) { onOpen(r.ref) }
-            else OtherCard(r, previews[key], longClick, depth, nest) { onOpen(r.ref) }
+        Box(Modifier.animateItem()) {
+            SwipeToEnd(r, onSwipeEnd) {
+                if (r.agent.live && r.agent.state != AgentState.None) AgentCard(r, nowMs, longClick, depth, nest, diff) { onOpen(r.ref) }
+                else OtherCard(r, previews[key], longClick, depth, nest, diff) { onOpen(r.ref) }
+            }
         }
     }
-    if (key in open) kids.forEach { agentItems(it, depth + 1, view, open, toggle, nowMs, previews, onMore, onOpen, onSwipeEnd) }
+    if (key in open) kids.forEach { agentItems(it, depth + 1, view, open, toggle, nowMs, previews, onMore, onOpen, onSwipeEnd, git) }
+}
+
+/** The header of one folder in the folder-grouped list: name, where it is, how many agents, what needs you, the branch. Tap folds it. */
+@Composable
+private fun FolderHeader(g: FolderGroup, git: GitInfo?, folded: Boolean, modifier: Modifier, onToggle: () -> Unit) {
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val rot by androidx.compose.animation.core.animateFloatAsState(if (folded) -90f else 0f, label = "chevron")
+    Row(
+        modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(12.dp))
+            .clickable { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove); onToggle() }
+            .semantics { contentDescription = (if (folded) "Show " else "Hide ") + g.name + ", " + g.rows.size + " agents" }
+            .padding(horizontal = 4.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        androidx.compose.material3.Icon(HerdroidIcons.ChevronDown, null, tint = TextMuted, modifier = Modifier.size(18.dp).rotate(rot))
+        Spacer(Modifier.width(6.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(g.name, color = TextPrimary, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                Spacer(Modifier.width(8.dp))
+                Text(g.rows.size.toString(), color = TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clip(CircleShape).background(Raised).padding(horizontal = 8.dp, vertical = 1.dp))
+                if (g.needsYou > 0) {
+                    Spacer(Modifier.width(6.dp))
+                    Text(g.needsYou.toString() + " waiting", color = Warning, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+            Text(g.machineName + (if (g.path.isNotEmpty()) " · " + g.path else ""), color = TextMuted, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (git != null) {
+            Spacer(Modifier.width(8.dp))
+            Column(horizontalAlignment = Alignment.End) {
+                BranchLine(git)
+                DiffStat(git)
+            }
+        }
+    }
 }
 
 /** What a parent card says about its helpers: how many, which one needs you, and whether they are unfolded. */
@@ -190,7 +252,7 @@ private fun HelperToggle(h: HelperLine) {
 /** A terminal that reports no status: quieter than an agent card. Name (or command), machine, and the last line on its screen. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun OtherCard(row: AgentRow, lastLine: String?, onLongClick: (() -> Unit)? = null, depth: Int = 0, helpers: HelperLine? = null, onClick: () -> Unit) {
+fun OtherCard(row: AgentRow, lastLine: String?, onLongClick: (() -> Unit)? = null, depth: Int = 0, helpers: HelperLine? = null, diff: GitInfo? = null, onClick: () -> Unit) {
     val a = row.agent
     val line = lastLine?.takeIf { it.isNotBlank() } ?: a.task
     Column(
@@ -209,7 +271,10 @@ fun OtherCard(row: AgentRow, lastLine: String?, onLongClick: (() -> Unit)? = nul
                     }
                     Spacer(Modifier.weight(1f))
                 }
-                Text(row.machineName, color = TextSecondary, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(row.machineName, color = TextSecondary, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    if (diff != null) { Spacer(Modifier.weight(1f)); DiffStat(diff) }
+                }
                 if (line.isNotBlank()) {
                     Spacer(Modifier.height(6.dp))
                     Text(line, color = TextMuted, fontSize = 12.sp, lineHeight = 16.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -222,7 +287,7 @@ fun OtherCard(row: AgentRow, lastLine: String?, onLongClick: (() -> Unit)? = nul
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun AgentCard(row: AgentRow, nowMs: Long, onLongClick: (() -> Unit)? = null, depth: Int = 0, helpers: HelperLine? = null, onClick: () -> Unit) {
+fun AgentCard(row: AgentRow, nowMs: Long, onLongClick: (() -> Unit)? = null, depth: Int = 0, helpers: HelperLine? = null, diff: GitInfo? = null, onClick: () -> Unit) {
     val a = row.agent
     val color = stateColor(a.state)
     val loud = a.state == AgentState.Blocked || a.state == AgentState.Error
@@ -243,7 +308,8 @@ fun AgentCard(row: AgentRow, nowMs: Long, onLongClick: (() -> Unit)? = null, dep
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     StatePill(Format.stateLabel(a), color)
                     Spacer(Modifier.width(8.dp))
-                    Text(row.machineName, color = TextSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(row.machineName, color = TextSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    if (diff != null) { Spacer(Modifier.weight(1f)); DiffStat(diff) }
                 }
                 val body = if (loud) a.message.ifBlank { a.task } else a.task
                 if (body.isNotBlank()) {

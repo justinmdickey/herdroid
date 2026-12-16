@@ -42,8 +42,12 @@ class AppContainer(private val context: Context, val scope: CoroutineScope) {
     val drafts by lazy { DraftStore(kv) }
     val identity by lazy { Identity(kv, cipher) }
     val transport: SshTransport by lazy { JschTransport() }
-    private val factory: BackendFactory by lazy { SshBackendFactory(transport, identity, machines) }
-    val connections by lazy { ConnectionManager(scope, machines, factory) }
+    val stats by lazy { dev.dickey.herdroid.conn.ConnectionStats() }
+    private val factory: BackendFactory by lazy { SshBackendFactory(transport, identity, machines, stats) }
+    val connections by lazy { ConnectionManager(scope, machines, factory, jitter = 0.3, stats = stats) }
+
+    /** The git state of project folders (branch, changes), shared by the list, the group headers and the status strip. */
+    val git by lazy { dev.dickey.herdroid.backend.GitStatusCache({ connections.backend(it) }) }
 
     val notifier by lazy { AlertNotifier(context) }
 
@@ -84,9 +88,21 @@ class AppContainer(private val context: Context, val scope: CoroutineScope) {
         }
     }
 
+    /** A network that comes back (Wi-Fi to mobile, a tunnel up) makes waiting machines retry at once instead of sleeping out their backoff. */
+    private fun watchNetwork() {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager ?: return
+        runCatching {
+            cm.registerDefaultNetworkCallback(object : android.net.ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: android.net.Network) { connections.nudge() }
+                override fun onCapabilitiesChanged(network: android.net.Network, caps: android.net.NetworkCapabilities) {}
+            })
+        }
+    }
+
     fun start() {
         scope.launch { settings.restore() }
         connections.start()
+        watchNetwork()
         alertEngine.start()
         // The foreground service runs while there is a real machine and alerts are on.
         scope.launch {

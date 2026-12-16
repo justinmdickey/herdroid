@@ -491,7 +491,7 @@ fun ServersStep(
 }
 
 @Composable
-private fun RadioRow(title: String, second: String?, selected: Boolean, onClick: () -> Unit) {
+internal fun RadioRow(title: String, second: String?, selected: Boolean, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(onClick = onClick).semantics { role = Role.RadioButton; this.selected = selected }.padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,

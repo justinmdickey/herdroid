@@ -60,6 +60,9 @@ interface HerdrBackend {
     /** The home folder and the agent CLIs found on the machine. An empty probe when it cannot be read. */
     suspend fun probeHost(): HostProbe = HostProbe()
 
+    /** What git says about [dir] on the machine (branch, changed files, +N -N); null when it is not a repository, or this connection cannot run commands. */
+    suspend fun gitInfo(dir: String): GitInfo? = null
+
     /** Ends the agent's terminal. */
     suspend fun kill(id: String)
 

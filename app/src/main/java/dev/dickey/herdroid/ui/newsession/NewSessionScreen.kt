@@ -179,10 +179,11 @@ fun NewSessionRoute(initialMachineId: String?, onBack: () -> Unit, onStarted: (A
             onForm = { text = it.text; cwd = it.cwd; template = it.template; error = null },
             onStart = start@{
                 val id = machineId ?: return@start
-                val b = c.connections.backend(id) ?: run { error = "Not connected."; return@start }
                 busy = true; error = null
                 scope.launch {
                     try {
+                        // In the gap while the link reconnects, wait for it (a few seconds) instead of failing with "Not connected."
+                        val b = c.connections.awaitBackend(id, 15_000) ?: run { busy = false; error = "Not connected. The machine is still reconnecting: try again in a moment."; return@launch }
                         val ref = b.startAgent(form.spec(probe ?: HostProbe()))
                         busy = false
                         onStarted(AgentRef(id, ref))

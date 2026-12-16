@@ -150,7 +150,7 @@ class ConnectionManagerTest {
         val st = store()
         var attempts = 0
         var keyInstalled = false
-        val cm = ConnectionManager(backgroundScope, st, { attempts++; if (keyInstalled) ScriptedBackend("m1", listOf(agent), null) else throw AuthFailed("Sign-in refused") })
+        val cm = ConnectionManager(backgroundScope, st, { attempts++; if (keyInstalled) ScriptedBackend("m1", listOf(agent), null) else throw AuthFailed("Sign-in refused") }, clock = { testScheduler.currentTime })
         cm.start(); runCurrent()
         assertEquals(LinkState.AuthFailed, cm.status.value["m1"]!!.state)
         advanceTimeBy(120_000); runCurrent()
@@ -159,6 +159,7 @@ class ConnectionManagerTest {
         assertEquals("still refused: one more try, then it waits again", 2, attempts)
         assertEquals(LinkState.AuthFailed, cm.status.value["m1"]!!.state)
         keyInstalled = true
+        advanceTimeBy(121_000)   // a refused sign-in is only retried every 2 minutes (fail2ban)
         cm.retryAuthFailed(); runCurrent()
         assertEquals(LinkState.Connected, cm.status.value["m1"]!!.state)
         assertEquals(3, attempts)
@@ -204,5 +205,40 @@ class ConnectionManagerTest {
         assertEquals(2, made.size)
         assertEquals(true, made[0].closed)
         assertEquals(true, cm.backend("m1") === made[1])
+    }
+
+    @Test fun `a link that drops at once keeps backing off instead of starting over`() = runTest {
+        var attempts = 0
+        val cm = ConnectionManager(backgroundScope, store(), BackendFactory { attempts++; ScriptedBackend("m1", listOf(agent), LinkLost("dropped")) }, backoffMs = listOf(1_000, 2_000, 5_000), clock = { testScheduler.currentTime })
+        cm.start(); runCurrent()
+        assertEquals(1, attempts)
+        advanceTimeBy(1_001); runCurrent(); assertEquals(2, attempts)
+        advanceTimeBy(1_500); runCurrent(); assertEquals(2, attempts)   // the second wait is 2 s, not 1 s again
+        advanceTimeBy(600); runCurrent(); assertEquals(3, attempts)
+        assertEquals(3, cm.stats.all.value["m1"]!!.drops)
+        assertEquals("dropped", cm.stats.all.value["m1"]!!.lastError)
+    }
+
+    @Test fun `a network change ends the wait early, but never within ten seconds of a failure`() = runTest {
+        var attempts = 0
+        val cm = ConnectionManager(backgroundScope, store(), BackendFactory { attempts++; throw LinkLost("down") }, backoffMs = listOf(30_000), clock = { testScheduler.currentTime })
+        cm.start(); runCurrent()
+        assertEquals(1, attempts)
+        cm.nudge(); runCurrent()
+        assertEquals(1, attempts)           // it had only just failed
+        advanceTimeBy(10_500); cm.nudge(); runCurrent()
+        assertEquals(2, attempts)           // well before the 30 s wait was over
+        cm.nudge(); runCurrent()
+        assertEquals(2, attempts)           // flapping network: not again straight away
+    }
+
+    @Test fun `jitter only ever lengthens the wait`() = runTest {
+        var attempts = 0
+        val cm = ConnectionManager(backgroundScope, store(), BackendFactory { attempts++; throw LinkLost("down") }, backoffMs = listOf(1_000), jitter = 0.5, clock = { testScheduler.currentTime })
+        cm.start(); runCurrent()
+        advanceTimeBy(999); runCurrent()
+        assertEquals(1, attempts)
+        advanceTimeBy(600); runCurrent()
+        assertEquals(2, attempts)
     }
 }

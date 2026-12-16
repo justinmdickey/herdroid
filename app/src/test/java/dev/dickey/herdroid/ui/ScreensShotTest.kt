@@ -74,6 +74,19 @@ class ScreensShotTest {
         shot("agents-quiet") { AgentsContent(InboxView.of(rows, hasMachines = true, showFinished = false), AgentSort.needsYou(rows), now, previews = previews, onOpen = {}, onAddMachine = {}, onDemo = {}, onNewSession = {}) }
     }
 
+    @Test fun agentsByFolder() = with(rule) {
+        val rows = demoRows()
+        val git = mapOf(
+            "demo-a|~/work/app" to dev.dickey.herdroid.backend.GitInfo("release-2.1", 5, 142, 38),
+            "demo-a|~/work/billing" to dev.dickey.herdroid.backend.GitInfo("main", 3, 61, 9),
+            "demo-b|~/infra" to dev.dickey.herdroid.backend.GitInfo("main"),
+        )
+        shot("agents-by-folder") {
+            AgentsContent(InboxView.of(rows, true, false, dev.dickey.herdroid.backend.SortMode.Folder), AgentSort.needsYou(rows), now, onOpen = {}, onAddMachine = {}, onDemo = {},
+                sort = dev.dickey.herdroid.backend.SortMode.Folder, onSort = {}, git = git, folded = setOf("demo-a|~/work/docs"), onFold = {})
+        }
+    }
+
     @Test fun agentsEmpty() = with(rule) {
         shot("agents-empty") { AgentsContent(InboxView.NoMachines, 0, now, onOpen = {}, onAddMachine = {}, onDemo = {}) }
     }
@@ -278,6 +291,12 @@ class ScreensShotTest {
         val cbs = dev.dickey.herdroid.ui.terminal.TerminalCallbacks(composer = dev.dickey.herdroid.ui.terminal.ComposerCallbacks(micSlot = { dev.dickey.herdroid.voice.MicButton(dev.dickey.herdroid.voice.MicUi(dev.dickey.herdroid.voice.MicPhase.Listening, 0.7f), true) {} }))
         shot("composer-listening") { dev.dickey.herdroid.ui.terminal.TerminalContent(ui, cbs) { } }
         onNodeWithContentDescription("Stop dictating").assertExists(); Unit
+    }
+
+    @Test fun machinesOfferTheOtherServer() = with(rule) {
+        val m = Machine("a", "Server", "server.example", username = "me", server = dev.dickey.herdroid.backend.BackendKind.Core)
+        val st = mapOf("a" to MachineStatus(LinkState.Reconnecting, detail = "herdr-core not found"))
+        shot("machines-other-server") { MachinesContent(listOf(m), st, onOpen = {}, onAdd = {}, onExitDemo = null, suggest = mapOf("a" to dev.dickey.herdroid.backend.BackendKind.Tui)) }
     }
 
     @Test fun machinesEmpty() = with(rule) {

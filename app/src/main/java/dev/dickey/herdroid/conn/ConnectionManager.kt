@@ -56,6 +56,12 @@ class ConnectionManager(
     private val store: MachineStore,
     private val factory: BackendFactory,
     private val backoffMs: List<Long> = listOf(1_000, 2_000, 5_000, 10_000, 30_000),
+    /** Random extra wait as a fraction of the backoff (0.3 = up to 30% longer), so several phones or machines never retry in step. */
+    private val jitter: Double = 0.0,
+    /** A link must stay up this long before the backoff starts over; a link that drops at once keeps counting up. */
+    private val stableMs: Long = 30_000,
+    val stats: ConnectionStats = ConnectionStats(),
+    private val clock: () -> Long = System::currentTimeMillis,
 ) {
     private val _status = MutableStateFlow<Map<String, MachineStatus>>(emptyMap())
     val status: StateFlow<Map<String, MachineStatus>> = _status.asStateFlow()
@@ -89,6 +95,24 @@ class ConnectionManager(
 
     private val jobs = HashMap<String, Pair<Machine, Job>>()
     private val live = HashMap<String, HerdrBackend>()
+    private val kicks = HashMap<String, kotlinx.coroutines.channels.Channel<Unit>>()
+    /** When each machine's last attempt ended (failed): a nudge never starts a new login within [NUDGE_GAP_MS] of that. */
+    private val lastEnd = HashMap<String, Long>()
+    private val lastAuthRetry = HashMap<String, Long>()
+    private fun kickChannel(id: String) = synchronized(kicks) { kicks.getOrPut(id) { kotlinx.coroutines.channels.Channel(kotlinx.coroutines.channels.Channel.CONFLATED) } }
+
+    /**
+     * The network changed or the app came to the front: every machine that is waiting out a backoff tries again now, instead of
+     * sitting on a wait that was meant for a dead network. A machine whose last attempt failed less than 10 s ago is left alone, so a
+     * network that flaps cannot make the app open a login per second.
+     */
+    fun nudge() {
+        val now = clock()
+        for (id in status.value.filterValues { it.state == LinkState.Reconnecting }.keys) {
+            if (now - (synchronized(lastEnd) { lastEnd[id] } ?: 0L) < NUDGE_GAP_MS) continue
+            kickChannel(id).trySend(Unit)
+        }
+    }
     private var watcher: Job? = null
 
     fun start() {
@@ -106,7 +130,7 @@ class ConnectionManager(
     @Synchronized
     private fun sync(list: List<Machine>) {
         val ids = list.map { it.id }.toSet()
-        for ((id, entry) in jobs.toMap()) if (id !in ids) { entry.second.cancel(); jobs.remove(id); live.remove(id); _status.update { it - id } }
+        for ((id, entry) in jobs.toMap()) if (id !in ids) { entry.second.cancel(); jobs.remove(id); live.remove(id); _status.update { it - id }; stats.forget(id) }
         for (m in list) {
             val old = jobs[m.id]
             if (old != null && old.first == m) continue
@@ -114,6 +138,9 @@ class ConnectionManager(
             jobs[m.id] = m to scope.launch { loop(m) }
         }
     }
+
+    /** Which Herdr servers answer on machine [id] right now (its own SSH connection); null when unknown. Throws when it cannot be reached. */
+    suspend fun scanServers(id: String): ServerScan? = machines.value.firstOrNull { it.id == id }?.let { factory.scanServers(it) }
 
     /** Try again now, e.g. after the user trusted a host or fixed a password. */
     fun reconnect(id: String) {
@@ -129,14 +156,20 @@ class ConnectionManager(
      * this when it comes back to the front, once per return, so a wrong key is never hammered (a host with fail2ban would ban the phone).
      */
     fun retryAuthFailed() {
-        status.value.filterValues { it.state == LinkState.AuthFailed }.keys.forEach { reconnect(it) }
+        val now = clock()
+        // A refused sign-in is tried again at most every 2 minutes: a host with fail2ban would ban a phone that keeps knocking.
+        status.value.filterValues { it.state == LinkState.AuthFailed }.keys.filter { id ->
+            synchronized(lastAuthRetry) { (now - (lastAuthRetry[id] ?: Long.MIN_VALUE / 2) >= AUTH_RETRY_GAP_MS).also { if (it) lastAuthRetry[id] = now } }
+        }.forEach { reconnect(it) }
     }
 
     private fun set(id: String, f: (MachineStatus) -> MachineStatus) = _status.update { it + (id to f(it[id] ?: MachineStatus())) }
 
     private suspend fun loop(m: Machine) {
         var attempt = 0
+        val kick = kickChannel(m.id)
         while (true) {
+            var upAt: Long? = null
             set(m.id) { it.copy(state = if (it.agents.isEmpty() && attempt == 0) LinkState.Connecting else LinkState.Reconnecting, detail = "") }
             var backend: HerdrBackend? = null
             try {
@@ -149,7 +182,7 @@ class ConnectionManager(
                     launch(start = CoroutineStart.UNDISPATCHED) { b.latencyMs.collect { l -> set(m.id) { it.copy(latencyMs = l) } } }
                     // Actions (notification buttons, screens) may only use the backend once it holds a snapshot: before that its rows are stale.
                     launch(start = CoroutineStart.UNDISPATCHED) { combine(b.serverInfo, b.ready) { i, r -> i != null && r }.collect { ok -> if (ok) synchronized(live) { live[m.id] = b } } }
-                    launch(start = CoroutineStart.UNDISPATCHED) { b.serverInfo.collect { i -> if (i != null) { attempt = 0; set(m.id) { it.copy(state = LinkState.Connected, version = i.version, logoutFix = i.logoutFix, kind = b.kind, detail = "") } } } }
+                    launch(start = CoroutineStart.UNDISPATCHED) { b.serverInfo.collect { i -> if (i != null) { if (upAt == null) { upAt = clock(); stats.connected(m.id) }; set(m.id) { it.copy(state = LinkState.Connected, version = i.version, logoutFix = i.logoutFix, kind = b.kind, detail = "") } } } }
                 }
                 try { b.run() } finally { feeder.cancel() }
             } catch (e: CancellationException) {
@@ -163,13 +196,20 @@ class ConnectionManager(
             } catch (e: Unsupported) {
                 set(m.id) { it.copy(state = LinkState.Failed, detail = e.message.orEmpty()) }; return
             } catch (e: Exception) {
-                set(m.id) { it.copy(state = LinkState.Reconnecting, detail = (e as? LinkLost)?.message ?: (e as? RpcFailure)?.message ?: e.message.orEmpty(), latencyMs = null) }
+                val why = (e as? LinkLost)?.message ?: (e as? RpcFailure)?.message ?: e.message.orEmpty()
+                stats.dropped(m.id, why)
+                set(m.id) { it.copy(state = LinkState.Reconnecting, detail = why, latencyMs = null) }
             } finally {
                 synchronized(live) { if (live[m.id] === backend) live.remove(m.id) }
                 runCatching { backend?.close() }
             }
-            delay(backoffMs[minOf(attempt, backoffMs.lastIndex)])
-            attempt++
+            if (upAt != null && clock() - upAt!! >= stableMs) attempt = 0
+            synchronized(lastEnd) { lastEnd[m.id] = clock() }
+            val base = backoffMs[minOf(attempt, backoffMs.lastIndex)]
+            val wait = base + (base * jitter * Math.random()).toLong()
+            // Waits out the backoff, or ends it early when the network came back or the app returned to the front (see [nudge]).
+            kotlinx.coroutines.withTimeoutOrNull(wait) { kick.receive() }
+            attempt++   // a nudge shortens the wait but never makes the backoff start over: only a link that stayed up does that
         }
     }
 
@@ -191,3 +231,6 @@ class ConnectionManager(
 
     fun machineName(machineId: String): String = machines.value.firstOrNull { it.id == machineId }?.name.orEmpty()
 }
+
+private const val NUDGE_GAP_MS = 10_000L
+private const val AUTH_RETRY_GAP_MS = 120_000L
