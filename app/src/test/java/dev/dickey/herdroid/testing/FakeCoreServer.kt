@@ -68,6 +68,8 @@ class FakeCoreServer(private val scope: CoroutineScope) {
     val templates = mutableListOf<JsonObject>()
     /** When set, `terminal.run` answers with this error kind. */
     var runFailure: String? = null
+    /** When set, a terminal started by `terminal.run` is already finished with this exit code (a program that died at once). */
+    var runExitCode: Int? = null
     private var nextAddress = 50
 
     // ---- framed mode (terminal.attach) ----
@@ -191,7 +193,7 @@ class FakeCoreServer(private val scope: CoroutineScope) {
                     put("reported", false); put("labels", JsonObject(emptyMap())); put("records", JsonObject(emptyMap()))
                     put("argv", argv ?: JsonArray(emptyList()))
                 }
-                terminals[addr] = rec
+                terminals[addr] = runExitCode?.let { code -> JsonObject(rec.toMutableMap().also { it["state"] = JsonPrimitive("finished"); it["exit_code"] = JsonPrimitive(code) }) } ?: rec
                 ok(rec)
             }
             "templates.list" -> ok(buildJsonObject { put("templates", JsonArray(templates)) })

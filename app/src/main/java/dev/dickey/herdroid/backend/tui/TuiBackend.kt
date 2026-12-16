@@ -15,6 +15,7 @@ import dev.dickey.herdroid.backend.StartSpec
 import dev.dickey.herdroid.backend.StartWhat
 import dev.dickey.herdroid.backend.StartTemplate
 import dev.dickey.herdroid.backend.HostProbe
+import dev.dickey.herdroid.backend.StartCommand
 import dev.dickey.herdroid.backend.Unsupported
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
@@ -283,7 +284,7 @@ class TuiBackend(
         try {
             when (w) {
                 StartWhat.Shell, is StartWhat.Template -> Unit
-                is StartWhat.Line -> type(pane, w.text)
+                is StartWhat.Line -> type(pane, if (spec.path != null) "export PATH=" + ShellQuote.single(spec.path) + "; " + w.text else w.text)
                 is StartWhat.Program ->
                     if (w.argv.firstOrNull() in TuiNames.KINDS) {
                         client.call("agent.start", buildJsonObject {
@@ -291,7 +292,7 @@ class TuiBackend(
                             put("kind", w.argv.first()); put("pane_id", pane)
                             putJsonArray("args") { w.argv.drop(1).forEach { add(JsonPrimitive(it)) } }
                         })
-                    } else type(pane, ShellQuote.join(w.argv))
+                    } else type(pane, ShellQuote.join(StartCommand.argv(w.argv, spec.path, spec.exe)))
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e

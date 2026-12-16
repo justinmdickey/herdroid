@@ -29,9 +29,9 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class CoreBackendTest {
-    private class Rig(val scope: TestScope) {
+    private class Rig(val scope: TestScope, timing: CoreTiming = CoreTiming(startGraceMs = 0)) {
         val server = FakeCoreServer(scope.backgroundScope)
-        val backend = CoreBackend("m1", server.opener)
+        val backend = CoreBackend("m1", server.opener, timing)
         val result = scope.backgroundScope.async { runCatching { backend.run() }.exceptionOrNull() }
         suspend fun start() { scope.runCurrent() }
     }
@@ -345,5 +345,31 @@ class CoreBackendTest {
         val d = async { r.backend.startAgent(StartSpec(StartWhat.Shell)) }; runCurrent(); d.await()
         val run = r.server.calls.last { it.first == "terminal.run" }.second
         assertEquals("0", run["labels"]!!.jsonObject["herdr.seen"]!!.jsonPrimitive.content)
+    }
+
+    @Test fun `a program on the login path starts through env with that path and its absolute executable`() = runTest {
+        val r = Rig(this); r.start()
+        val (_, p) = run(r, StartSpec(StartWhat.Program(listOf("pi")), path = "/home/me/.npm-global/bin:/usr/bin", exe = "/home/me/.npm-global/bin/pi"))
+        assertEquals(listOf("env", "PATH=/home/me/.npm-global/bin:/usr/bin", "/home/me/.npm-global/bin/pi"), p["argv"]!!.jsonArray.map { it.jsonPrimitive.content })
+    }
+
+    @Test fun `without a probed path the argv is sent as before`() = runTest {
+        val r = Rig(this); r.start()
+        val (_, p) = run(r, StartSpec(StartWhat.Program(listOf("pi", "--x"))))
+        assertEquals(listOf("pi", "--x"), p["argv"]!!.jsonArray.map { it.jsonPrimitive.content })
+    }
+
+    @Test fun `a program that dies at once is reported with its exit code and first output lines`() = runTest {
+        val r = Rig(this, CoreTiming()); r.server.runExitCode = 127; r.server.screen = "\n  env: node: No such file or directory\nsecond\nthird\nfourth"; r.start()
+        val d = async { runCatching { r.backend.startAgent(StartSpec(StartWhat.Program(listOf("pi")))) }.exceptionOrNull() }; runCurrent()
+        val e = d.await() as RpcFailure
+        assertEquals("start_failed", e.kind)
+        assertTrue(e.message.orEmpty(), e.message.orEmpty().contains("code 127") && e.message.orEmpty().contains("node: No such file or directory") && !e.message.orEmpty().contains("fourth"))
+    }
+
+    @Test fun `a quick clean exit is not an error`() = runTest {
+        val r = Rig(this, CoreTiming()); r.server.runExitCode = 0; r.start()
+        val d = async { r.backend.startAgent(StartSpec(StartWhat.Program(listOf("true")))) }; runCurrent()
+        assertTrue(d.await().startsWith("t"))
     }
 }

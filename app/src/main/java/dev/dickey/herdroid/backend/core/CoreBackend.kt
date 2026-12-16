@@ -12,6 +12,8 @@ import dev.dickey.herdroid.backend.StartSpec
 import dev.dickey.herdroid.backend.StartWhat
 import dev.dickey.herdroid.backend.StartTemplate
 import dev.dickey.herdroid.backend.HostProbe
+import dev.dickey.herdroid.backend.StartCommand
+import dev.dickey.herdroid.ssh.ShellQuote
 import dev.dickey.herdroid.backend.Unsupported
 import dev.dickey.herdroid.backend.Seen
 import dev.dickey.herdroid.backend.CallTimeout
@@ -44,6 +46,8 @@ data class CoreTiming(
     val callTimeoutMs: Long = 20_000,
     /** `terminal.send` may be held by the core for up to 60 s while a human is typing at the desk. */
     val sendTimeoutMs: Long = 70_000,
+    /** After starting a program, how long to watch for it dying at once (0 = do not look). */
+    val startGraceMs: Long = 1_200,
 )
 
 private val REFUSED = setOf("unsupported_generation", "denied", "usage", "invalid_params", "method_not_found")
@@ -214,8 +218,8 @@ class CoreBackend(
         val r = client().callAs<RunDto>("terminal.run", buildJsonObject {
             when (val w = spec.what) {
                 StartWhat.Shell -> Unit
-                is StartWhat.Line -> put("line", w.text)
-                is StartWhat.Program -> putJsonArray("argv") { w.argv.forEach { add(JsonPrimitive(it)) } }
+                is StartWhat.Line -> put("line", if (spec.path != null) "export PATH=" + ShellQuote.single(spec.path) + "; " + w.text else w.text)
+                is StartWhat.Program -> putJsonArray("argv") { StartCommand.argv(w.argv, spec.path, spec.exe).forEach { add(JsonPrimitive(it)) } }
                 is StartWhat.Template -> putJsonArray("argv") { add(JsonPrimitive(w.name)); if (w.task.isNotEmpty()) add(JsonPrimitive(w.task)) }
             }
             spec.name?.let { put("name", it) }
@@ -223,7 +227,27 @@ class CoreBackend(
             // A terminal this client starts joins the shared seen state at turn 0 (docs/labels.md).
             put("labels", buildJsonObject { put(Seen.LABEL, "0") })
         })
+        failIfExitedEarly(r.address)
         return r.address
+    }
+
+    /**
+     * A program that dies right after it starts (not found, a missing runtime) leaves an empty finished pane. Look for up to
+     * [timing]'s grace period and, if it exited with a non-zero code, say so with the first lines of what it printed.
+     */
+    private suspend fun failIfExitedEarly(address: String) {
+        var waited = 0L
+        while (waited < timing.startGraceMs) {
+            delay(300); waited += 300
+            val list = runCatching { client().call("terminal.list", buildJsonObject { put("all", true) }) }.getOrNull() ?: return
+            val t = decodeTerminals((list as? JsonObject)?.get("terminals")).firstOrNull { it.address == address } ?: return
+            if (t.state == "live") continue
+            val code = t.exitCode ?: return
+            if (code == 0) return
+            val out = runCatching { readScreen(address, 0).text }.getOrDefault("")
+            val first = out.lines().map { it.trim() }.filter { it.isNotEmpty() }.take(3).joinToString("\n")
+            throw RpcFailure("start_failed", "It exited with code $code right after starting." + if (first.isNotEmpty()) "\n$first" else "")
+        }
     }
 
     override suspend fun templates(): List<StartTemplate> {

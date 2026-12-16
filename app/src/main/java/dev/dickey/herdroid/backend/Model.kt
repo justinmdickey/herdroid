@@ -132,8 +132,14 @@ sealed interface StartWhat {
     data class Template(val name: String, val task: String = "") : StartWhat
 }
 
-/** Parameters to start a session. [cwd] null = the server's default folder. */
-data class StartSpec(val what: StartWhat = StartWhat.Shell, val name: String? = null, val cwd: String? = null)
+/** Parameters to start a session. [cwd] null = the server's default folder. [path] and [exe] come from [HostProbe]. */
+data class StartSpec(
+    val what: StartWhat = StartWhat.Shell, val name: String? = null, val cwd: String? = null,
+    /** The user's login PATH on that machine, from the probe: the program starts with it so it finds its own runtime. Null = the server's own. */
+    val path: String? = null,
+    /** The absolute path of a [StartWhat.Program]'s executable, from the probe. Null = look it up by name. */
+    val exe: String? = null,
+)
 
 /** A herdr-core template offered in the new-session screen. */
 data class StartTemplate(val name: String, val description: String = "")

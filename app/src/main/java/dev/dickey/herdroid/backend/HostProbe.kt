@@ -2,8 +2,16 @@ package dev.dickey.herdroid.backend
 
 import dev.dickey.herdroid.ssh.ShellQuote
 
-/** What the new-session screen learns about a machine: where home is and which agent CLIs are installed. */
-data class HostProbe(val home: String = "", val commands: List<String> = emptyList()) {
+/**
+ * What the new-session screen learns about a machine: where home is, which agent CLIs are installed, the absolute path each was
+ * found at, and the PATH the user's login shell has ([path]) so a started program finds its own runtime (node, bun, python).
+ */
+data class HostProbe(
+    val home: String = "",
+    val commands: List<String> = emptyList(),
+    val paths: Map<String, String> = emptyMap(),
+    val path: String = "",
+) {
     /** The installed agent CLIs, in the order the app lists them. */
     fun quickPicks(): List<String> = KNOWN.filter { it in commands }
 
@@ -11,21 +19,34 @@ data class HostProbe(val home: String = "", val commands: List<String> = emptyLi
         /** The agent CLIs the probe looks for. */
         val KNOWN = listOf("claude", "codex", "pi", "hermes", "opencode", "gemini")
 
-        /** One remote command for any login shell: the script runs under sh and prints `home=...` and a `cmd=<name>` line per command found. */
+        /**
+         * One remote command for any login shell. An SSH exec runs a non-login shell whose PATH lacks the user's own directories
+         * (~/.npm-global/bin, nvm, bun, cargo), so the script asks the user's login shell for its PATH (`$SHELL -lc 'printenv PATH'`,
+         * five seconds at most, works for bash, zsh and fish) and adds the usual user directories as a fallback. It prints `home=...`,
+         * `path=...`, and for each command found `cmd=<name>` and `bin=<name>=<absolute path>`.
+         */
         fun command(names: List<String> = KNOWN): String {
-            val script = "PATH=\"\$HOME/.local/bin:\$HOME/.cargo/bin:/usr/local/bin:\$PATH\"; echo \"home=\$HOME\"; " +
-                "for c in ${names.joinToString(" ") { ShellQuote.word(it) }}; do command -v \"\$c\" >/dev/null 2>&1 && echo \"cmd=\$c\"; done; true"
+            val script = "T=; command -v timeout >/dev/null 2>&1 && T='timeout 5'; " +
+                "LP=\$(\$T \"\${SHELL:-sh}\" -lc 'printenv PATH' </dev/null 2>/dev/null | tail -n 1); " +
+                "[ -n \"\$LP\" ] && PATH=\"\$LP:\$PATH\"; " +
+                "PATH=\"\$HOME/.local/bin:\$HOME/.npm-global/bin:\$HOME/.bun/bin:\$HOME/.cargo/bin:/usr/local/bin:\$PATH\"; " +
+                "echo \"home=\$HOME\"; echo \"path=\$PATH\"; " +
+                "for c in ${names.joinToString(" ") { ShellQuote.word(it) }}; do p=\$(command -v \"\$c\" 2>/dev/null) && case \"\$p\" in /*) echo \"cmd=\$c\"; echo \"bin=\$c=\$p\";; esac; done; true"
             return "sh -c " + ShellQuote.single(script)
         }
 
         fun parse(lines: List<String>): HostProbe {
             var home = ""
+            var path = ""
             val cmds = ArrayList<String>()
+            val bins = LinkedHashMap<String, String>()
             for (l in lines) when {
                 l.startsWith("home=") -> home = l.removePrefix("home=").trim()
+                l.startsWith("path=") -> path = l.removePrefix("path=").trim()
                 l.startsWith("cmd=") -> l.removePrefix("cmd=").trim().takeIf { it.isNotEmpty() }?.let(cmds::add)
+                l.startsWith("bin=") -> l.removePrefix("bin=").trim().split("=", limit = 2).takeIf { it.size == 2 && it[1].startsWith("/") }?.let { bins[it[0]] = it[1] }
             }
-            return HostProbe(home, cmds)
+            return HostProbe(home, cmds, bins, path)
         }
     }
 }
@@ -40,7 +61,8 @@ data class NewSessionForm(val text: String = "", val cwd: String = "", val templ
             t in probe.commands && t in HostProbe.KNOWN -> StartWhat.Program(listOf(t))
             else -> StartWhat.Line(t)
         }
-        return StartSpec(what, cwd = folder(probe.home))
+        val exe = (what as? StartWhat.Program)?.argv?.firstOrNull()?.let { probe.paths[it] }
+        return StartSpec(what, cwd = folder(probe.home), path = probe.path.ifEmpty { null }, exe = exe)
     }
 
     private fun folder(home: String): String? {
@@ -60,6 +82,7 @@ data class NewSessionForm(val text: String = "", val cwd: String = "", val templ
             e is CallTimeout -> "The machine did not answer in time. It may still have started: check the list."
             e is LinkLost -> (listOfNotNull(e.message, e.cause?.message).firstOrNull { it.isNotBlank() && !it.startsWith("Connection lost") })?.let { "Connection lost ($it)." } ?: "Connection lost."
             e is RpcFailure && e.kind == "name_taken" -> "That name is already used on this machine."
+            e is RpcFailure && e.kind == "start_failed" -> e.message.orEmpty()
             e is RpcFailure && e.kind == "spawn_failed" -> "Could not start it: ${e.message}"
             e is RpcFailure && (e.kind == "not_found" || e.kind == "invalid_template") -> "This machine's Herdr does not have a template with that name."
             else -> e.message?.takeIf { it.isNotBlank() } ?: "Something went wrong."

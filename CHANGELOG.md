@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Agents installed in your own folders (`~/.npm-global/bin`, `~/.local/bin`, bun, cargo, nvm) are now found. New session asks the machine's login shell for its PATH (a few seconds at most) instead of using the bare SSH one, so "pi", "claude" and the others appear as quick picks, and a session starts with that PATH so the program finds its own runtime (node, bun). If the program dies right after starting, the screen says so with its exit code and the first lines it printed, instead of an empty pane. The Herdr terminal app starts its own built-in agents itself and is not changed by the PATH fix.
 - Hopping between agents with the chips under the composer keeps the keyboard up: the next agent's reply box takes focus when you hopped with the keyboard open, instead of dropping the keyboard after the first hop.
 - The "Watching" chip in the live terminal's top bar is one short line (an eye and "Watching") instead of wrapping to two; tapping it still offers to take control.
 - The square full-height editor button is gone from the live terminal's reply box (the field already grows to six lines). The keyboard icon is now a labelled switch, "Type in terminal", and while it is on the reply box collapses to a slim bar, "Typing in terminal · tap to write a message", so the mode is obvious; tapping the bar goes back to writing a message.

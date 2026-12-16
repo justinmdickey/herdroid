@@ -30,6 +30,7 @@ data class TerminalDto(
     val title: String = "",
     val cwd: String = "",
     val state: String = "live",
+    @SerialName("exit_code") val exitCode: Int? = null,
     val status: StatusDto? = null,
     val records: Map<String, StatusDto> = emptyMap(),
     val reported: Boolean = false,
