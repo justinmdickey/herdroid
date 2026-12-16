@@ -46,6 +46,18 @@ class TerminalMainViewTest {
         assertEquals(1, dismissed)
     }
 
+    @Test fun `Jump to bottom shows only while scrolled up and snaps back when tapped`() {
+        var jumped = 0
+        rule.setContent { TerminalContent(ui(blocked()).copy(scrolledUp = true), TerminalCallbacks(onJumpToBottom = { jumped++ })) {} }
+        rule.onNodeWithText("Jump to bottom").performClick()
+        assertEquals(1, jumped)
+    }
+
+    @Test fun `no Jump to bottom chip while the view is live`() {
+        rule.setContent { TerminalContent(ui(blocked()), TerminalCallbacks()) {} }
+        assertTrue(runCatching { rule.onNodeWithText("Jump to bottom").assertExists() }.isFailure)
+    }
+
     @Test fun `the agent screen is one tap away`() {
         var opened = 0
         rule.setContent { TerminalContent(ui(blocked()), TerminalCallbacks(onAgentScreen = { opened++ })) {} }

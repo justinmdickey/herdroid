@@ -64,6 +64,8 @@ data class TerminalUi(
     val agent: dev.dickey.herdroid.backend.Agent? = null,
     /** Say once that taking control resized the session for every screen showing it. */
     val showResizeNotice: Boolean = false,
+    /** The view is showing earlier output: offer "Jump to bottom". */
+    val scrolledUp: Boolean = false,
 )
 
 class TerminalCallbacks(
@@ -80,6 +82,7 @@ class TerminalCallbacks(
     val onDismissNotice: () -> Unit = {},
     /** The older agent screen (text view with reply box), kept as a second view. Null hides the button. */
     val onAgentScreen: (() -> Unit)? = null,
+    val onJumpToBottom: () -> Unit = {},
 )
 
 /** Stateless layout: header, the terminal view in [terminal], a status line, the extra-keys row. */
@@ -96,6 +99,11 @@ fun TerminalContent(ui: TerminalUi, cb: TerminalCallbacks, terminal: @Composable
         if (ui.canSwitch || ui.showResizeNotice) ModeBar(ui.viewOnly, ui.canSwitch, ui.showResizeNotice, cb)
         Box(Modifier.weight(1f).fillMaxWidth().background(Color(TerminalPalette.BACKGROUND))) {
             terminal()
+            if (ui.scrolledUp) Text(
+                "Jump to bottom", color = OnAccent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp).clip(RoundedCornerShape(20.dp)).background(Accent)
+                    .clickable(onClick = cb.onJumpToBottom).padding(horizontal = 16.dp, vertical = 10.dp),
+            )
             when (val s = ui.state) {
                 TermState.Connecting -> Status("Connecting…", null, Modifier.align(Alignment.Center))
                 TermState.Live -> Unit

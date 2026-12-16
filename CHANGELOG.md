@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The live terminal has a "Jump to bottom" button. After you scroll up through the history it appears over the bottom of the screen; tap it to get back to the live end. Typing a character or pressing a key button also snaps back to the live end, so what you type is never sent while you are looking at old output.
+
 ## 0.3.0
 
 - Pin agents and choose how the list is sorted. Long-press a terminal and pick "Pin to top" (or "Unpin"): it shares the Herdr desktop app's pin, so pinning on either one pins it on both, and pinned agents lead the list. The new sort button on the Agents tab switches between Priority (the usual order) and Grouped by machine, and remembers the choice. Not on the Herdr terminal app, which has no shared pin.

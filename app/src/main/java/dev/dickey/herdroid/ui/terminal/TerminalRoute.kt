@@ -31,7 +31,8 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.launch
 import org.connectbot.terminal.ModifierManager
 import org.connectbot.terminal.SelectionController
-import org.connectbot.terminal.Terminal
+import org.connectbot.terminal.ScrollableTerminal
+import org.connectbot.terminal.rememberTerminalScrollHandle
 import org.connectbot.terminal.TerminalEmulator
 import org.connectbot.terminal.TerminalEmulatorFactory
 import org.connectbot.terminal.VTermKey
@@ -57,6 +58,7 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)
     val noticeSeen by c.settings.resizeNoticeSeen.collectAsState(initial = true)
     val actions = remember(ref) { dev.dickey.herdroid.ui.agent.AgentActions({ c.connections.backend(ref.machineId) }, ref.agentId) }
     val canView = c.connections.backend(ref.machineId)?.canView(ref.agentId) == true
+    val scrollHandle = rememberTerminalScrollHandle()
     var selection by remember { mutableStateOf<SelectionController?>(null) }
     val holder = remember { arrayOfNulls<TerminalPump>(1) }
     val modifiers = remember {
@@ -93,11 +95,12 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)
     LaunchedEffect(Unit) { delay(1_500); emulator.dimensions.let { pump.onSize(it.columns, it.rows) } }
     val state by pump.state.collectAsState()
 
-    fun press(key: Int) = emulator.dispatchKey(if (ctrl) CTRL else 0, key).also { ctrl = false }
-    fun typeChar(ch: Char) = emulator.dispatchCharacter(if (ctrl) CTRL else 0, ch.code).also { ctrl = false }
+    // Typing from the extra keys goes round termlib's own key handler, so snap back to live ourselves, as typing on the keyboard does.
+    fun press(key: Int) { scrollHandle.jumpToBottom(); emulator.dispatchKey(if (ctrl) CTRL else 0, key); ctrl = false }
+    fun typeChar(ch: Char) { scrollHandle.jumpToBottom(); emulator.dispatchCharacter(if (ctrl) CTRL else 0, ch.code); ctrl = false }
 
     TerminalContent(
-        TerminalUi(row?.agent?.name ?: "Terminal", row?.machineName, state, ctrl, fontSp, canCopy = true, viewOnly = canView && !control, canSwitch = canView, agent = row?.agent, showResizeNotice = control && !noticeSeen),
+        TerminalUi(row?.agent?.name ?: "Terminal", row?.machineName, state, ctrl, fontSp, canCopy = true, viewOnly = canView && !control, canSwitch = canView, agent = row?.agent, showResizeNotice = control && !noticeSeen, scrolledUp = scrollHandle.scrolledUp),
         TerminalCallbacks(
             onBack = onBack,
             onKey = { k ->
@@ -129,12 +132,14 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)
             onDeny = { scope.launch { actions.deny() } },
             onDismissNotice = { scope.launch { c.settings.setResizeNoticeSeen() } },
             onAgentScreen = onAgentScreen,
+            onJumpToBottom = { scrollHandle.jumpToBottom() },
         ),
     ) {
         // Pinching inside the view zooms for this visit; A- / A+ above is the saved setting.
         key(fontSp) {
-            Terminal(
+            ScrollableTerminal(
                 terminalEmulator = emulator,
+                scroll = scrollHandle,
                 modifier = Modifier,
                 typeface = symbolsTypeface,
                 initialFontSize = fontSp.sp,
