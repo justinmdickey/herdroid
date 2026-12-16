@@ -39,7 +39,6 @@ fun SessionActionDialogs(row: AgentRow, stage: SessionStage?, onStage: (SessionS
     // The scope must outlive the dialog: confirming closes it (stage becomes null) while the call is still running, and a scope
     // created after an early return was cancelled at that moment, so "End session" silently did nothing.
     val c = LocalContainer.current
-    val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val ref = row.ref
     val actions = remember(ref) { AgentActions({ c.connections.backend(ref.machineId) }, ref.agentId) }
@@ -50,23 +49,7 @@ fun SessionActionDialogs(row: AgentRow, stage: SessionStage?, onStage: (SessionS
     val dismiss = { onStage(null) }
 
     when (stage) {
-        SessionStage.Rename -> {
-            val strict = RenameRules.strictFor(c.connections.backend(ref.machineId)?.kind ?: dev.dickey.herdroid.backend.BackendKind.Core, ref.agentId, a.state != AgentState.None || a.app.isNotEmpty())
-            EditDialog(
-                title = "Rename", initial = a.name, label = "Name", selectAll = true,
-                note = if (strict) "Agents on the Herdr TUI use lowercase letters, digits, - and _." else null,
-                onSave = { typed ->
-                    when (val r = RenameRules.check(typed, strict)) {
-                        is RenameRules.Result.Invalid -> say(r.why)
-                        is RenameRules.Result.Ok -> scope.launch {
-                            val res = actions.rename(r.name)
-                            say(if (res.ok) r.note ?: "Renamed" else res.notice ?: "Could not rename")
-                        }
-                    }
-                },
-                onDismiss = dismiss,
-            )
-        }
+        SessionStage.Rename -> RenameDialog(a.name, c.scope, actions, ::say, dismiss)
         SessionStage.End -> ConfirmDialog(
             title = if (finished) "Remove ${a.name}?" else "End ${a.name}?",
             text = if (finished) "It has already finished. This only takes it off the list." else "This stops what is running in it and closes the terminal. Anything not saved there is lost.",
@@ -86,4 +69,27 @@ fun SessionActionDialogs(row: AgentRow, stage: SessionStage?, onStage: (SessionS
             onDismiss = dismiss,
         )
     }
+}
+
+/**
+ * The rename dialog. The call runs in [appScope], never the composition's: saving closes the dialog, and from the list that removes
+ * the host composable too, which cancelled a call made in its own scope, so Rename silently did nothing (#73).
+ */
+@Composable
+internal fun RenameDialog(current: String, appScope: kotlinx.coroutines.CoroutineScope, actions: AgentActions, say: (String) -> Unit, onDismiss: () -> Unit) {
+    EditDialog(
+        title = "Rename", initial = current, label = "Name", selectAll = true,
+        onSave = { typed ->
+            when (val r = RenameRules.check(typed, strict = false)) {
+                is RenameRules.Result.Invalid -> say(r.why)
+                is RenameRules.Result.Ok -> appScope.launch {
+                    val res = actions.rename(r.name)
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                        say(if (res.ok) r.note ?: "Renamed" else res.notice ?: "Could not rename")
+                    }
+                }
+            }
+        },
+        onDismiss = onDismiss,
+    )
 }

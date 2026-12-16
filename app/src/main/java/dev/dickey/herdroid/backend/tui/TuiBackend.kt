@@ -316,11 +316,18 @@ class TuiBackend(
         })
     }
 
-    /** `agent.rename` names an agent (the TUI's strict name rule); a plain pane has no agent, so `pane.rename` sets its label. */
+    /**
+     * The name you type is the pane's label (free text: spaces, capitals, punctuation), which is what the list shows. For an agent the
+     * TUI's own name is set too, in its strict form (`[a-z][a-z0-9_-]{0,31}`), so Herdr itself shows something close; that part is
+     * best effort and never makes the rename fail.
+     */
     override suspend fun rename(id: String, name: String) {
+        client.call("pane.rename", buildJsonObject { put("pane_id", id); put("label", name) })
+        val strict = dev.dickey.herdroid.backend.RenameRules.check(name, strict = true)
         val isAgent = _agents.value.firstOrNull { it.id == id }?.let { it.app.isNotEmpty() || it.state != dev.dickey.herdroid.backend.AgentState.None } ?: false
-        if (isAgent) client.call("agent.rename", buildJsonObject { put("target", id); put("name", name) })
-        else client.call("pane.rename", buildJsonObject { put("pane_id", id); put("label", name) })
+        if (isAgent && strict is dev.dickey.herdroid.backend.RenameRules.Result.Ok) {
+            try { client.call("agent.rename", buildJsonObject { put("target", id); put("name", strict.name) }) } catch (e: RpcFailure) { /* best effort */ }
+        }
         refreshQuietly()
     }
 

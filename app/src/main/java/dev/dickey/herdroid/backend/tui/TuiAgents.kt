@@ -15,6 +15,7 @@ internal class TuiAgents(private val machineId: String, private val nowMs: () ->
 
     fun map(snap: TuiSnapshot, prompts: Map<String, PromptShape>): List<Agent> {
         val labels = snap.workspaces.associate { it.workspaceId to it.label.orEmpty() }
+        val paneLabels = snap.panes.associate { it.paneId to it.label.orEmpty() }
         val live = snap.agents.map { it.paneId }.toSet()
         seen.keys.retainAll(live)
         val withAgent = snap.agents.map { a ->
@@ -30,7 +31,7 @@ internal class TuiAgents(private val machineId: String, private val nowMs: () ->
             Agent(
                 machineId = machineId,
                 id = a.paneId,
-                name = a.name?.takeIf { it.isNotBlank() } ?: labels[a.workspaceId]?.takeIf { it.isNotBlank() } ?: a.agent ?: a.paneId,
+                name = paneLabels[a.paneId]?.takeIf { it.isNotBlank() } ?: a.name?.takeIf { it.isNotBlank() } ?: labels[a.workspaceId]?.takeIf { it.isNotBlank() } ?: a.agent ?: a.paneId,
                 task = a.title ?: a.stateLabels[a.agentStatus] ?: a.terminalTitleStripped ?: a.terminalTitle.orEmpty(),
                 app = a.agent ?: a.displayAgent.orEmpty(),
                 cwd = a.foregroundCwd ?: a.cwd.orEmpty(),

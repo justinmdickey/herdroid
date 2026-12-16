@@ -20,7 +20,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-private class Recorder(var blocked: Boolean = false, var drop: Boolean = false) : HerdrBackend {
+internal class Recorder(var blocked: Boolean = false, var drop: Boolean = false) : HerdrBackend {
     override val kind = BackendKind.Core
     override val agents: StateFlow<List<Agent>> = MutableStateFlow(emptyList())
     override val serverInfo: StateFlow<ServerInfo?> = MutableStateFlow(null)

@@ -328,21 +328,18 @@ class TuiBackendTest {
         for (kind in listOf("claude", "pi", "opencode", "qodercli", "a-very-long-agent-kind-name-over-the-limit")) assertTrue(rule.matches(TuiNames.forKind(kind, 123456789L)))
     }
 
-    @Test fun `renaming an agent uses agent rename, a plain shell uses pane rename`() = runTest {
+    @Test fun `renaming keeps the typed name as the pane label, and names an agent in the TUI's strict form on the side`() = runTest {
         val r = Rig(this)
         r.pane(FakePane("w1:p1", "working")); r.pane(FakePane("w1:p2", "unknown", agent = null)); r.settle()
-        val a = async { r.backend.rename("w1:p1", "api-work") }; r.settle(); a.await()
+        val a = async { r.backend.rename("w1:p1", "My Agent: Fix #3") }; r.settle(); a.await()
+        val l = r.server.sent("pane.rename").single()
+        assertEquals("w1:p1", l["pane_id"]!!.jsonPrimitive.content); assertEquals("My Agent: Fix #3", l["label"]!!.jsonPrimitive.content)
         val p = r.server.sent("agent.rename").single()
-        assertEquals("w1:p1", p["target"]!!.jsonPrimitive.content); assertEquals("api-work", p["name"]!!.jsonPrimitive.content)
+        assertEquals("w1:p1", p["target"]!!.jsonPrimitive.content); assertEquals("my-agent-fix-3", p["name"]!!.jsonPrimitive.content)
         val b = async { r.backend.rename("w1:p2", "Build box") }; r.settle(); b.await()
-        val q = r.server.sent("pane.rename").single()
+        val q = r.server.sent("pane.rename").last()
         assertEquals("w1:p2", q["pane_id"]!!.jsonPrimitive.content); assertEquals("Build box", q["label"]!!.jsonPrimitive.content)
-    }
-
-    @Test fun `a name the TUI rejects is reported, not swallowed`() = runTest {
-        val r = Rig(this); r.pane(FakePane("w1:p1", "working")); r.settle()
-        val e = async { runCatching { r.backend.rename("w1:p1", "Not Valid") }.exceptionOrNull() }; r.settle()
-        assertEquals("invalid_agent_name", (e.await() as RpcFailure).kind)
+        assertEquals(1, r.server.sent("agent.rename").size)
     }
 
     @Test fun `ending closes the pane, and removing one that is already gone is fine`() = runTest {

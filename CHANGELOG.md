@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Rename works again. Saving from the long-press sheet closed the dialog and with it the call that was sending the new name, so nothing happened and nothing was shown; the rename now runs to the end whatever closes the dialog, and the result ("Renamed" or the reason) is always shown. On the Herdr TUI the name you type (spaces, capitals, punctuation) is kept as the pane's label and is what the list shows, instead of being squeezed into the TUI's lowercase agent-name rule; the agent's own name there is still set in that form on the side. Fixes #73.
+- A plain shell's status row no longer shows its prompt ("user@host: /") as the task line.
+
 ## 0.15.0
 
 - Sending a message no longer drops you back to the list. Send never raises the "Next" pill (only Approve and Deny do), and "All clear" is just the pill and a soft tick: it never leaves the screen you are on. A session is also no longer treated as ended just because the list had not refilled after a reconnect: a missing session counts as ended only once the machine's fresh snapshot has arrived and it is still absent for a moment, and a missing one is never remembered as gone. Fixes #71.
