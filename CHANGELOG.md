@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- "End session" and "Remove" from the list's long-press menu did nothing on a live session: the app cancelled the request the moment the confirm dialog closed. They now go through.
 - Take control on a plain shell terminal on the Herdr TUI now works; it printed "agent_not_found" because the app asked Herdr to attach to an agent that a shell does not have.
 - Fixed the connection to a machine dropping a few seconds after it opened on Android, which made starting a session (and anything busy) fail with "Connection lost". The app now uses AES-CTR with HMAC-SHA2 for the SSH link, which Android handles correctly.
 - A new session no longer drops the connection on the Herdr TUI: when a terminal closed right as the app subscribed to it, the app treated Herdr's "pane not found" answer as a broken link and reconnected, taking the start with it.

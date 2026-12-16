@@ -35,12 +35,14 @@ fun endLabel(finished: Boolean) = if (finished) "Remove from list" else "End ses
  */
 @Composable
 fun SessionActionDialogs(row: AgentRow, stage: SessionStage?, onStage: (SessionStage?) -> Unit, onEnded: () -> Unit = {}) {
-    if (stage == null) return
+    // The scope must outlive the dialog: confirming closes it (stage becomes null) while the call is still running, and a scope
+    // created after an early return was cancelled at that moment, so "End session" silently did nothing.
     val c = LocalContainer.current
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val ref = row.ref
     val actions = remember(ref) { AgentActions({ c.connections.backend(ref.machineId) }, ref.agentId) }
+    if (stage == null) return
     val a = row.agent
     val finished = !a.live
     fun say(text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
