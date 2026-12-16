@@ -121,6 +121,14 @@ class CoreAttachTest {
         assertTrue(link.closed)
     }
 
+    @Test fun `a terminal that never answers the attach ends with a clear message instead of waiting for ever`() = runBlocking {
+        server.stallAttach = true
+        val r = runCatching { CoreAttach.open(server.byteOpener, "t1", 80, 24, replyTimeoutMs = 300) }
+        val e = r.exceptionOrNull()
+        assertTrue("got $e", e is RpcFailure && e.kind == "attach_timeout")
+        assertTrue(server.byteLinks.single().closed)
+    }
+
     @Test fun `an unknown terminal is a plain error and the link is closed`() = runBlocking {
         server.attachError = "not_found"
         try { backend.attach("nope", 80, 24); fail() } catch (e: RpcFailure) { assertEquals("not_found", e.kind) }

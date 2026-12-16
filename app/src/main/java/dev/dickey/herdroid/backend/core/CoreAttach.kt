@@ -12,6 +12,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -38,7 +39,10 @@ import java.util.concurrent.atomic.AtomicBoolean
  *    FOCUS, CREDIT for the bytes consumed, and CLOSE to detach.
  */
 object CoreAttach {
-    suspend fun open(opener: ByteLinkOpener, terminal: String, cols: Int, rows: Int, dispatcher: CoroutineDispatcher = Dispatchers.IO): TerminalSession {
+    /** herdr-core answers an attach only once the terminal has produced output; a program that never printed would leave the view on "Connecting…" for ever. */
+    const val REPLY_TIMEOUT_MS = 12_000L
+
+    suspend fun open(opener: ByteLinkOpener, terminal: String, cols: Int, rows: Int, dispatcher: CoroutineDispatcher = Dispatchers.IO, replyTimeoutMs: Long = REPLY_TIMEOUT_MS): TerminalSession {
         val link = opener.open()
         var ok = false
         try {
@@ -59,14 +63,18 @@ object CoreAttach {
                 link.write(Frames.encode(0, FrameKind.DATA, attachRequest(2, terminal, cols, rows).toByteArray()))
                 val early = ArrayList<Frame>()
                 var channel = -1
+                // A blocked read ignores cancellation: close the link when the time is up so the read ends.
+                val timer = launch { delay(replyTimeoutMs); if (channel < 0) link.close() }
                 while (channel < 0) {
-                    val f = input.readFrame() ?: throw LinkLost("connection closed")
+                    val f = try { input.readFrame() } catch (e: LinkLost) { throw if (timer.isCompleted) silent() else e }
+                        ?: throw (if (timer.isCompleted) silent() else LinkLost("connection closed"))
                     if (f.channel != 0 || f.kind != FrameKind.DATA) { early += f; continue }
                     val r = Wire.parse(f.payload.toString(Charsets.UTF_8)) as? Incoming.Response ?: continue
                     if (r.id != 2L) continue
                     r.error?.let { throw RpcFailure(it.kind, it.message, it.hint, it.code) }
                     channel = ((r.result as? JsonObject)?.get("channel") as? JsonPrimitive)?.content?.toIntOrNull() ?: throw LinkLost("attach reply without a channel")
                 }
+                timer.cancel()
                 // Typing and focus claim the grid; say we are here.
                 link.write(Frames.encode(channel, FrameKind.FOCUS, Frames.focusPayload(true)))
                 ok = true
@@ -78,6 +86,8 @@ object CoreAttach {
             throw e
         }
     }
+
+    private fun silent() = RpcFailure("attach_timeout", "This terminal has not printed anything yet, so it cannot be shown. Press Enter in it from another device, or tap Reconnect.")
 
     /** Scrollback the server replays on attach (`terminal.attach` history, main screen only), so dragging up has more than what streamed since. */
     const val HISTORY_LINES = 2000
