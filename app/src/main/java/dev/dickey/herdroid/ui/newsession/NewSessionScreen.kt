@@ -424,7 +424,7 @@ private fun FolderRow(label: String, selected: Boolean, pinned: Boolean?, onPin:
  * shell can open its live view.
  */
 @Composable
-fun NewSessionRoute(initialMachineId: String?, onBack: () -> Unit, onStarted: (AgentRef) -> Unit) {
+fun NewSessionRoute(initialMachineId: String?, onBack: () -> Unit, onStarted: (AgentRef, String?) -> Unit) {
     val c = LocalContainer.current
     val scope = rememberCoroutineScope()
     val machines by c.connections.machines.collectAsState()
@@ -487,7 +487,7 @@ fun NewSessionRoute(initialMachineId: String?, onBack: () -> Unit, onStarted: (A
                 // Remember it for next time: a template or a typed line is not an agent tile, so it is not preselected.
                 val dir = f.spec(probe ?: HostProbe()).cwd.orEmpty()
                 runCatching { c.settings.rememberLaunch(id, if (f.template == null && f.text.trim() in (probe?.quickPicks().orEmpty())) f.text.trim() else "", dir) }
-                onStarted(AgentRef(id, ref))
+                onStarted(AgentRef(id, ref), f.text.trim().takeIf { f.template == null && it in HostProbe.KNOWN })
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {

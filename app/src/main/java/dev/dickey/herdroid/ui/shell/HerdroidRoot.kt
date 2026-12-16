@@ -147,7 +147,8 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
         exited = null
         scope.launch {
             val view = dev.dickey.herdroid.data.ViewRoute.pick(
-                runCatching { c.settings.sessionView(r.encode()) }.getOrNull(), c.connections.backend(r.machineId)?.canAttach == true, dev.dickey.herdroid.data.SessionView.Terminal,
+                runCatching { c.settings.sessionView(r.encode()) }.getOrNull(), c.connections.backend(r.machineId)?.canAttach == true,
+                dev.dickey.herdroid.data.ViewRoute.firstView(c.connections.rows.value.firstOrNull { it.agent.machineId == r.machineId && it.agent.id == r.agentId }?.agent?.programKind),
             )
             liveFromNew = if (view == dev.dickey.herdroid.data.SessionView.Terminal) r.encode() else null
             pushed = dev.dickey.herdroid.data.ViewRoute.route(view, r.encode())
@@ -400,7 +401,12 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
     }
 
     if (launcher) dev.dickey.herdroid.ui.newsession.NewSessionSheet(onDismiss = { launcher = false }) {
-        NewSessionRoute(initialMachineId = null, onBack = { launcher = false }, onStarted = { r -> launcher = false; liveFromNew = r.encode(); pushed = "terminal:" + r.encode() })
+        NewSessionRoute(initialMachineId = null, onBack = { launcher = false }, onStarted = { r, program ->
+            launcher = false
+            // A program with a chat view opens in it; the rest in the live terminal (as before).
+            val view = dev.dickey.herdroid.data.ViewRoute.firstView(program?.let { AgentProgram.fromName(it) })
+            liveFromNew = r.encode(); pushed = dev.dickey.herdroid.data.ViewRoute.route(view, r.encode())
+        })
     }
     trust?.let { m ->
         TrustDialog(m.host, status[m.id]?.fingerprint.orEmpty(),
