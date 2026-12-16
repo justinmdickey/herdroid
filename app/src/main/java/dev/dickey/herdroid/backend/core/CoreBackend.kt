@@ -233,6 +233,21 @@ class CoreBackend(
         }
     }
 
+    override suspend fun rename(id: String, name: String) {
+        val r = client().call("terminal.label", buildJsonObject {
+            put("terminal", id)
+            put("labels", buildJsonObject { put(TerminalTable.NAME_LABEL, name) }) // an empty value removes the label
+        })
+        val o = r as? JsonObject
+        val rec = if (o?.get("address") != null) o else o?.get("terminal") as? JsonObject
+        if (rec != null && table.put(rec)) publish()
+    }
+
+    override suspend fun remove(id: String) {
+        client().call("terminal.rm", buildJsonObject { put("terminal", id) })
+        table.drop(id); publish()
+    }
+
     override suspend fun kill(id: String) {
         client().call("terminal.kill", buildJsonObject { put("terminal", id) })
     }

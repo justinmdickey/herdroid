@@ -5,6 +5,7 @@ import dev.dickey.herdroid.backend.BackendException
 import dev.dickey.herdroid.backend.CallTimeout
 import dev.dickey.herdroid.backend.HerdrBackend
 import dev.dickey.herdroid.backend.LinkLost
+import dev.dickey.herdroid.backend.RpcFailure
 import dev.dickey.herdroid.backend.SendResult
 import dev.dickey.herdroid.ui.Format
 
@@ -61,4 +62,25 @@ class AgentActions(private val backend: () -> HerdrBackend?, private val agentId
     suspend fun interrupt(): ActionResult = run { b -> b.interrupt(agentId); ActionResult(true) }
 
     suspend fun close(): ActionResult = run { b -> b.kill(agentId); ActionResult(true) }
+
+    /**
+     * Ends the session and clears it from the list. A live one is killed first. herdr-core keeps a killed terminal as "finished"
+     * until it is removed, so the remove follows; one that is already gone, or that the core has not finished stopping yet, is fine.
+     * For a [finished] one, which is only a list entry, a refused remove is the error.
+     */
+    suspend fun end(finished: Boolean): ActionResult = run { b ->
+        if (!finished) b.kill(agentId)
+        try {
+            b.remove(agentId)
+        } catch (e: RpcFailure) {
+            if (finished && e.kind != "not_found") throw e
+        }
+        ActionResult(true)
+    }
+
+    suspend fun rename(name: String): ActionResult {
+        val n = name.trim()
+        if (n.isEmpty()) return ActionResult(false, "Type a name.")
+        return run { b -> b.rename(agentId, n); ActionResult(true) }
+    }
 }

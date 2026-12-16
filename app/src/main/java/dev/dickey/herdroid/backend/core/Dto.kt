@@ -36,6 +36,7 @@ data class TerminalDto(
     @SerialName("status_ms") val statusMs: Long? = null,
     val turn: Long = 0,
     val foreground: ForegroundDto? = null,
+    val labels: Map<String, String> = emptyMap(),
 )
 
 @Serializable

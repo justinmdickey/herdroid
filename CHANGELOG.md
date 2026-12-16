@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- End a session: in the agent screen's menu, or by long-pressing a row in the list. A live session is stopped and its terminal closed after a confirmation; a finished one is simply removed from the list.
+- Rename a session the same way. On herdr-core the name is kept as a label on the terminal (the core has no rename call); on the Herdr TUI an agent's name follows the TUI's own rule (lowercase letters, digits, - and _), and the app tells you what it saved.
 - Live terminal on a Herdr TUI host opens view only by default. Before, opening it attached as the owner, which resized the session to the phone and made it jump around on your desktop. Now the session keeps its size, the phone gets its own fitted view, and a bar offers Take control (type, resize to the phone) and View only to go back.
 - The live terminal now reconnects by itself when the connection drops (mobile data, switching networks), with a "Reconnecting" notice, instead of stopping with a Reconnect button. Dead connections are noticed after 30 seconds instead of 45.
 - New session: a plus button on the Agents tab starts a shell, a command or an agent (Claude, Codex, Pi, Hermes, OpenCode, Gemini: the ones installed on that machine are offered) on a machine you pick, in a folder you choose (home by default). herdr-core templates are offered too. The new terminal opens live straight away, and Back returns to the list.

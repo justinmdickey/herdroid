@@ -60,6 +60,12 @@ interface HerdrBackend {
     /** Ends the agent's terminal. */
     suspend fun kill(id: String)
 
+    /** Takes a finished terminal off the server's list (herdr-core keeps a killed terminal as "finished" until then). */
+    suspend fun remove(id: String): Unit = throw Unsupported("Removing is not available on this server")
+
+    /** Gives the terminal a name of the user's choosing. An empty [name] takes it off again. */
+    suspend fun rename(id: String, name: String): Unit = throw Unsupported("Renaming is not available on this server")
+
     /** Whether a live terminal attach works on this connection. */
     val canAttach: Boolean get() = false
 

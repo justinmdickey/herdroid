@@ -95,7 +95,8 @@ class AgentCallbacks(
     val onApprove: () -> Unit = {},
     val onDeny: () -> Unit = {},
     val onInterrupt: () -> Unit = {},
-    val onCloseAgent: () -> Unit = {},
+    val onRename: () -> Unit = {},
+    val onEnd: () -> Unit = {},
     val onLiveTerminal: () -> Unit = {},
 )
 
@@ -111,7 +112,8 @@ fun AgentContent(ui: AgentUi, cb: AgentCallbacks) {
                 IconAction(HerdroidIcons.More, "More") { menu = true }
                 DropdownMenu(menu, { menu = false }, containerColor = Raised) {
                     DropdownMenuItem(text = { Text("Interrupt") }, enabled = ui.connected, onClick = { menu = false; cb.onInterrupt() })
-                    DropdownMenuItem(text = { Text("Close agent", color = Error) }, enabled = ui.connected, onClick = { menu = false; cb.onCloseAgent() })
+                    DropdownMenuItem(text = { Text("Rename") }, enabled = ui.connected && row != null, onClick = { menu = false; cb.onRename() })
+                    DropdownMenuItem(text = { Text(endLabel(row?.agent?.live == false), color = Error) }, enabled = ui.connected && row != null, onClick = { menu = false; cb.onEnd() })
                 }
             }
         }

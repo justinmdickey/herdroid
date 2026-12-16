@@ -55,6 +55,8 @@ class CombinedBackend(private val core: HerdrBackend, private val tui: HerdrBack
     override suspend fun approve(id: String) = route(id).let { (b, i) -> b.approve(i) }
     override suspend fun deny(id: String) = route(id).let { (b, i) -> b.deny(i) }
     override suspend fun kill(id: String) = route(id).let { (b, i) -> b.kill(i) }
+    override suspend fun remove(id: String) = route(id).let { (b, i) -> b.remove(i) }
+    override suspend fun rename(id: String, name: String) = route(id).let { (b, i) -> b.rename(i, name) }
 
     /** New sessions go to the TUI (where the user sees them in Herdr itself); templates exist only in herdr-core. */
     override suspend fun startAgent(spec: StartSpec): String =

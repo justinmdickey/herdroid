@@ -4,6 +4,7 @@ import dev.dickey.herdroid.backend.AgentState
 import dev.dickey.herdroid.backend.LinkLost
 import dev.dickey.herdroid.backend.SendResult
 import dev.dickey.herdroid.backend.RpcFailure
+import kotlinx.serialization.json.jsonObject
 import dev.dickey.herdroid.backend.StartSpec
 import dev.dickey.herdroid.backend.StartWhat
 import dev.dickey.herdroid.backend.Unsupported
@@ -266,5 +267,36 @@ class CoreBackendTest {
         r.start()
         val d = async { r.backend.templates() }; runCurrent()
         assertEquals(listOf(dev.dickey.herdroid.backend.StartTemplate("reviewer", "Read-only review")), d.await())
+    }
+
+    @Test fun `rename stores the name as a label and the list shows it at once`() = runTest {
+        val r = Rig(this); r.server.add(Fixtures.plainShell("t3")); r.start()
+        val d = async { r.backend.rename("t3", "Build box") }; runCurrent(); d.await()
+        val p = r.server.calls.last { it.first == "terminal.label" }.second
+        assertEquals("t3", p["terminal"]!!.jsonPrimitive.content)
+        assertEquals("Build box", p["labels"]!!.jsonObject["herdroid.name"]!!.jsonPrimitive.content)
+        assertEquals("Build box", r.backend.agents.value.single().name)
+    }
+
+    @Test fun `an empty name takes the label off again`() = runTest {
+        val r = Rig(this); r.server.add(Fixtures.plainShell("t3")); r.start()
+        val a = async { r.backend.rename("t3", "Build box") }; runCurrent(); a.await()
+        val b = async { r.backend.rename("t3", "") }; runCurrent(); b.await()
+        assertEquals("zsh", r.backend.agents.value.single().name)
+    }
+
+    @Test fun `a labels event from another client changes the name`() = runTest {
+        val r = Rig(this); r.server.add(Fixtures.plainShell("t3")); r.server.seq = 5; r.start()
+        r.server.event("labels", "t3", CoreJson.parseToJsonElement("""{"labels":{"herdroid.name":"Remote name"}}""") as JsonObject); runCurrent()
+        assertEquals("Remote name", r.backend.agents.value.single().name)
+    }
+
+    @Test fun `remove sends terminal rm, and a live terminal refuses it`() = runTest {
+        val r = Rig(this); r.server.add(Fixtures.working("t1")); r.server.add(Fixtures.plainShell("t3")); r.start()
+        val k = async { r.backend.kill("t3") }; runCurrent(); k.await()
+        val rm = async { r.backend.remove("t3") }; runCurrent(); rm.await()
+        assertEquals("t3", r.server.calls.last { it.first == "terminal.rm" }.second["terminal"]!!.jsonPrimitive.content)
+        val live = async { runCatching { r.backend.remove("t1") }.exceptionOrNull() }; runCurrent()
+        assertEquals("live", (live.await() as RpcFailure).kind)
     }
 }

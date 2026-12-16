@@ -288,4 +288,28 @@ class TuiBackendTest {
         val rule = Regex("[a-z][a-z0-9_-]{0,31}")
         for (kind in listOf("claude", "pi", "opencode", "qodercli", "a-very-long-agent-kind-name-over-the-limit")) assertTrue(rule.matches(TuiNames.forKind(kind, 123456789L)))
     }
+
+    @Test fun `renaming an agent uses agent rename, a plain shell uses pane rename`() = runTest {
+        val r = Rig(this)
+        r.pane(FakePane("w1:p1", "working")); r.pane(FakePane("w1:p2", "unknown", agent = null)); r.settle()
+        val a = async { r.backend.rename("w1:p1", "api-work") }; r.settle(); a.await()
+        val p = r.server.sent("agent.rename").single()
+        assertEquals("w1:p1", p["target"]!!.jsonPrimitive.content); assertEquals("api-work", p["name"]!!.jsonPrimitive.content)
+        val b = async { r.backend.rename("w1:p2", "Build box") }; r.settle(); b.await()
+        val q = r.server.sent("pane.rename").single()
+        assertEquals("w1:p2", q["pane_id"]!!.jsonPrimitive.content); assertEquals("Build box", q["label"]!!.jsonPrimitive.content)
+    }
+
+    @Test fun `a name the TUI rejects is reported, not swallowed`() = runTest {
+        val r = Rig(this); r.pane(FakePane("w1:p1", "working")); r.settle()
+        val e = async { runCatching { r.backend.rename("w1:p1", "Not Valid") }.exceptionOrNull() }; r.settle()
+        assertEquals("invalid_agent_name", (e.await() as RpcFailure).kind)
+    }
+
+    @Test fun `ending closes the pane, and removing one that is already gone is fine`() = runTest {
+        val r = Rig(this); r.pane(FakePane("w1:p1", "working")); r.settle()
+        val k = async { r.backend.kill("w1:p1") }; r.settle(); k.await()
+        assertEquals("w1:p1", r.server.sent("pane.close").single()["pane_id"]!!.jsonPrimitive.content)
+        val rm = async { r.backend.remove("w1:p1") }; r.settle(); rm.await() // not_found is swallowed
+    }
 }

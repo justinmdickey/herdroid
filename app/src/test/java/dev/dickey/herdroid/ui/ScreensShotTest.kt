@@ -4,6 +4,9 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.longClick
 import org.junit.Assert.assertEquals
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -129,6 +132,24 @@ class ScreensShotTest {
     @Test fun newSessionNoMachineConnected() { with(rule) {
         setContent { dev.dickey.herdroid.ui.theme.HerdroidTheme { NewSessionContent(NewSessionUi(emptyList(), null, null), NewSessionCallbacks()) } }
         onNodeWithText("No machine is connected", substring = true).assertExists()
+    } }
+
+    @Test fun agentMenuOffersRenameAndEnd() { with(rule) {
+        val row = demoRows().first()
+        var renamed = 0; var ended = 0
+        setContent { dev.dickey.herdroid.ui.theme.HerdroidTheme { AgentContent(AgentUi(row, "x", connected = true, draft = "", nowMs = now), AgentCallbacks(onRename = { renamed++ }, onEnd = { ended++ })) } }
+        onNodeWithContentDescription("More").performClick()
+        onNodeWithText("Rename").performClick(); assertEquals(1, renamed)
+        onNodeWithContentDescription("More").performClick()
+        onNodeWithText("End session").performClick(); assertEquals(1, ended)
+    } }
+
+    @Test fun listLongPressAsksForTheMenu() { with(rule) {
+        var asked: AgentRef? = null
+        val rows = listOf(quiet("t8", "bash", "Laptop"))
+        setContent { dev.dickey.herdroid.ui.theme.HerdroidTheme { AgentsContent(InboxView.of(rows, true, false), 0, now, onOpen = {}, onAddMachine = {}, onDemo = {}, onMore = { asked = it.ref }) } }
+        onNodeWithText("bash").performTouchInput { longClick() }
+        assertEquals(AgentRef("m", "t8"), asked)
     } }
 
     @Test fun agentBlocked() = with(rule) {

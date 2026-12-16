@@ -128,6 +128,9 @@ class TuiBackend(
         }
     }
 
+    /** The action already worked; a failing re-read must not turn it into an error (the events catch the list up). */
+    private suspend fun refreshQuietly() { try { refresh() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { } }
+
     /** Re-reads the snapshot and, for blocked agents, the screen tail (once per state change) to tell what they ask. */
     private suspend fun refresh() = refreshLock.withLock {
         val snap = decodeSnapshot(client.call("session.snapshot")["snapshot"]) ?: return@withLock // unreadable: keep the last list
@@ -280,6 +283,20 @@ class TuiBackend(
             put("pane_id", pane); put("text", text)
             putJsonArray("keys") { add(JsonPrimitive("enter")) }
         })
+    }
+
+    /** `agent.rename` names an agent (the TUI's strict name rule); a plain pane has no agent, so `pane.rename` sets its label. */
+    override suspend fun rename(id: String, name: String) {
+        val isAgent = _agents.value.firstOrNull { it.id == id }?.let { it.app.isNotEmpty() || it.state != dev.dickey.herdroid.backend.AgentState.None } ?: false
+        if (isAgent) client.call("agent.rename", buildJsonObject { put("target", id); put("name", name) })
+        else client.call("pane.rename", buildJsonObject { put("pane_id", id); put("label", name) })
+        refreshQuietly()
+    }
+
+    /** A TUI pane that is closed is gone: removing is closing, and a pane already gone is not an error. */
+    override suspend fun remove(id: String) {
+        try { client.call("pane.close", buildJsonObject { put("pane_id", id) }) } catch (e: RpcFailure) { if (e.kind != "not_found") throw e }
+        refreshQuietly()
     }
 
     override suspend fun kill(id: String) {

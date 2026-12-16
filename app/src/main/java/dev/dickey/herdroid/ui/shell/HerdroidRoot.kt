@@ -46,6 +46,8 @@ import dev.dickey.herdroid.conn.LinkState
 import dev.dickey.herdroid.data.Machine
 import dev.dickey.herdroid.data.MachineStore
 import dev.dickey.herdroid.ui.agent.AgentRoute
+import dev.dickey.herdroid.ui.agent.SessionActionDialogs
+import dev.dickey.herdroid.ui.agent.SessionStage
 import dev.dickey.herdroid.ui.agents.AgentsContent
 import dev.dickey.herdroid.ui.newsession.NewSessionRoute
 import dev.dickey.herdroid.ui.machines.KeyChangedDialog
@@ -159,6 +161,10 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
         }
     }
     var trust by remember { mutableStateOf<Machine?>(null) }
+    // Long-press on a list row: the session it was on, and which of its dialogs is up.
+    var menuFor by remember { mutableStateOf<String?>(null) }
+    var stage by remember { mutableStateOf<SessionStage?>(null) }
+    rows.firstOrNull { it.ref.encode() == menuFor }?.let { r -> SessionActionDialogs(r, stage, { stage = it; if (it == null) menuFor = null }, onEnded = { stage = null; menuFor = null }) }
     var changed by remember { mutableStateOf<Machine?>(null) }
 
     Column(Modifier.fillMaxSize()) {
@@ -170,6 +176,7 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
                     onAddMachine = { tab = Tab.Machines; pushed = "machine:new" },
                     onDemo = { scope.launch { addDemo(c) } },
                     onNewSession = { pushed = "new" },
+                    onMore = { menuFor = it.ref.encode(); stage = SessionStage.Menu },
                 )
                 Tab.Machines -> MachinesContent(
                     machines, status,

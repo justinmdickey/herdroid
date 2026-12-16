@@ -85,6 +85,9 @@ fun AgentRoute(ref: AgentRef, onBack: () -> Unit, onTerminal: () -> Unit = {}) {
         }
     }
 
+    var stage by remember(ref) { mutableStateOf<SessionStage?>(null) }
+    row?.let { SessionActionDialogs(it, stage, { s -> stage = s }, onEnded = onBack) }
+
     AgentContent(
         AgentUi(row, screen, connected, draft, if (sending) "Sending…" else notice, needsForce && !sending, now, sending, canTerminal = canTerminal),
         AgentCallbacks(
@@ -98,7 +101,8 @@ fun AgentRoute(ref: AgentRef, onBack: () -> Unit, onTerminal: () -> Unit = {}) {
             onApprove = { act({ actions.approve() }) },
             onDeny = { act({ actions.deny() }) },
             onInterrupt = { act({ actions.interrupt() }) },
-            onCloseAgent = { act({ actions.close() }) { if (it.ok) onBack() } },
+            onRename = { stage = SessionStage.Rename },
+            onEnd = { stage = SessionStage.End },
         ),
     )
 }

@@ -13,25 +13,27 @@ import kotlinx.serialization.json.longOrNull
 /**
  * The client's copy of the server's terminals. Applies the snapshot and events exactly as the schema README says, and drops
  * events at or below the last snapshot's seq (a `missed` snapshot is newer than the events still queued behind it).
- * Not thread safe: the backend feeds it from one coroutine.
+ * Methods are synchronized: the event loop feeds it, and rename/remove calls from the UI put their answers in.
  */
 class TerminalTable {
     private val map = LinkedHashMap<String, TerminalDto>()
     var seq: Long = 0
         private set
 
-    val terminals: List<TerminalDto> get() = map.values.toList()
+    val terminals: List<TerminalDto> @Synchronized get() = map.values.toList()
 
     /** Set when an event was not understood or seqs skipped: the owner refetches the list and calls [replaceTerminals]. */
     var needsResync = false
         private set
 
     /** Replaces the terminals from a fresh `terminal.list`, keeping the seq; clears [needsResync]. */
+    @Synchronized
     fun replaceTerminals(list: List<TerminalDto>) {
         map.clear(); list.forEach { map[it.address] = it }; needsResync = false
     }
 
     /** A full snapshot (the subscribe reply, or `missed`): replace everything, and ignore older events from now on. */
+    @Synchronized
     fun reset(snapshot: SnapshotDto) {
         map.clear()
         snapshot.terminals.forEach { map[it.address] = it }
@@ -40,6 +42,7 @@ class TerminalTable {
     }
 
     /** Applies one `event` notification. Returns false when it was stale or not understood. */
+    @Synchronized
     fun apply(params: JsonObject): Boolean {
         val s = (params["seq"] as? JsonPrimitive)?.longOrNull ?: return false
         if (s <= seq) return false
@@ -70,18 +73,35 @@ class TerminalTable {
             "foreground" -> id?.let { a -> map[a]?.let { t ->
                 map[a] = t.copy(foreground = data.takeIf { it.isNotEmpty() }?.let { runCatching { CoreJson.decodeFromJsonElement(ForegroundDto.serializer(), it) }.getOrNull() })
             } }
-            "labels" -> (data["record"] as? JsonObject)?.let { r -> decode(r)?.let { map[it.address] = it } }
+            "labels" -> {
+                (data["record"] as? JsonObject)?.let { r -> decode(r)?.let { map[it.address] = it } }
+                // The event always carries the full label set; the record only comes when the terminal newly matches a filter.
+                (data["labels"] as? JsonObject)?.let { l -> id?.let { a -> map[a]?.let { t ->
+                    map[a] = t.copy(labels = l.mapNotNull { (k, v) -> (v as? JsonPrimitive)?.contentOrNull?.let { k to it } }.toMap())
+                } } }
+            }
             else -> Unit
         }
         return true
     }
 
+    /** Takes a terminal the server just returned (a rename answer) into the table. */
+    @Synchronized
+    fun put(o: JsonObject): Boolean = decode(o)?.let { map[it.address] = it; true } ?: false
+
+    @Synchronized
+    fun drop(address: String) { map.remove(address) }
+
     private fun decode(o: JsonObject): TerminalDto? = runCatching { CoreJson.decodeFromJsonElement(TerminalDto.serializer(), o) }.getOrNull()
 
     /** The agents, for the UI. A terminal that never reported shows as [AgentState.None]. */
+    @Synchronized
     fun agents(machineId: String): List<Agent> = map.values.map { toAgent(machineId, it) }
 
     companion object {
+        /** herdr-core has no terminal rename call, so the app keeps the name the user chose as this label. */
+        const val NAME_LABEL = "herdroid.name"
+
         /** The effective status: the root record, else a blocked child record (a startup trust dialog before the session reports). */
         fun effective(t: TerminalDto): StatusDto? = t.status ?: t.records.values.firstOrNull { it.state == "blocked" }
 
@@ -105,7 +125,7 @@ class TerminalTable {
             return Agent(
                 machineId = machineId,
                 id = t.address,
-                name = t.name?.takeIf { it.isNotBlank() } ?: t.foreground?.name?.takeIf { it.isNotBlank() } ?: t.address,
+                name = t.labels[NAME_LABEL]?.takeIf { it.isNotBlank() } ?: t.name?.takeIf { it.isNotBlank() } ?: t.foreground?.name?.takeIf { it.isNotBlank() } ?: t.address,
                 task = s?.title?.takeIf { it.isNotBlank() } ?: t.title,
                 app = s?.app.orEmpty(),
                 cwd = t.foreground?.cwd?.takeIf { it.isNotBlank() } ?: t.cwd,

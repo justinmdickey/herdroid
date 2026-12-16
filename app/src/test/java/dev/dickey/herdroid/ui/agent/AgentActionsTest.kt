@@ -2,7 +2,9 @@ package dev.dickey.herdroid.ui.agent
 
 import dev.dickey.herdroid.backend.Agent
 import dev.dickey.herdroid.backend.AgentState
+import dev.dickey.herdroid.backend.BackendException
 import dev.dickey.herdroid.backend.BackendKind
+import dev.dickey.herdroid.backend.RpcFailure
 import dev.dickey.herdroid.backend.BlockedKind
 import dev.dickey.herdroid.backend.HerdrBackend
 import dev.dickey.herdroid.backend.LinkLost
@@ -34,7 +36,11 @@ private class Recorder(var blocked: Boolean = false, var drop: Boolean = false) 
     override suspend fun sendKeys(id: String, keys: List<String>) { this.keys += keys }
     override suspend fun interrupt(id: String) {}
     override suspend fun startAgent(spec: StartSpec) = "x"
-    override suspend fun kill(id: String) {}
+    val ended = mutableListOf<String>()
+    var removeFails: BackendException? = null
+    override suspend fun kill(id: String) { ended += "kill $id" }
+    override suspend fun remove(id: String) { ended += "remove $id"; removeFails?.let { throw it } }
+    override suspend fun rename(id: String, name: String) { ended += "rename $id $name" }
 }
 
 class AgentActionsTest {
@@ -73,5 +79,37 @@ class AgentActionsTest {
         assertTrue(sendGuard(agentBlocked = true, force = false)!!.needsForce)
         assertEquals(null, sendGuard(agentBlocked = true, force = true))
         assertEquals(null, sendGuard(agentBlocked = false, force = false))
+    }
+
+    @Test fun `ending a live session kills it and then clears it from the list`() = runTest {
+        val b = Recorder(); val a = AgentActions({ b }, "t1")
+        assertTrue(a.end(finished = false).ok)
+        assertEquals(listOf("kill t1", "remove t1"), b.ended)
+    }
+
+    @Test fun `removing a finished one only removes it`() = runTest {
+        val b = Recorder(); val a = AgentActions({ b }, "t1")
+        assertTrue(a.end(finished = true).ok)
+        assertEquals(listOf("remove t1"), b.ended)
+    }
+
+    @Test fun `a terminal that is already gone, or cannot be removed yet, still counts as ended`() = runTest {
+        val gone = Recorder().apply { removeFails = RpcFailure("not_found", "gone") }
+        assertTrue(AgentActions({ gone }, "t1").end(false).ok)
+        val live = Recorder().apply { removeFails = RpcFailure("live", "still running") }
+        assertTrue(AgentActions({ live }, "t1").end(false).ok) // the core ends it a moment later; it shows as finished until removed
+    }
+
+    @Test fun `a refused remove of a finished terminal is reported`() = runTest {
+        val b = Recorder().apply { removeFails = RpcFailure("denied", "no") }
+        val r = AgentActions({ b }, "t1").end(true)
+        assertFalse(r.ok); assertEquals("no", r.notice)
+    }
+
+    @Test fun `rename passes the trimmed name on and says when the server stored something else`() = runTest {
+        val b = Recorder(); val a = AgentActions({ b }, "t1")
+        assertTrue(a.rename("  build box ").ok)
+        assertEquals(listOf("rename t1 build box"), b.ended)
+        assertFalse(a.rename("   ").ok)
     }
 }
