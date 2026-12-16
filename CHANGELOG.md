@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
 
 - Pin agents and choose how the list is sorted. Long-press a terminal and pick "Pin to top" (or "Unpin"): it shares the Herdr desktop app's pin, so pinning on either one pins it on both, and pinned agents lead the list. The new sort button on the Agents tab switches between Priority (the usual order) and Grouped by machine, and remembers the choice. Not on the Herdr terminal app, which has no shared pin.
 - Search and filter the agent list. A search box above the list narrows it as you type (name, task, folder, program, the question it is asking, machine and state; every word has to match), with chips for "Needs you" and, with more than one machine, one per machine. "No matches" has a Clear filters button. Blocked agents stay first. Terminal labels are not searched yet.
