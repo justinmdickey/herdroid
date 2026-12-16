@@ -353,6 +353,14 @@ class CoreBackendTest {
         assertEquals(listOf("env", "PATH=/home/me/.npm-global/bin:/usr/bin", "/home/me/.npm-global/bin/pi"), p["argv"]!!.jsonArray.map { it.jsonPrimitive.content })
     }
 
+    @Test fun `a started program is titled after itself, not after the shell a shebang shim runs as`() = runTest {
+        val r = Rig(this); r.start()
+        val (_, p) = run(r, StartSpec(StartWhat.Program(listOf("pi")), exe = "/home/me/.local/bin/pi"))
+        assertEquals("pi", p["labels"]!!.jsonObject["herdroid.name"]!!.jsonPrimitive.content)
+        val (_, q) = run(r, StartSpec(StartWhat.Program(listOf("pi")), name = "work"))
+        assertEquals(null, q["labels"]!!.jsonObject["herdroid.name"])
+    }
+
     @Test fun `without a probed path the argv is sent as before`() = runTest {
         val r = Rig(this); r.start()
         val (_, p) = run(r, StartSpec(StartWhat.Program(listOf("pi", "--x"))))

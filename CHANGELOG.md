@@ -11,6 +11,7 @@
 - The "Watching" chip in the live terminal's top bar is one short line (an eye and "Watching") instead of wrapping to two; tapping it still offers to take control.
 - The square full-height editor button is gone from the live terminal's reply box (the field already grows to six lines). The keyboard icon is now a labelled switch, "Type in terminal", and while it is on the reply box collapses to a slim bar, "Typing in terminal · tap to write a message", so the mode is obvious; tapping the bar goes back to writing a message.
 - Ending a session no longer crashes the app when the machine refuses or does not answer. The message is now shown instead, and the row comes back. On the Herdr terminal app, ending a session no longer trips over the pane it just closed.
+- A started program is titled after itself ("pi") instead of the shell that a launcher script runs as ("sh"). The title you rename it to still wins.
 
 ## 0.5.0
 

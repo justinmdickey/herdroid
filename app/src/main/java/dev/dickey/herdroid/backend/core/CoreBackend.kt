@@ -225,7 +225,13 @@ class CoreBackend(
             spec.name?.let { put("name", it) }
             spec.cwd?.let { put("cwd", it) }
             // A terminal this client starts joins the shared seen state at turn 0 (docs/labels.md).
-            put("labels", buildJsonObject { put(Seen.LABEL, "0") })
+            // The title follows the foreground process, which is "sh" for a program started from a shebang shim: name it after what the user picked.
+            val title = spec.name ?: when (val w = spec.what) {
+                is StartWhat.Program -> w.argv.firstOrNull()?.substringAfterLast('/')
+                is StartWhat.Template -> w.name
+                else -> null
+            }
+            put("labels", buildJsonObject { put(Seen.LABEL, "0"); if (spec.name == null && title != null) put(TerminalTable.NAME_LABEL, title) })
         })
         failIfExitedEarly(r.address)
         return r.address
