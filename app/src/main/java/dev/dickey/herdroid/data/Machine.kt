@@ -109,3 +109,25 @@ data class JumpSpec(val user: String, val host: String, val port: Int = 22) {
         }
     }
 }
+
+/**
+ * Saved machines that lead to the same Herdr: the same host and port, or one is the other's jump host. Maps a machine id to the names of the others it
+ * clashes with. Both sides are flagged, because the same session would then be listed under both. Demo machines are ignored.
+ */
+fun duplicateTargets(machines: List<Machine>): Map<String, List<String>> {
+    fun key(host: String, port: Int) = host.trim().trimEnd('.').lowercase() + ":" + port
+    val real = machines.filter { !it.demo }
+    val out = LinkedHashMap<String, MutableList<String>>()
+    fun pair(a: Machine, b: Machine) {
+        out.getOrPut(a.id) { mutableListOf() }.takeIf { b.name !in it }?.add(b.name)
+        out.getOrPut(b.id) { mutableListOf() }.takeIf { a.name !in it }?.add(a.name)
+    }
+    for (i in real.indices) for (j in i + 1 until real.size) {
+        val a = real[i]; val b = real[j]
+        val same = key(a.host, a.port) == key(b.host, b.port)
+        val aJumpsB = a.jumpSpec?.let { key(it.host, it.port) == key(b.host, b.port) } == true
+        val bJumpsA = b.jumpSpec?.let { key(it.host, it.port) == key(a.host, a.port) } == true
+        if (same || aJumpsB || bJumpsA) pair(a, b)
+    }
+    return out
+}

@@ -68,6 +68,18 @@ class ConnectionManagerTest {
         assertNotNull(cm.backend("m1"))
     }
 
+    @Test fun `two machines reporting the same agent id stay two rows, each with its own ref and machine name`() = runTest {
+        val st = MachineStore(MemoryKv(), PlainCipher).also { it.save(machine); it.save(Machine("m2", "Other", "host2", username = "u")) }
+        // both servers report pane "t1"; the backend stamps its own machine id, as the real ones do
+        val cm = ConnectionManager(backgroundScope, st, { m -> ScriptedBackend(m.id, listOf(Agent(m.id, "t1", "docs", state = AgentState.Working)), null) })
+        cm.start(); runCurrent()
+        val rows = cm.rows.value
+        assertEquals(2, rows.size)
+        assertEquals(setOf("Box", "Other"), rows.map { it.machineName }.toSet())
+        assertEquals(2, rows.map { it.agent.ref }.toSet().size)
+        assertEquals(setOf("m1", "m2"), rows.map { it.agent.ref.machineId }.toSet())
+    }
+
     @Test fun `awaitBackend waits for a machine that is connected but has no snapshot yet`() = runTest {
         val st = store()
         val b = ScriptedBackend("m1", listOf(agent), null, ready0 = false)

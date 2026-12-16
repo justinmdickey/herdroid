@@ -136,6 +136,7 @@ fun MachinesContent(
     /** CPU, memory and disk per machine id; shown under the address while the machine is connected. */
     vitals: Map<String, dev.dickey.herdroid.backend.Vitals> = emptyMap(),
 ) {
+    val clashes = androidx.compose.runtime.remember(machines) { dev.dickey.herdroid.data.duplicateTargets(machines) }
     Column(Modifier.fillMaxSize()) {
         ScreenHeader("Machines") { IconAction(HerdroidIcons.Plus, "Add a machine", onClick = onAdd) }
         if (machines.isEmpty()) {
@@ -161,6 +162,9 @@ fun MachinesContent(
                                 if (note.isNotEmpty()) Text(note, color = TextSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 8.dp).weight(1f, fill = false))
                             }
                             Text(if (m.demo) "Demo data" else m.target, color = TextSecondary, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        clashes[m.id]?.let { others ->
+                            Text("Same Herdr as ${others.joinToString(", ")}: sessions can show up under both.", color = TextMuted, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 4.dp).semantics { contentDescription = "Warning: same Herdr as ${others.joinToString(", ")}" })
                         }
                         vitals[m.id]?.takeIf { st?.state == LinkState.Connected }?.let { VitalsLine(it) }
                         if (!m.demo) ServerRow(shown.label) { onChangeServer(m) } else Spacer(Modifier.height(8.dp))
