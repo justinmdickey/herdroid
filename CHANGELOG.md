@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.18.1
+
+- Real logos for Hermes, Codex (OpenAI), Aider, Crush (Charm's heart), Grok (xAI) and oh-my-pi instead of letter tiles. Refs #72.
+- A Qwen Code session shows the Qwen logo in the agents list too, not Gemini's sparkle (Qwen Code is built on Gemini CLI and can report itself as gemini).
+
 ## 0.18.0
 
 - The paperclip opens a small sheet: Photos (the system photo picker, up to five, no permission needed), Files, Camera, and Paste image when you have copied one. Several picks upload one after another and all their paths land in the draft. Fixes #78.
