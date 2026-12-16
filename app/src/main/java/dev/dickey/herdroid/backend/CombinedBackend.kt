@@ -1,0 +1,77 @@
+package dev.dickey.herdroid.backend
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+/**
+ * One machine that runs both herdr-core and the Herdr TUI: both are connected and their terminals are listed together. Ids are
+ * prefixed with the server they came from ([CORE], [TUI]) so every action goes to the right one. Either side failing ends [run],
+ * and the connection manager reconnects both.
+ */
+class CombinedBackend(private val core: HerdrBackend, private val tui: HerdrBackend) : HerdrBackend {
+    override val kind = BackendKind.Both
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+
+    private fun tag(prefix: String, list: List<Agent>) = list.map { it.copy(id = prefix + it.id) }
+
+    override val agents: StateFlow<List<Agent>> =
+        combine(core.agents, tui.agents) { c, t -> tag(CORE, c) + tag(TUI, t) }.stateIn(scope, SharingStarted.Eagerly, emptyList())
+
+    override val ready: StateFlow<Boolean> =
+        combine(core.ready, tui.ready) { c, t -> c && t }.stateIn(scope, SharingStarted.Eagerly, false)
+
+    override val serverInfo: StateFlow<ServerInfo?> =
+        combine(core.serverInfo, tui.serverInfo) { c, t ->
+            if (c == null || t == null) null else ServerInfo("${c.version} + ${t.version}", c.name, c.features)
+        }.stateIn(scope, SharingStarted.Eagerly, null)
+
+    override val latencyMs: StateFlow<Long?> get() = core.latencyMs
+
+    override suspend fun run() = coroutineScope {
+        launch { core.run() }
+        launch { tui.run() }
+        Unit
+    }
+
+    /** Which server an id belongs to, and the id that server knows. */
+    private fun route(id: String): Pair<HerdrBackend, String> = when {
+        id.startsWith(CORE) -> core to id.removePrefix(CORE)
+        id.startsWith(TUI) -> tui to id.removePrefix(TUI)
+        else -> throw RpcFailure("not_found", "No such terminal: $id")
+    }
+
+    override suspend fun readScreen(id: String, historyLines: Int) = route(id).let { (b, i) -> b.readScreen(i, historyLines) }
+    override suspend fun sendText(id: String, text: String, force: Boolean) = route(id).let { (b, i) -> b.sendText(i, text, force) }
+    override suspend fun sendKeys(id: String, keys: List<String>) = route(id).let { (b, i) -> b.sendKeys(i, keys) }
+    override suspend fun interrupt(id: String) = route(id).let { (b, i) -> b.interrupt(i) }
+    override suspend fun approve(id: String) = route(id).let { (b, i) -> b.approve(i) }
+    override suspend fun deny(id: String) = route(id).let { (b, i) -> b.deny(i) }
+    override suspend fun kill(id: String) = route(id).let { (b, i) -> b.kill(i) }
+
+    /** New sessions go to the TUI (where the user sees them in Herdr itself); templates exist only in herdr-core. */
+    override suspend fun startAgent(spec: StartSpec): String =
+        if (spec.what is StartWhat.Template) CORE + core.startAgent(spec) else TUI + tui.startAgent(spec)
+
+    override suspend fun templates() = core.templates()
+
+    override val canAttach: Boolean get() = core.canAttach || tui.canAttach
+    override suspend fun attach(id: String, cols: Int, rows: Int) = route(id).let { (b, i) -> b.attach(i, cols, rows) }
+
+    override fun close() {
+        scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
+        runCatching { core.close() }; runCatching { tui.close() }
+    }
+
+    companion object {
+        const val CORE = "core:"
+        const val TUI = "tui:"
+    }
+}

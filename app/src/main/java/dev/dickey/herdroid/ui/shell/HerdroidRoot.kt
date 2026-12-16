@@ -47,13 +47,20 @@ import dev.dickey.herdroid.data.Machine
 import dev.dickey.herdroid.data.MachineStore
 import dev.dickey.herdroid.ui.agent.AgentRoute
 import dev.dickey.herdroid.ui.agents.AgentsContent
+import dev.dickey.herdroid.ui.newsession.NewSessionRoute
 import dev.dickey.herdroid.ui.machines.KeyChangedDialog
 import dev.dickey.herdroid.ui.machines.MachineEditScreen
 import dev.dickey.herdroid.ui.machines.MachinesContent
 import dev.dickey.herdroid.ui.machines.TrustDialog
 import dev.dickey.herdroid.ui.settings.KeyScreen
 import dev.dickey.herdroid.ui.settings.SettingsRoute
+import dev.dickey.herdroid.ui.theme.Accent
 import dev.dickey.herdroid.ui.theme.AccentText
+import dev.dickey.herdroid.ui.theme.OnAccent
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
 import dev.dickey.herdroid.ui.theme.Background
 import dev.dickey.herdroid.ui.theme.Hairline
 import dev.dickey.herdroid.ui.theme.HerdroidIcons
@@ -88,6 +95,8 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
     // Pushed screen, saved as text: "agent:<ref>", "machine:<id>", "machine:new", "key". Null = a tab.
     var pushed by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(deepLink) { if (deepLink != null) { tab = Tab.Agents; pushed = "agent:" + deepLink.encode(); onDeepLinkHandled() } }
+    // The terminal opened by "New session": Back from it returns to the list.
+    var liveFromNew by rememberSaveable { mutableStateOf<String?>(null) }
     // The machine form that opened the key screen, so Back returns to it with its typed fields instead of a blank form.
     var formRoute by rememberSaveable { mutableStateOf<String?>(null) }
     val formState = rememberSaveableStateHolder()
@@ -101,9 +110,15 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
     if (p != null) {
         when {
             p.startsWith("agent:") -> AgentRef.decode(p.removePrefix("agent:"))?.let { r -> AgentRoute(r, onBack = { pushed = null }, onTerminal = { pushed = "terminal:" + r.encode() }) } ?: run { pushed = null }
+            p == "new" -> NewSessionRoute(
+                initialMachineId = null, onBack = { pushed = null },
+                onStarted = { r -> liveFromNew = r.encode(); pushed = "terminal:" + r.encode() },
+            )
             p.startsWith("terminal:") -> AgentRef.decode(p.removePrefix("terminal:"))?.let { r ->
-                BackHandler { pushed = "agent:" + r.encode() }
-                dev.dickey.herdroid.ui.terminal.TerminalRoute(r) { pushed = "agent:" + r.encode() }
+                // A session just started from the New session screen goes back to the list, not to an agent screen it never visited.
+                val back = { if (liveFromNew == r.encode()) { liveFromNew = null; pushed = null } else pushed = "agent:" + r.encode() }
+                BackHandler { back() }
+                dev.dickey.herdroid.ui.terminal.TerminalRoute(r) { back() }
             } ?: run { pushed = null }
             p.startsWith("machine:") -> KeptForm(formState, p) {
                 MachineEditScreen(p.removePrefix("machine:").takeIf { it != "new" }, onBack = { formState.removeState(p); pushed = null }, onShowKey = { formRoute = p; pushed = "key" })
@@ -154,6 +169,7 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
                     onOpen = { pushed = "agent:" + it.encode() },
                     onAddMachine = { tab = Tab.Machines; pushed = "machine:new" },
                     onDemo = { scope.launch { addDemo(c) } },
+                    onNewSession = { pushed = "new" },
                 )
                 Tab.Machines -> MachinesContent(
                     machines, status,
@@ -169,6 +185,7 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
                 )
                 Tab.Settings -> SettingsRoute(onShowKey = { pushed = "key" })
             }
+            if (tab == Tab.Agents && view is InboxView.Items) NewSessionFab(Modifier.align(Alignment.BottomEnd).padding(16.dp)) { pushed = "new" }
         }
         BottomBar(tab, needsYou = AgentSort.needsYou(rows)) { tab = it }
     }
@@ -183,6 +200,16 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
             onForget = { changed = null; scope.launch { c.machines.save(m.copy(hostKey = null)) } },
             onCancel = { changed = null })
     }
+}
+
+/** The round accent button that starts a session; sits over the list, 56 dp. */
+@Composable
+private fun NewSessionFab(modifier: Modifier, onClick: () -> Unit) {
+    Box(
+        modifier.size(56.dp).clip(CircleShape).background(Accent).clickable(onClick = onClick)
+            .semantics { contentDescription = "New session"; role = Role.Button },
+        contentAlignment = Alignment.Center,
+    ) { Icon(HerdroidIcons.Plus, contentDescription = null, tint = OnAccent, modifier = Modifier.size(26.dp)) }
 }
 
 private suspend fun addDemo(c: AppContainer) {

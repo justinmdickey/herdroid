@@ -7,6 +7,7 @@ import dev.dickey.herdroid.backend.LinkLost
 import dev.dickey.herdroid.backend.RpcFailure
 import dev.dickey.herdroid.backend.SendResult
 import dev.dickey.herdroid.backend.StartSpec
+import dev.dickey.herdroid.backend.StartWhat
 import dev.dickey.herdroid.backend.Unsupported
 import dev.dickey.herdroid.testing.FakePane
 import dev.dickey.herdroid.testing.FakeTuiServer
@@ -163,7 +164,7 @@ class TuiBackendTest {
         assertEquals("hello screen", r.backend.readScreen("w1:p1").text)
         r.backend.interrupt("w1:p1")
         assertEquals("ctrl+c", r.server.sent("pane.send_keys").single()["keys"]!!.jsonArray.single().jsonPrimitive.content)
-        assertEquals("w2:p1", r.backend.startAgent(StartSpec("claude", cwd = "/work")))
+        assertEquals("w2:p1", r.backend.startAgent(StartSpec(StartWhat.Line("claude"), cwd = "/work")))
         r.backend.kill("w1:p1")
         assertEquals("w1:p1", r.server.sent("pane.close").single()["pane_id"]!!.jsonPrimitive.content)
     }
@@ -228,5 +229,63 @@ class TuiBackendTest {
         assertEquals("build box", a["w1:p3"]!!.name)
         assertEquals("/work/w1:p3", a["w1:p3"]!!.cwd)
         assertTrue(a["w1:p3"]!!.live)
+    }
+
+    @Test fun `start a shell makes a workspace and types nothing`() = runTest {
+        val r = Rig(this); r.settle()
+        val d = async { r.backend.startAgent(StartSpec(StartWhat.Shell, cwd = "/home/me")) }; r.settle(); val id = d.await()
+        assertEquals("w2:p1", id)
+        val ws = r.server.sent("workspace.create").single()
+        assertEquals("/home/me", ws["cwd"]!!.jsonPrimitive.content); assertEquals("false", ws["focus"]!!.jsonPrimitive.content)
+        assertTrue(r.server.sent("pane.send_input").isEmpty() && r.server.sent("agent.start").isEmpty())
+    }
+
+    @Test fun `a typed command is typed into the new pane exactly as written`() = runTest {
+        val r = Rig(this); r.settle()
+        val hostile = "echo 'a'; rm -rf / # \$(id) \"q\""
+        val d = async { r.backend.startAgent(StartSpec(StartWhat.Line(hostile))) }; r.settle(); d.await()
+        val input = r.server.sent("pane.send_input").single()
+        assertEquals(hostile, input["text"]!!.jsonPrimitive.content)
+        assertEquals("w2:p1", input["pane_id"]!!.jsonPrimitive.content)
+        assertEquals("enter", input["keys"]!!.jsonArray.single().jsonPrimitive.content)
+    }
+
+    @Test fun `a supported agent starts through agent start with args as a list`() = runTest {
+        val r = Rig(this); r.settle()
+        val d = async { r.backend.startAgent(StartSpec(StartWhat.Program(listOf("claude", "--model", "a b; c")), cwd = "/work")) }; r.settle(); d.await()
+        val a = r.server.sent("agent.start").single()
+        assertEquals("claude", a["kind"]!!.jsonPrimitive.content)
+        assertEquals("w2:p1", a["pane_id"]!!.jsonPrimitive.content)
+        assertEquals(listOf("--model", "a b; c"), a["args"]!!.jsonArray.map { it.jsonPrimitive.content })
+        assertTrue("name fits the TUI's rule: ${a["name"]}", Regex("[a-z][a-z0-9_-]{0,31}").matches(a["name"]!!.jsonPrimitive.content))
+        assertTrue(r.server.sent("pane.send_input").isEmpty())
+    }
+
+    @Test fun `a program the TUI does not know is typed with each word quoted`() = runTest {
+        val r = Rig(this); r.settle()
+        val d = async { r.backend.startAgent(StartSpec(StartWhat.Program(listOf("htop", "--user", "it's; me")))) }; r.settle(); d.await()
+        assertEquals("htop --user 'it'\"'\"'s; me'", r.server.sent("pane.send_input").single()["text"]!!.jsonPrimitive.content)
+        assertTrue(r.server.sent("agent.start").isEmpty())
+    }
+
+    @Test fun `a failed start closes the workspace it made`() = runTest {
+        val r = Rig(this); r.settle(); r.server.failing["agent.start"] = "agent_not_ready"
+        val d = async { runCatching { r.backend.startAgent(StartSpec(StartWhat.Program(listOf("claude")))) }.exceptionOrNull() }; r.settle()
+        assertTrue(d.await() is RpcFailure)
+        assertEquals("w2:p1", r.server.sent("pane.close").single()["pane_id"]!!.jsonPrimitive.content)
+    }
+
+    @Test fun `templates are a herdr-core thing`() = runTest {
+        val r = Rig(this); r.settle()
+        val d = async { runCatching { r.backend.startAgent(StartSpec(StartWhat.Template("reviewer", "x"))) }.exceptionOrNull() }; r.settle()
+        assertTrue(d.await() is Unsupported)
+        assertTrue(r.server.sent("workspace.create").isEmpty()) // refused before anything was made
+        val t = async { r.backend.templates() }; r.settle()
+        assertTrue(t.await().isEmpty())
+    }
+
+    @Test fun `generated agent names always satisfy the TUI rule`() {
+        val rule = Regex("[a-z][a-z0-9_-]{0,31}")
+        for (kind in listOf("claude", "pi", "opencode", "qodercli", "a-very-long-agent-kind-name-over-the-limit")) assertTrue(rule.matches(TuiNames.forKind(kind, 123456789L)))
     }
 }

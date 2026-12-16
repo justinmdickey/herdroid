@@ -70,12 +70,30 @@ data class ServerInfo(val version: String, val name: String = "", val features: 
 
 /**
  * Which kind of Herdr server a machine runs. [Auto] is only ever a machine's setting ("find out when connecting"); a live
- * [HerdrBackend.kind] is always [Core] or [Tui].
+ * [HerdrBackend.kind] is [Core], [Tui] or [Both] (a host running both servers, shown as one machine).
  */
-enum class BackendKind(val label: String) { Auto("Auto"), Core("herdr-core"), Tui("Herdr TUI") }
+enum class BackendKind(val label: String) { Auto("Auto"), Core("herdr-core"), Tui("Herdr TUI"), Both("herdr-core + TUI") }
 
-/** Parameters to start an agent. */
-data class StartSpec(val command: String, val name: String? = null, val cwd: String? = null)
+/** What a new session runs. */
+sealed interface StartWhat {
+    /** The machine's own shell. */
+    data object Shell : StartWhat
+
+    /** Text for the machine's shell to run, exactly as typed. */
+    data class Line(val text: String) : StartWhat
+
+    /** One program and its arguments, as separate words (nothing is parsed by a shell on the way). */
+    data class Program(val argv: List<String>) : StartWhat
+
+    /** A herdr-core template ([name]) and the task it is given (may be empty). */
+    data class Template(val name: String, val task: String = "") : StartWhat
+}
+
+/** Parameters to start a session. [cwd] null = the server's default folder. */
+data class StartSpec(val what: StartWhat = StartWhat.Shell, val name: String? = null, val cwd: String? = null)
+
+/** A herdr-core template offered in the new-session screen. */
+data class StartTemplate(val name: String, val description: String = "")
 
 /** Backend failures the UI tells apart. */
 open class BackendException(message: String, cause: Throwable? = null) : Exception(message, cause)

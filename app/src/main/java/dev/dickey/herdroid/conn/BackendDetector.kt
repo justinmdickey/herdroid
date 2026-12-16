@@ -9,18 +9,24 @@ import dev.dickey.herdroid.ssh.SshTuiLink
 import dev.dickey.herdroid.ssh.TuiCommand
 
 /**
- * Decides which Herdr a machine runs when the user chose Auto: herdr-core first (its binary is on the host), else the TUI's
- * socket, which must answer `ping`. Neither: [Unsupported] with a message that says what was tried.
+ * Decides which Herdr a machine runs when the user chose Auto. Both are asked: herdr-core (its binary is on the host) and the
+ * TUI's socket (it must answer `ping`). A host can run both at once, and each has terminals the other does not show, so both
+ * answering gives [BackendKind.Both]. Neither: [Unsupported] with a message that says what was tried.
  */
 object BackendDetector {
     suspend fun detect(session: SshSession, link: SshTuiLink = SshTuiLink(session)): BackendKind {
-        if (hasCore(session)) return BackendKind.Core
-        try {
-            TuiClient(link, 10_000).call("ping")
-            return BackendKind.Tui
+        val core = hasCore(session)
+        val tuiError: String? = try {
+            TuiClient(link, 5_000).call("ping"); null
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
-            throw Unsupported("No Herdr found: herdr-core is not installed and the Herdr TUI is not reachable (${e.message ?: "no answer"})")
+            e.message ?: "no answer"
+        }
+        return when {
+            core && tuiError == null -> BackendKind.Both
+            core -> BackendKind.Core
+            tuiError == null -> BackendKind.Tui
+            else -> throw Unsupported("No Herdr found: herdr-core is not installed and the Herdr TUI is not reachable ($tuiError)")
         }
     }
 

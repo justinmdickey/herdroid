@@ -61,6 +61,11 @@ class FakeCoreServer(private val scope: CoroutineScope) {
     val pipes = mutableListOf<MemoryPipe>()
     private val subscribers = mutableListOf<MemoryPipe>()
     var screen = "screen text"
+    /** `templates.list` answers with these ({name, description, command}). */
+    val templates = mutableListOf<JsonObject>()
+    /** When set, `terminal.run` answers with this error kind. */
+    var runFailure: String? = null
+    private var nextAddress = 50
 
     // ---- framed mode (terminal.attach) ----
     /** The error kind `terminal.attach` answers with, or null for success. */
@@ -171,7 +176,42 @@ class FakeCoreServer(private val scope: CoroutineScope) {
             }
             "terminal.keys" -> ok(buildJsonObject { put("turn", 1) })
             "terminal.interrupt" -> ok(buildJsonObject { put("key", "ctrl+c"); put("outcome", "sent") })
-            "terminal.kill" -> ok(terminals.remove(params["terminal"]!!.jsonPrimitive.content) ?: JsonObject(emptyMap()))
+            "terminal.run" -> {
+                val addr = "t${nextAddress++}"
+                runFailure?.let { return err(it, "run refused: $it") }
+                val argv = params["argv"] as? JsonArray
+                val name = params["name"]?.jsonPrimitive?.contentOrNull
+                val rec = buildJsonObject {
+                    put("address", addr); name?.let { put("name", it) }; put("state", "live"); put("title", ""); put("cwd", params["cwd"]?.jsonPrimitive?.contentOrNull ?: "/")
+                    put("reported", false); put("labels", JsonObject(emptyMap())); put("records", JsonObject(emptyMap()))
+                    put("argv", argv ?: JsonArray(emptyList()))
+                }
+                terminals[addr] = rec
+                ok(rec)
+            }
+            "templates.list" -> ok(buildJsonObject { put("templates", JsonArray(templates)) })
+            "terminal.label" -> {
+                val a = params["terminal"]!!.jsonPrimitive.content
+                val t = terminals[a] ?: return err("not_found", "no terminal")
+                val labels = ((t["labels"] as? JsonObject) ?: JsonObject(emptyMap())).toMutableMap()
+                (params["labels"] as JsonObject).forEach { (k, v) -> if (v.jsonPrimitive.content.isEmpty()) labels.remove(k) else labels[k] = v }
+                val upd = JsonObject(t.toMutableMap().also { it["labels"] = JsonObject(labels) })
+                terminals[a] = upd
+                ok(upd)
+            }
+            "terminal.rm" -> {
+                val a = params["terminal"]!!.jsonPrimitive.content
+                val t = terminals[a] ?: return err("not_found", "no terminal")
+                if (t["state"]?.jsonPrimitive?.contentOrNull == "live") err("live", "$a is still running")
+                else { terminals.remove(a); ok(buildJsonObject { put("removed", a) }) }
+            }
+            "terminal.kill" -> {
+                val a = params["terminal"]!!.jsonPrimitive.content
+                val t = terminals[a] ?: return err("not_found", "no terminal")
+                // The real core keeps a killed terminal as `finished` until it is removed.
+                val dead = JsonObject(t.toMutableMap().also { it["state"] = JsonPrimitive("finished") })
+                terminals[a] = dead; ok(dead)
+            }
             else -> err("invalid_params", "unknown method $method", -32601)
         }
     }

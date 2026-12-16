@@ -145,7 +145,7 @@ fun MachineEditScreen(machineId: String?, onBack: () -> Unit, onShowKey: () -> U
         }
     }
 
-    if (pickServer) PickerDialog("Herdr", BackendKind.entries, server, { if (it == BackendKind.Auto) "Auto-detect" else it.label }, { server = it }, { pickServer = false }, note = "Auto-detect uses herdr-core when it is installed, else the Herdr TUI.")
+    if (pickServer) PickerDialog("Herdr", BackendKind.entries, server, { if (it == BackendKind.Auto) "Auto-detect" else it.label }, { server = it }, { pickServer = false }, note = "Auto-detect uses whichever answers, and both when a machine runs herdr-core and the Herdr TUI.")
     if (pickAuth) PickerDialog("Method", AuthMode.entries, auth, { if (it == AuthMode.Key) "SSH key" else "Password" }, { auth = it }, { pickAuth = false })
     if (confirmDelete && existing != null) {
         ConfirmDialog("Delete ${existing.name}?", "Its saved sign-in and trusted host key go with it.", "Delete", onConfirm = { scope.launch { c.machines.remove(existing.id); onBack() } }, onDismiss = { confirmDelete = false })

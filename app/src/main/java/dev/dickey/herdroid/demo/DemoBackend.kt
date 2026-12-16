@@ -9,6 +9,9 @@ import dev.dickey.herdroid.backend.ScreenText
 import dev.dickey.herdroid.backend.SendResult
 import dev.dickey.herdroid.backend.ServerInfo
 import dev.dickey.herdroid.backend.StartSpec
+import dev.dickey.herdroid.backend.StartWhat
+import dev.dickey.herdroid.backend.StartTemplate
+import dev.dickey.herdroid.backend.HostProbe
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -75,9 +78,17 @@ class DemoBackend(private val machineId: String, private val nowMs: () -> Long =
 
     override suspend fun startAgent(spec: StartSpec): String {
         val id = "t${_agents.value.size + 1}"
-        _agents.update { it + Agent(machineId, id, spec.name ?: spec.command, "", "", spec.cwd.orEmpty(), AgentState.Working, sinceMs = nowMs()) }
+        val label = spec.name ?: when (val w = spec.what) {
+            StartWhat.Shell -> "shell"
+            is StartWhat.Line -> w.text
+            is StartWhat.Program -> w.argv.joinToString(" ")
+            is StartWhat.Template -> w.name
+        }
+        _agents.update { it + Agent(machineId, id, label, "", "", spec.cwd.orEmpty(), if (spec.what == StartWhat.Shell) AgentState.None else AgentState.Working, sinceMs = nowMs()) }
         return id
     }
+
+    override suspend fun probeHost() = HostProbe("/home/demo", listOf("claude", "pi"))
 
     override suspend fun kill(id: String) { _agents.update { l -> l.filterNot { it.id == id } } }
 }

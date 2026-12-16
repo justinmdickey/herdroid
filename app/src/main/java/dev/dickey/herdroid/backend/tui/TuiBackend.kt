@@ -1,5 +1,6 @@
 package dev.dickey.herdroid.backend.tui
 
+import dev.dickey.herdroid.ssh.ShellQuote
 import dev.dickey.herdroid.backend.Agent
 import dev.dickey.herdroid.backend.BackendKind
 import dev.dickey.herdroid.backend.CallTimeout
@@ -11,6 +12,9 @@ import dev.dickey.herdroid.backend.ScreenText
 import dev.dickey.herdroid.backend.SendResult
 import dev.dickey.herdroid.backend.ServerInfo
 import dev.dickey.herdroid.backend.StartSpec
+import dev.dickey.herdroid.backend.StartWhat
+import dev.dickey.herdroid.backend.StartTemplate
+import dev.dickey.herdroid.backend.HostProbe
 import dev.dickey.herdroid.backend.Unsupported
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
@@ -231,8 +235,13 @@ class TuiBackend(
         throw PromptChanged("The agent is no longer asking a yes or no question")
     }
 
-    /** No "start agent" call exists without a pane, so: a new workspace (not focused), then the command typed into its pane. */
+    /**
+     * A new workspace (not focused) makes the pane. Then: a supported agent CLI goes through `agent.start` (args as a JSON list),
+     * anything else is typed into the pane with every word quoted ([ShellQuote]); a shell is just the empty pane.
+     */
     override suspend fun startAgent(spec: StartSpec): String {
+        val w = spec.what
+        if (w is StartWhat.Template) throw Unsupported("Templates are a herdr-core feature")
         val ws = client.call("workspace.create", buildJsonObject {
             put("focus", false)
             spec.cwd?.let { put("cwd", it) }
@@ -240,11 +249,33 @@ class TuiBackend(
         })
         val pane = ((ws["root_pane"] as? JsonObject)?.get("pane_id") as? JsonPrimitive)?.contentOrNull
             ?: throw RpcFailure("bad_response", "workspace.create returned no pane")
+        try {
+            when (w) {
+                StartWhat.Shell, is StartWhat.Template -> Unit
+                is StartWhat.Line -> type(pane, w.text)
+                is StartWhat.Program ->
+                    if (w.argv.firstOrNull() in TuiNames.KINDS) {
+                        client.call("agent.start", buildJsonObject {
+                            put("name", spec.name?.takeIf(TuiNames::valid) ?: TuiNames.forKind(w.argv.first(), kotlin.random.Random.nextLong()))
+                            put("kind", w.argv.first()); put("pane_id", pane)
+                            putJsonArray("args") { w.argv.drop(1).forEach { add(JsonPrimitive(it)) } }
+                        })
+                    } else type(pane, ShellQuote.join(w.argv))
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            runCatching { client.call("pane.close", buildJsonObject { put("pane_id", pane) }) } // do not leave an empty workspace behind
+            throw e
+        }
+        return pane
+    }
+
+    private suspend fun type(pane: String, text: String) {
         client.call("pane.send_input", buildJsonObject {
-            put("pane_id", pane); put("text", spec.command)
+            put("pane_id", pane); put("text", text)
             putJsonArray("keys") { add(JsonPrimitive("enter")) }
         })
-        return pane
     }
 
     override suspend fun kill(id: String) {

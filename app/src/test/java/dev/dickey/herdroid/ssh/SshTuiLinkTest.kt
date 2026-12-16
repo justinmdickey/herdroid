@@ -57,10 +57,12 @@ class SshTuiLinkTest {
         assertEquals(2, s.execs.count { it == TuiCommand.BRIDGE })
     }
 
-    @Test fun `auto picks core when installed without touching the socket`() = runTest {
-        val s = FakeSession(core = true, allowSocket = true)
-        assertEquals(BackendKind.Core, BackendDetector.detect(s))
-        assertEquals(0, s.socketOpens)
+    @Test fun `auto uses both when herdr-core is installed and the TUI answers`() = runTest {
+        assertEquals(BackendKind.Both, BackendDetector.detect(FakeSession(core = true, allowSocket = true)))
+    }
+
+    @Test fun `auto picks core when installed and the TUI is not there`() = runTest {
+        assertEquals(BackendKind.Core, BackendDetector.detect(FakeSession(core = true, allowSocket = false, hasSocket = false)))
     }
 
     @Test fun `auto picks the TUI when core is missing and the socket answers ping`() = runTest {

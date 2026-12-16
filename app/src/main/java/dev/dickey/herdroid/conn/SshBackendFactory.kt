@@ -3,6 +3,11 @@ package dev.dickey.herdroid.conn
 import dev.dickey.herdroid.backend.BackendFactory
 import dev.dickey.herdroid.backend.BackendKind
 import dev.dickey.herdroid.backend.HerdrBackend
+import dev.dickey.herdroid.backend.HostProbe
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import dev.dickey.herdroid.backend.LinkLost
 import dev.dickey.herdroid.backend.tui.TuiBackend
 import dev.dickey.herdroid.ssh.SshTuiLink
@@ -31,9 +36,12 @@ class SshBackendFactory(
         try {
             val link = SshTuiLink(session)
             val kind = if (machine.server == BackendKind.Auto) BackendDetector.detect(session, link) else machine.server
+            fun tui() = TuiBackend(machine.id, link, ptyOpener = dev.dickey.herdroid.backend.PtyOpener { cmd, c, r -> openOwnedPty(::open, machine, cmd, c, r) })
+            fun core() = CoreBackend(machine.id, CoreLinkOpener { session.exec(CoreCommand.command) }, byteOpener = dev.dickey.herdroid.backend.ByteLinkOpener { session.execBytes(CoreCommand.command) })
             val inner: HerdrBackend = when (kind) {
-                BackendKind.Tui -> TuiBackend(machine.id, link, ptyOpener = dev.dickey.herdroid.backend.PtyOpener { cmd, c, r -> openOwnedPty(::open, machine, cmd, c, r) })
-                else -> CoreBackend(machine.id, CoreLinkOpener { session.exec(CoreCommand.command) }, byteOpener = dev.dickey.herdroid.backend.ByteLinkOpener { session.execBytes(CoreCommand.command) })
+                BackendKind.Tui -> tui()
+                BackendKind.Both -> dev.dickey.herdroid.backend.CombinedBackend(core(), tui())
+                else -> core()
             }
             return SessionBackend(inner, session)
         } catch (e: Throwable) {
@@ -53,6 +61,23 @@ class SshBackendFactory(
 
 /** Closes the SSH session with the backend. */
 private class SessionBackend(private val inner: HerdrBackend, private val session: SshSession) : HerdrBackend by inner {
+    /** Runs the probe script over its own exec channel; any failure gives an empty probe (the form still works, with a shell and free text). */
+    override suspend fun probeHost(): HostProbe = coroutineScope {
+        val ch = try { session.exec(HostProbe.command()) } catch (e: CancellationException) { throw e } catch (e: Exception) { return@coroutineScope HostProbe() }
+        val dog = launch { delay(8_000); ch.close() }
+        try {
+            val lines = ArrayList<String>()
+            while (lines.size < 60) lines += ch.readLine() ?: break
+            HostProbe.parse(lines)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            HostProbe()
+        } finally {
+            dog.cancel(); ch.close()
+        }
+    }
+
     override fun close() {
         runCatching { inner.close() }
         session.close()

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- New session: a plus button on the Agents tab starts a shell, a command or an agent (Claude, Codex, Pi, Hermes, OpenCode, Gemini: the ones installed on that machine are offered) on a machine you pick, in a folder you choose (home by default). herdr-core templates are offered too. The new terminal opens live straight away, and Back returns to the list.
+- A machine that runs both herdr-core and the Herdr TUI is now shown as one machine with the terminals of both (before, Auto-detect picked herdr-core and hid every agent running in the TUI). Settings per machine can still force one server.
 - Terminals that report no status (a plain shell, a program without Herdr integration) now show in the Agents tab, in a quieter "Other terminals" group under the agents, with the machine and the last line on their screen. Tap one to open it and its live terminal. Blocked and working agents stay on top as before.
 - The empty Agents tab on a machine with nothing running now says how to start a session instead of "Nothing reporting".
 - Settings: "Show all terminals" is now "Show finished terminals" (ended ones are hidden unless you ask).

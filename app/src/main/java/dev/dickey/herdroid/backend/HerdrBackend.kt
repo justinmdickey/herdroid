@@ -48,8 +48,14 @@ interface HerdrBackend {
     /** The Deny button. */
     suspend fun deny(id: String) = sendKeys(id, listOf("esc"))
 
-    /** Starts an agent and returns its id. */
+    /** Starts a session (a shell, a program, a template) and returns its id. */
     suspend fun startAgent(spec: StartSpec): String
+
+    /** The templates this server offers. Empty where there are none (the Herdr TUI has no templates). */
+    suspend fun templates(): List<StartTemplate> = emptyList()
+
+    /** The home folder and the agent CLIs found on the machine. An empty probe when it cannot be read. */
+    suspend fun probeHost(): HostProbe = HostProbe()
 
     /** Ends the agent's terminal. */
     suspend fun kill(id: String)

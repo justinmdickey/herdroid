@@ -9,6 +9,9 @@ import dev.dickey.herdroid.backend.ScreenText
 import dev.dickey.herdroid.backend.SendResult
 import dev.dickey.herdroid.backend.ServerInfo
 import dev.dickey.herdroid.backend.StartSpec
+import dev.dickey.herdroid.backend.StartWhat
+import dev.dickey.herdroid.backend.StartTemplate
+import dev.dickey.herdroid.backend.HostProbe
 import dev.dickey.herdroid.backend.Unsupported
 import dev.dickey.herdroid.backend.CallTimeout
 import kotlinx.coroutines.CompletableDeferred
@@ -31,6 +34,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.contentOrNull
 
 /** Timings, injectable so tests run in virtual time. The server beats every 15 s; silence for [heartbeatTimeoutMs] means dead. */
 data class CoreTiming(
@@ -204,13 +208,29 @@ class CoreBackend(
         client().call("terminal.interrupt", buildJsonObject { put("terminal", id) })
     }
 
+    /** `terminal.run`: [StartWhat.Shell] sends neither `argv` nor `line` (the machine's shell), a program sends `argv`, text sends `line`, a template sends its name first in `argv`. */
     override suspend fun startAgent(spec: StartSpec): String {
         val r = client().callAs<RunDto>("terminal.run", buildJsonObject {
-            put("line", spec.command)
+            when (val w = spec.what) {
+                StartWhat.Shell -> Unit
+                is StartWhat.Line -> put("line", w.text)
+                is StartWhat.Program -> putJsonArray("argv") { w.argv.forEach { add(JsonPrimitive(it)) } }
+                is StartWhat.Template -> putJsonArray("argv") { add(JsonPrimitive(w.name)); if (w.task.isNotEmpty()) add(JsonPrimitive(w.task)) }
+            }
             spec.name?.let { put("name", it) }
             spec.cwd?.let { put("cwd", it) }
         })
         return r.address
+    }
+
+    override suspend fun templates(): List<StartTemplate> {
+        val r = client().call("templates.list")
+        return ((r as? JsonObject)?.get("templates") as? JsonArray).orEmpty().mapNotNull { el ->
+            val o = el as? JsonObject ?: return@mapNotNull null
+            val name = (o["name"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
+            if ((o["error"] as? JsonPrimitive)?.contentOrNull != null) return@mapNotNull null
+            StartTemplate(name, (o["description"] as? JsonPrimitive)?.contentOrNull.orEmpty())
+        }
     }
 
     override suspend fun kill(id: String) {

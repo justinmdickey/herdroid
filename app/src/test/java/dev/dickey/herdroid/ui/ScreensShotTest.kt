@@ -5,10 +5,19 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import org.junit.Assert.assertEquals
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import dev.dickey.herdroid.backend.Agent
 import dev.dickey.herdroid.backend.AgentRef
 import dev.dickey.herdroid.backend.AgentRow
+import dev.dickey.herdroid.backend.HostProbe
 import dev.dickey.herdroid.backend.InboxView
+import dev.dickey.herdroid.backend.NewSessionForm
+import dev.dickey.herdroid.backend.StartTemplate
+import dev.dickey.herdroid.ui.newsession.MachineChoice
+import dev.dickey.herdroid.ui.newsession.NewSessionCallbacks
+import dev.dickey.herdroid.ui.newsession.NewSessionContent
+import dev.dickey.herdroid.ui.newsession.NewSessionUi
 import dev.dickey.herdroid.backend.AgentSort
 import dev.dickey.herdroid.backend.AgentState
 import dev.dickey.herdroid.backend.BlockedKind
@@ -89,6 +98,38 @@ class ScreensShotTest {
         onNodeWithText("bash").performClick()
         assertEquals(AgentRef("m", "t8"), opened)
     }
+
+    private val probe = HostProbe("/home/me", listOf("claude", "pi"))
+    private val two = listOf(MachineChoice("a", "Laptop"), MachineChoice("b", "Server"))
+
+    @Test fun newSession() = with(rule) {
+        shot("new-session") { NewSessionContent(NewSessionUi(two, "a", probe, listOf(StartTemplate("reviewer", "Read-only review"))), NewSessionCallbacks()) }
+    }
+
+    @Test fun newSessionQuickPicksFillTheCommandAndStartFires() = with(rule) {
+        var form = NewSessionForm(); var started = 0; var machine = ""
+        setContent {
+            var f by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(form) }
+            dev.dickey.herdroid.ui.theme.HerdroidTheme {
+                NewSessionContent(NewSessionUi(two, "a", probe, form = f), NewSessionCallbacks(onMachine = { machine = it }, onForm = { f = it; form = it }, onStart = { started++ }))
+            }
+        }
+        onNodeWithText("claude").performClick()
+        assertEquals("claude", form.text)
+        onNodeWithText("Server").performClick(); assertEquals("b", machine)
+        onNodeWithText("Start").performClick(); assertEquals(1, started)
+    }
+
+    @Test fun newSessionWithOneMachineSkipsThePickerAndNoneSaysSo() { with(rule) {
+        setContent { dev.dickey.herdroid.ui.theme.HerdroidTheme { NewSessionContent(NewSessionUi(listOf(MachineChoice("a", "Laptop")), "a", probe), NewSessionCallbacks()) } }
+        onNodeWithText("Machine").assertDoesNotExist()
+        onNodeWithText("Folder").assertExists()
+    } }
+
+    @Test fun newSessionNoMachineConnected() { with(rule) {
+        setContent { dev.dickey.herdroid.ui.theme.HerdroidTheme { NewSessionContent(NewSessionUi(emptyList(), null, null), NewSessionCallbacks()) } }
+        onNodeWithText("No machine is connected", substring = true).assertExists()
+    } }
 
     @Test fun agentBlocked() = with(rule) {
         val row = demoRows().first { it.agent.state == AgentState.Blocked && it.agent.kind == BlockedKind.Permission }

@@ -3,7 +3,9 @@ package dev.dickey.herdroid.backend.core
 import dev.dickey.herdroid.backend.AgentState
 import dev.dickey.herdroid.backend.LinkLost
 import dev.dickey.herdroid.backend.SendResult
+import dev.dickey.herdroid.backend.RpcFailure
 import dev.dickey.herdroid.backend.StartSpec
+import dev.dickey.herdroid.backend.StartWhat
 import dev.dickey.herdroid.backend.Unsupported
 import dev.dickey.herdroid.testing.FakeCoreServer
 import dev.dickey.herdroid.testing.Fixtures
@@ -204,5 +206,65 @@ class CoreBackendTest {
         r.server.seq = 3; r.start()
         assertTrue(r.result.isActive)
         assertEquals(listOf("t1"), r.backend.agents.value.map { it.id })
+    }
+
+    private suspend fun TestScope.run(r: Rig, spec: StartSpec): Pair<String, JsonObject> {
+        val d = async { r.backend.startAgent(spec) }; runCurrent()
+        val id = d.await()
+        return id to r.server.calls.last { it.first == "terminal.run" }.second
+    }
+
+    @Test fun `start a shell sends neither argv nor line, only the folder`() = runTest {
+        val r = Rig(this); r.start()
+        val (id, p) = run(r, StartSpec(StartWhat.Shell, cwd = "/home/me"))
+        assertTrue(id.startsWith("t"))
+        assertEquals(setOf("cwd"), p.keys)
+        assertEquals("/home/me", p["cwd"]!!.jsonPrimitive.content)
+    }
+
+    @Test fun `start a program sends argv as separate words, never a line`() = runTest {
+        val r = Rig(this); r.start()
+        val (_, p) = run(r, StartSpec(StartWhat.Program(listOf("claude", "--model", "a b; c")), name = "work"))
+        assertEquals(listOf("claude", "--model", "a b; c"), p["argv"]!!.jsonArray.map { it.jsonPrimitive.content })
+        assertEquals(null, p["line"]); assertEquals("work", p["name"]!!.jsonPrimitive.content); assertEquals(null, p["cwd"])
+    }
+
+    @Test fun `a typed command goes as one line parameter and is not altered`() = runTest {
+        val r = Rig(this); r.start()
+        val hostile = "echo 'a'; rm -rf / # \$(id) \"q\"\nnext"
+        val (_, p) = run(r, StartSpec(StartWhat.Line(hostile)))
+        assertEquals(hostile, p["line"]!!.jsonPrimitive.content)
+        assertEquals(null, p["argv"])
+    }
+
+    @Test fun `start a template sends its name and the task as argv`() = runTest {
+        val r = Rig(this); r.start()
+        val (_, p) = run(r, StartSpec(StartWhat.Template("reviewer", "Review src/x.rs")))
+        assertEquals(listOf("reviewer", "Review src/x.rs"), p["argv"]!!.jsonArray.map { it.jsonPrimitive.content })
+        val (_, p2) = run(r, StartSpec(StartWhat.Template("reviewer", "")))
+        assertEquals(listOf("reviewer"), p2["argv"]!!.jsonArray.map { it.jsonPrimitive.content })
+    }
+
+    @Test fun `the new terminal appears in the agents once the core announces it`() = runTest {
+        val r = Rig(this); r.server.seq = 5; r.start()
+        val (id, _) = run(r, StartSpec(StartWhat.Shell))
+        r.server.event("created", id, r.server.terminals[id]!!); runCurrent()
+        assertEquals(AgentState.None, r.backend.agents.value.single { it.id == id }.state)
+    }
+
+    @Test fun `a refused start surfaces the core's kind`() = runTest {
+        val r = Rig(this); r.server.runFailure = "name_taken"; r.start()
+        val d = async { runCatching { r.backend.startAgent(StartSpec(StartWhat.Shell, name = "x")) }.exceptionOrNull() }; runCurrent()
+        val e = d.await() as RpcFailure
+        assertEquals("name_taken", e.kind)
+    }
+
+    @Test fun `templates come from templates list, broken ones left out`() = runTest {
+        val r = Rig(this)
+        r.server.templates += CoreJson.parseToJsonElement("""{"name":"reviewer","description":"Read-only review","command":"pi"}""") as JsonObject
+        r.server.templates += CoreJson.parseToJsonElement("""{"name":"broken","description":"","command":"","error":"no command"}""") as JsonObject
+        r.start()
+        val d = async { r.backend.templates() }; runCurrent()
+        assertEquals(listOf(dev.dickey.herdroid.backend.StartTemplate("reviewer", "Read-only review")), d.await())
     }
 }
