@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Peek and act: long-press a card and a half-height sheet lifts with the last 12 lines of that terminal (live, every second and a half), the question with Approve and Deny (or Reply for a question), and Mark unread, Pin, Rename and End as an icon row. It replaces the old long-press menu and keeps all of its actions. Pull the sheet all the way up and it opens the full terminal. Most approvals never leave the list. Fixes #69.
+
 ## 0.12.0
 
 - Agent cards are denser and say the state once: one line for the name and the time, one for the state in words ("Needs approval · Laptop"), one for the question or task, about 88 dp a card with a 40 dp logo. The status pill and the second dot are gone; amber now means "needs you" and nothing else (changed-file counts and helper links are plain grey), blue is working, green done, red error, and the accent dot on a logo means unread. Search is an icon next to Sort that turns the title into the search field; the chips scroll away with the list and "Needs you" shows its count. Pull down on the list to retry every machine now. Fixes #64.

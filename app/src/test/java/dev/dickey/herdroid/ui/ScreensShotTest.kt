@@ -5,6 +5,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.background
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -242,6 +243,34 @@ class ScreensShotTest {
         assertEquals(AgentRef("m", "t8"), asked)
     } }
 
+    private val peekLines = listOf("● Editing build config", "", "  Bash(rm -rf build/)", "", "  Do you want to proceed?", "  ❯ 1. Yes", "    2. Yes, and don't ask again", "    3. No, and tell Claude what to do differently (esc)")
+
+    @Test fun peekSheetAsksPermission() = with(rule) {
+        val row = demoRows().first { it.agent.state == AgentState.Blocked && it.agent.kind == BlockedKind.Permission }
+        var yes = 0; var no = 0; var pinned = 0
+        shot("peek-permission") {
+            androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().androidBg()) {
+                dev.dickey.herdroid.ui.agent.PeekContent(row, peekLines, true, dev.dickey.herdroid.ui.agent.PeekCallbacks(onApprove = { yes++ }, onDeny = { no++ }, onPin = { pinned++ }))
+            }
+        }
+        onNodeWithContentDescription("Approve").performClick(); assertEquals(1, yes)
+        onNodeWithContentDescription("Deny").performClick(); assertEquals(1, no)
+        onNodeWithContentDescription("Rename").assertExists(); onNodeWithContentDescription("End").assertExists()
+        Unit
+    }
+
+    @Test fun peekSheetAsksQuestion() = with(rule) {
+        val row = demoRows().first { it.agent.state == AgentState.Blocked && it.agent.kind != BlockedKind.Permission }
+        var replied = 0
+        shot("peek-question") {
+            androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().androidBg()) {
+                dev.dickey.herdroid.ui.agent.PeekContent(row, peekLines.take(4), true, dev.dickey.herdroid.ui.agent.PeekCallbacks(onReply = { replied++ }))
+            }
+        }
+        onNodeWithContentDescription("Reply").performClick(); assertEquals(1, replied)
+        Unit
+    }
+
     @Test fun agentBlocked() = with(rule) {
         val row = demoRows().first { it.agent.state == AgentState.Blocked && it.agent.kind == BlockedKind.Permission }
         shot("agent") { AgentContent(AgentUi(row, screenText, connected = true, draft = "", nowMs = now), AgentCallbacks()) }
@@ -388,3 +417,5 @@ class ScreensShotTest {
         shot("key") { KeyContent("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEXAMPLEEXAMPLEEXAMPLEEXAMPLEEXAMPLEEXAMPLEEXAMPL herdroid", {}, {}, {}, {}, {}) }
     }
 }
+
+private fun androidx.compose.ui.Modifier.androidBg() = this.then(androidx.compose.ui.Modifier.background(dev.dickey.herdroid.ui.theme.Surface))

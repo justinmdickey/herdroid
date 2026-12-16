@@ -24,8 +24,8 @@ import dev.dickey.herdroid.ui.theme.Raised
 import dev.dickey.herdroid.ui.theme.TextSecondary
 import kotlinx.coroutines.launch
 
-/** Which of the session dialogs is up. [Menu] is the list's long-press chooser; the agent screen goes straight to the other two. */
-enum class SessionStage { Menu, Rename, End }
+/** Which of the session dialogs is up: the peek sheet and the agent screen both go straight to one of them. */
+enum class SessionStage { Rename, End }
 
 /** What ending a session is called: a live one is ended, a finished one is only removed from the list. */
 fun endLabel(finished: Boolean) = if (finished) "Remove from list" else "End session"
@@ -50,22 +50,6 @@ fun SessionActionDialogs(row: AgentRow, stage: SessionStage?, onStage: (SessionS
     val dismiss = { onStage(null) }
 
     when (stage) {
-        SessionStage.Menu -> AlertDialog(
-            onDismissRequest = dismiss, containerColor = Raised,
-            title = { Text(a.name, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1) },
-            text = {
-                Column {
-                    Seen.unreadTarget(a)?.let { t ->
-                        TextButton(onClick = { dismiss(); scope.launch { val r = actions.setSeen(t); if (!r.ok) say(r.notice ?: "Could not mark it unread") } }) { Text("Mark unread", color = AccentText) }
-                    }
-                    if (a.pinSync) TextButton(onClick = { dismiss(); scope.launch { val r = actions.setPinned(!a.pinned); if (!r.ok) say(r.notice ?: "Could not change the pin") } }) { Text(if (a.pinned) "Unpin" else "Pin to top", color = AccentText) }
-                    TextButton(onClick = { onStage(SessionStage.Rename) }) { Text("Rename", color = AccentText) }
-                    TextButton(onClick = { onStage(SessionStage.End) }) { Text(endLabel(finished), color = MaterialTheme.colorScheme.error) }
-                }
-            },
-            confirmButton = {},
-            dismissButton = { TextButton(onClick = dismiss) { Text("Cancel", color = TextSecondary) } },
-        )
         SessionStage.Rename -> {
             val strict = RenameRules.strictFor(c.connections.backend(ref.machineId)?.kind ?: dev.dickey.herdroid.backend.BackendKind.Core, ref.agentId, a.state != AgentState.None || a.app.isNotEmpty())
             EditDialog(

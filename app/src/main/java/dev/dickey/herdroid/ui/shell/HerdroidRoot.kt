@@ -223,7 +223,7 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
     var foldedRaw by rememberSaveable { mutableStateOf("") }
     val folded = foldedRaw.split('\n').filter { it.isNotEmpty() }.toSet()
     var trust by remember { mutableStateOf<Machine?>(null) }
-    // Long-press on a list row: the session it was on, and which of its dialogs is up.
+    // Long-press on a list row: the session whose peek sheet is up, and which of its dialogs (rename, end) is over it.
     var menuFor by remember { mutableStateOf<String?>(null) }
     var stage by remember { mutableStateOf<SessionStage?>(null) }
     rows.firstOrNull { it.ref.encode() == menuFor }?.let { r -> SessionActionDialogs(r, stage, { stage = it; if (it == null) menuFor = null }, onEnded = { stage = null; menuFor = null }) }
@@ -265,6 +265,13 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
     // Act from the list: answer a permission without opening the agent; Reply opens the compose sheet over the list.
     var replyFor by remember { mutableStateOf<AgentRef?>(null) }
     replyFor?.let { r -> dev.dickey.herdroid.ui.agent.ListReplySheet(r, onSent = { c.next.after(r) }, onClose = { replyFor = null }) }
+    // The peek sheet of a long-pressed card: last lines, ask bar, icon row; pulled all the way up it is the full terminal.
+    menuFor?.let { enc -> AgentRef.decode(enc)?.let { pr ->
+        dev.dickey.herdroid.ui.agent.PeekSheet(
+            pr, onOpen = { menuFor = null; stage = null; openAgent(pr) }, onReply = { menuFor = null; stage = null; replyFor = pr },
+            onStage = { stage = it }, onClose = { menuFor = null; stage = null },
+        )
+    } }
     val answer: (AgentRow, Boolean) -> Unit = { r, yes ->
         scope.launch {
             val a = AgentActions({ c.connections.backend(r.ref.machineId) }, r.ref.agentId)
@@ -289,7 +296,7 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
                     onDemo = { scope.launch { addDemo(c) } },
                     onNewSession = { launcher = true },
                     onRefresh = { scope.launch { c.connections.retryNow() } },
-                    onMore = { menuFor = it.ref.encode(); stage = SessionStage.Menu },
+                    onMore = { menuFor = it.ref.encode(); stage = null },
                     actions = rowActions,
                     onSwipeEnd = { r ->
                         val finished = !r.agent.live

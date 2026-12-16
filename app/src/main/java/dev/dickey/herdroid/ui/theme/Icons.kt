@@ -75,6 +75,12 @@ object HerdroidIcons {
     val Search = line("M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4")
     val Alert = line("M12 3L2 20h20zM12 10v4.5M12 17.5h.01")
     val Sort = line("M4 7h16M7 12h10M10 17h4")
+    /** A pushpin: pin a session to the top. */
+    val Pin = line("M9 4h6l-1 6 3 3H7l3-3zM12 13v7")
+    /** A pencil: rename. */
+    val Pencil = line("M4 20l1-4L16 5l3 3L8 19zM14 7l3 3")
+    /** A circle with a dot: mark unread. */
+    val Unread = line("M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 10.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z")
     val More = solid(
         "M12 3.4a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2zM12 10.4a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2z" +
             "M12 17.4a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2z",
