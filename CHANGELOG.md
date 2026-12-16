@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.18.2
 
-- Agent logos now come from the Herdr desktop app's own icon set (Apache-2.0, with its Simple Icons, LobeHub and oh-my-pi sources credited in Settings > Licences) instead of our own tracings, including Hermes. New marks for Qoder, Mastra Code, Muse, Devin, Neovim and a new Command Code entry. Refs #72.
+- Agent logos now come from the Herdr desktop app's own icon set (Apache-2.0, with its Simple Icons, LobeHub and oh-my-pi sources credited in Settings > Licences) instead of our own tracings, including Hermes. New marks for Qoder, Mastra Code, Muse, Devin, Neovim and a new Command Code entry. Refs #72. Codex keeps the OpenAI mark.
 
 ## 0.18.1
 
