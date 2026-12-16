@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Each agent now shows its program's logo on its card, in the header of its screen and its live terminal: Claude Code, Gemini, Cursor, OpenCode, Qwen, Kimi, DeepSeek and more, with a letter badge for the ones that have no free logo (Codex, Pi, Hermes, Aider, goose...). A ring runs round the logo while the agent works (it fills up when the program reports how far along it is), and a dot in the corner says it needs you: blocked, failed, or finished and unread. A plain shell or an unknown program gets a terminal icon. The logos come from Simple Icons (CC0); sources and licences are in docs/ICONS.md. The old unread dot beside the name moved onto the logo.
 - A machine whose sessions would stop when the last login ends now says so on the Machines screen, with the one command that fixes it (`sudo loginctl enable-linger`) and a Copy command button. Shown only when herdr-core says lingering is off; nothing is shown when it is on or unknown. Not shown on the Herdr terminal app, which does not report this.
 
 ## 0.4.0

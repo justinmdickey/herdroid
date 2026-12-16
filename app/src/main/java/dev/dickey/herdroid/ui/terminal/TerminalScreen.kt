@@ -34,6 +34,7 @@ import dev.dickey.herdroid.ui.theme.Success
 import dev.dickey.herdroid.ui.components.IconAction
 import dev.dickey.herdroid.ui.components.KeyChip
 import dev.dickey.herdroid.ui.components.ScreenHeader
+import dev.dickey.herdroid.ui.logo.AgentLogo
 import dev.dickey.herdroid.ui.theme.Accent
 import dev.dickey.herdroid.ui.theme.AccentText
 import dev.dickey.herdroid.ui.theme.Background
@@ -94,7 +95,7 @@ class TerminalCallbacks(
 @Composable
 fun TerminalContent(ui: TerminalUi, cb: TerminalCallbacks, terminal: @Composable () -> Unit) {
     Column(Modifier.fillMaxSize().background(Background)) {
-        ScreenHeader(ui.title, ui.subtitle, onBack = cb.onBack) {
+        ScreenHeader(ui.title, ui.subtitle, onBack = cb.onBack, leading = ui.agent?.let { a -> { AgentLogo(a, size = 36.dp) } }) {
             Text("A−", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable(onClick = cb.onSmaller).defaultMinSize(minWidth = 40.dp, minHeight = 48.dp).padding(top = 12.dp))
             Text("A+", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable(onClick = cb.onLarger).defaultMinSize(minWidth = 40.dp, minHeight = 48.dp).padding(top = 12.dp))
             if (ui.canCopy) IconAction(HerdroidIcons.Copy, "Copy selection", onClick = cb.onCopy)

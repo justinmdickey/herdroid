@@ -10,6 +10,7 @@ import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.onRoot
 import androidx.test.ext.junit.rules.ActivityScenarioRule
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.dickey.herdroid.ui.logo.WithoutLogoMotion
 import dev.dickey.herdroid.ui.theme.AccentColor
 import dev.dickey.herdroid.ui.theme.AccentState
 import dev.dickey.herdroid.ui.theme.Background
@@ -29,7 +30,7 @@ object Shots {
     fun ComposeRule.shot(name: String, content: @Composable () -> Unit) {
         ThemeState.set(ThemeMode.Dark)
         AccentState.set(AccentColor.DEFAULT)
-        setContent { HerdroidTheme { Box(Modifier.fillMaxSize().background(Background)) { content() } } }
+        setContent { HerdroidTheme { WithoutLogoMotion { Box(Modifier.fillMaxSize().background(Background)) { content() } } } }
         for (dark in listOf(true, false)) {
             // The theme is Compose state: flipping it recomposes the same content in the other palette.
             ThemeState.set(if (dark) ThemeMode.Dark else ThemeMode.Light)
