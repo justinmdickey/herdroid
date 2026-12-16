@@ -120,8 +120,6 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
     LaunchedEffect(deepLink) { if (deepLink != null) { tab = Tab.Agents; pushed = "agent:" + deepLink.encode(); onDeepLinkHandled() } }
     // The terminal opened by "New session": Back from it returns to the list.
     var liveFromNew by rememberSaveable { mutableStateOf<String?>(null) }
-    // The terminal we hopped to with the keyboard up: its composer takes focus so the keyboard stays.
-    var hopFocus by rememberSaveable { mutableStateOf<String?>(null) }
     // The machine form that opened the key screen, so Back returns to it with its typed fields instead of a blank form.
     var formRoute by rememberSaveable { mutableStateOf<String?>(null) }
     val formState = rememberSaveableStateHolder()
@@ -141,13 +139,24 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
     val p = pushed
     if (p != null) {
         when {
-            p.startsWith("agent:") -> AgentRef.decode(p.removePrefix("agent:"))?.let { r -> AgentRoute(r, onBack = { pushed = null }, onHop = { n -> openAgent(n) }, onTerminal = { pushed = "terminal:" + r.encode() }, onEnded = { m -> endedToList(m) }) } ?: run { pushed = null }
-            p.startsWith("terminal:") -> AgentRef.decode(p.removePrefix("terminal:"))?.let { r ->
-                // A session just started from the New session screen goes back to the list, not to an agent screen it never visited.
-                val back = { if (liveFromNew == r.encode()) { liveFromNew = null; pushed = null } else pushed = "agent:" + r.encode() }
-                BackHandler { back() }
-                androidx.compose.runtime.key(r.encode()) {
-                    dev.dickey.herdroid.ui.terminal.TerminalRoute(r, onBack = { back() }, onAgentScreen = { liveFromNew = null; pushed = "agent:" + r.encode() }, onHop = { h, kb -> liveFromNew = null; hopFocus = if (kb) h.encode() else null; pushed = "terminal:" + h.encode() }, focusComposer = hopFocus == r.encode(), onEnded = { m -> endedToList(m) }, onNext = { n -> openAgent(n) }, onAllClear = { pushed = null; liveFromNew = null })
+            p.startsWith("agent:") || p.startsWith("terminal:") -> AgentRef.decode(p.substringAfter(':'))?.let { r ->
+                val terminalMode = p.startsWith("terminal:")
+                val pagerRows by c.connections.rows.collectAsState()
+                // Back from a terminal opened from the list returns to the list; from the agent screen's "Live terminal" it returns there.
+                val back = { cur: AgentRef -> if (!terminalMode || liveFromNew != null) { liveFromNew = null; pushed = null } else pushed = "agent:" + cur.encode() }
+                androidx.compose.runtime.key(p) {
+                    SessionPager(
+                        r, pagerRows, onBack = back, onEmpty = { pushed = null; liveFromNew = null },
+                        page = { pr, hop, goTo ->
+                            if (terminalMode && c.connections.backend(pr.machineId)?.canAttach == true) {
+                                Box(hop.swipe) { dev.dickey.herdroid.ui.terminal.TerminalRoute(
+                                    pr, onBack = { back(pr) }, onAgentScreen = { liveFromNew = null; pushed = "agent:" + pr.encode() },
+                                    focusComposer = hop.focusComposer && hop.current == pr, onEnded = {}, onNext = { n -> if (!goTo(n)) openAgent(n) },
+                                    onAllClear = { pushed = null; liveFromNew = null }, inPager = true, keepKeyboard = hop.keepKeyboard,
+                                ) }
+                            } else AgentRoute(pr, onBack = { back(pr) }, onHop = { n -> if (!goTo(n)) openAgent(n) }, onTerminal = { pushed = "terminal:" + pr.encode() }, onEnded = {})
+                        },
+                    )
                 }
             } ?: run { pushed = null }
             p.startsWith("machine:") -> KeptForm(formState, p) {

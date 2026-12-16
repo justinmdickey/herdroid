@@ -42,12 +42,12 @@ private const val CTRL = 4 // libvterm's VTERM_MOD_CTRL
 
 /** The full-screen live terminal of one agent: attaches at the view's cell size and keeps it in step. */
 @Composable
-fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)? = null, onHop: (AgentRef, Boolean) -> Unit = { _, _ -> }, focusComposer: Boolean = false, onEnded: (String) -> Unit = {}, onNext: (AgentRef) -> Unit = {}, onAllClear: () -> Unit = {}) {
+fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)? = null, onHop: (AgentRef, Boolean) -> Unit = { _, _ -> }, focusComposer: Boolean = false, onEnded: (String) -> Unit = {}, onNext: (AgentRef) -> Unit = {}, onAllClear: () -> Unit = {}, inPager: Boolean = false, keepKeyboard: () -> Boolean = { false }) {
     dev.dickey.herdroid.ui.agent.LeaveWhenSessionEnds(ref, onEnded)
     val c = LocalContainer.current
     val hopping = remember { booleanArrayOf(false) }
     var composerFocused by remember { mutableStateOf(false) }
-    dev.dickey.herdroid.ui.components.HideKeyboardOnLeave { hopping[0] }
+    dev.dickey.herdroid.ui.components.HideKeyboardOnLeave { hopping[0] || keepKeyboard() }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val rows by c.connections.rows.collectAsState()
@@ -125,7 +125,7 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)
             composer = ComposerUi(
                 draft = reply.draft, connected = state == TermState.Live, working = row?.agent?.state == dev.dickey.herdroid.backend.AgentState.Working,
                 sending = reply.sending, notice = reply.notice ?: voice.error ?: attach.ui.error, needsForce = reply.needsForce, keysShown = keysShown, typeInTerminal = typeInTerminal,
-                chips = hopChips(rows), current = ref, focusOnOpen = focusComposer,
+                chips = if (inPager) emptyList() else hopChips(rows), current = ref, focusOnOpen = focusComposer,
             ),
         ),
         TerminalCallbacks(

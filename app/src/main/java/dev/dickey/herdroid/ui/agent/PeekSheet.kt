@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -101,7 +102,7 @@ class PeekCallbacks(
 fun PeekContent(row: AgentRow, lines: List<String>, connected: Boolean, cb: PeekCallbacks, now: Long = System.currentTimeMillis()) {
     val a = row.agent
     Column(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxWidth().fillMaxHeight(0.5f).padding(top = 4.dp)) {
+        Column(Modifier.fillMaxWidth().fillMaxHeight(0.44f).padding(top = 4.dp)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 AgentLogo(a, size = 36.dp)
                 Spacer(Modifier.width(10.dp))
@@ -111,15 +112,17 @@ fun PeekContent(row: AgentRow, lines: List<String>, connected: Boolean, cb: Peek
                 }
                 if (a.live) StatePill(Format.stateLabel(a), stateColor(a.state))
             }
+            // A fixed-size window onto the screen: it takes whatever room is left, shows the newest lines at its bottom and never moves the buttons.
             Box(
-                Modifier.fillMaxWidth().weight(1f, fill = false).padding(horizontal = 12.dp, vertical = 8.dp).clip(RoundedCornerShape(12.dp))
+                Modifier.fillMaxWidth().weight(1f).padding(horizontal = 12.dp, vertical = 8.dp).clip(RoundedCornerShape(12.dp))
                     .background(Color(TerminalPalette.BACKGROUND)).padding(horizontal = 10.dp, vertical = 8.dp),
+                contentAlignment = Alignment.BottomStart,
             ) {
                 Text(
                     if (lines.isEmpty()) "Nothing on the screen yet." else lines.joinToString("\n"),
                     color = if (lines.isEmpty()) TextMuted else Color(TerminalPalette.FOREGROUND),
                     fontFamily = FontFamily.Monospace, fontSize = 11.sp, lineHeight = 14.sp, maxLines = PEEK_LINES, softWrap = false, overflow = TextOverflow.Clip,
-                    modifier = Modifier.semantics { contentDescription = "Last lines of the terminal" },
+                    modifier = Modifier.wrapContentHeight(Alignment.Bottom, unbounded = true).semantics { contentDescription = "Last lines of the terminal" },
                 )
             }
             val blocked = a.state == AgentState.Blocked && a.live

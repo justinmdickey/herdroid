@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Peek and act: long-press a card and a half-height sheet lifts with the last 12 lines of that terminal (live, every second and a half), the question with Approve and Deny (or Reply for a question), and Mark unread, Pin, Rename and End as an icon row. It replaces the old long-press menu and keeps all of its actions. Pull the sheet all the way up and it opens the full terminal. Most approvals never leave the list. Fixes #69.
+- Swipe between agents: the agent and terminal screens are a pager across your live sessions, the ones that need you first. Swipe sideways to go to the next one; the chips under it follow your finger and light up as the page arrives, a tap on one jumps there, and a soft tick marks every page that settles. The order is set when you open it, so pages never shuffle while you swipe. If the session you are on ends, the pager slides to its neighbour and says so (it goes back to the list when none is left). With the keyboard up it stays up across a swipe. Fixes #68.
 
 ## 0.12.0
 
