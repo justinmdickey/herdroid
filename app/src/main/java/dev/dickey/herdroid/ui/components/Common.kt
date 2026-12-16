@@ -127,10 +127,10 @@ fun EmptyState(title: String, line: String, modifier: Modifier = Modifier, conte
 
 /** A text-only action with a 48 dp tap target ("Copy fix", "Change", "Try the demo"). */
 @Composable
-fun TextAction(label: String, modifier: Modifier = Modifier, color: Color = AccentText, onClick: () -> Unit) {
+fun TextAction(label: String, modifier: Modifier = Modifier, color: Color = AccentText, enabled: Boolean = true, onClick: () -> Unit) {
     Box(
-        modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick)
+        modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).clip(RoundedCornerShape(12.dp)).then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier)
             .semantics { role = Role.Button }.padding(horizontal = 12.dp),
         contentAlignment = Alignment.Center,
-    ) { Text(label, color = color, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false) }
+    ) { Text(label, color = if (enabled) color else TextMuted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false) }
 }

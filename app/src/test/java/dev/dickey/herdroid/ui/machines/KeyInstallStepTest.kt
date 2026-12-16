@@ -47,4 +47,14 @@ class KeyInstallStepTest {
         rule.setContent { MachinesContent(listOf(box), mapOf("m1" to MachineStatus(LinkState.Connected)), onOpen = {}, onAdd = {}, onExitDemo = null) }
         assertTrue(runCatching { rule.onNodeWithText("Retry").assertExists() }.isFailure)
     }
+
+    @Test fun `a machine card shows one problem strip with its button`() {
+        var fixed = ""; var used: dev.dickey.herdroid.backend.BackendKind? = null
+        val st = mapOf("m1" to MachineStatus(LinkState.Connected, latencyMs = 220, logoutFix = "loginctl enable-linger me"))
+        rule.setContent { MachinesContent(listOf(box), st, onOpen = {}, onAdd = {}, onExitDemo = null, onCopyText = { fixed = it }, suggest = mapOf("m1" to dev.dickey.herdroid.backend.BackendKind.Tui), onUse = { _, k -> used = k }) }
+        rule.onNodeWithText("220 ms").assertExists()   // slow link: the latency shows
+        rule.onNodeWithText("Sessions stop when you log out.").assertExists()
+        rule.onNodeWithText("Copy fix").performClick(); assertEquals("loginctl enable-linger me", fixed)
+        rule.onNodeWithText("Use Herdr TUI").performClick(); assertEquals(dev.dickey.herdroid.backend.BackendKind.Tui, used)
+    }
 }

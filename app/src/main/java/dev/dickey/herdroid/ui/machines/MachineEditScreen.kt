@@ -36,6 +36,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import dev.dickey.herdroid.ui.components.TextAction
+import dev.dickey.herdroid.ui.settings.OutlinePillButton
+import dev.dickey.herdroid.ui.theme.HerdroidIcons
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -265,19 +269,14 @@ fun MachineEditScreen(machineId: String?, onBack: () -> Unit, onShowKey: () -> U
     Column(Modifier.fillMaxSize()) {
         SettingsHeader(if (existing == null) "Add machine" else "Edit machine", back)
         StepBar(step)
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
             when (step) {
                 0 -> {
                     ConnectStep(
                         form, { form = it }, more, { more = it }, publicKey, reach, problem, existing != null,
                         onCopyLine = { copyText(context, "authorized_keys line", WizardText.authorizedLine(publicKey)) },
-                        onCopyCommand = { copyText(context, "Authorize command", Identity.authorizeCommand(publicKey)) },
                         hasSavedSecret = hasSavedSecret,
                     )
-                    Column(Modifier.padding(horizontal = 12.dp, vertical = 16.dp)) {
-                        problem?.let { if (form.name.isNotBlank() && form.host.isNotBlank()) Text(it, color = TextSecondary, fontSize = 13.sp, modifier = Modifier.padding(bottom = 8.dp)) }
-                        PillButton("Continue", enabled = problem == null) { askLocalNetwork { startTrust() } }
-                    }
                     if (existing != null) SettingsSection("") { ActionRow("Delete machine", destructive = true) { confirmDelete = true } }
                 }
                 1 -> TrustStep(trust, onTrust = { answer[0]?.complete(true) }, onCancel = { answer[0]?.complete(false) }, onRetry = { startTrust() }, onBack = { step = 0 })
@@ -289,6 +288,10 @@ fun MachineEditScreen(machineId: String?, onBack: () -> Unit, onShowKey: () -> U
                 )
             }
         }
+        if (step == 0) ConnectBar(
+            problem = problem?.takeIf { form.name.isNotBlank() && form.host.isNotBlank() }, canCopy = form.auth == AuthMode.Key && publicKey.isNotEmpty(), canContinue = problem == null,
+            onCopy = { copyText(context, "Authorize command", Identity.authorizeCommand(publicKey)) }, onContinue = { askLocalNetwork { startTrust() } },
+        )
     }
 
     if (confirmDelete && existing != null) {
@@ -320,7 +323,7 @@ fun StepBar(step: Int) {
 @Composable
 fun ConnectStep(
     form: WizardForm, onForm: (WizardForm) -> Unit, more: Boolean, onMore: (Boolean) -> Unit, publicKey: String, reach: Reach?,
-    problem: String?, editing: Boolean, onCopyLine: () -> Unit, onCopyCommand: () -> Unit, hasSavedSecret: Boolean,
+    problem: String?, editing: Boolean, onCopyLine: () -> Unit, hasSavedSecret: Boolean,
 ) {
     Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
         SettingsField(form.name, { onForm(form.copy(name = it)) }, "Name", placeholder = "Workstation")
@@ -335,7 +338,7 @@ fun ConnectStep(
         Spacer(Modifier.height(10.dp))
         SettingsField(form.user, { onForm(form.copy(user = it)) }, "User")
     }
-    SettingsSection("") { ActionRow(if (more) "Fewer options" else "More options") { onMore(!more) } }
+    MoreOptionsRow(more) { onMore(!more) }
     if (more) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
             SettingsField(form.port, { onForm(form.copy(port = it.filter(Char::isDigit).take(5))) }, "Port", placeholder = "22", keyboard = KeyboardOptions(keyboardType = KeyboardType.Number))
@@ -352,7 +355,7 @@ fun ConnectStep(
         }
     }
     when (form.auth) {
-        AuthMode.Key -> DeviceKeyHelp(publicKey, onCopyLine, onCopyCommand)
+        AuthMode.Key -> DeviceKeyHelp(publicKey, onCopyLine)
         AuthMode.ImportedKey -> Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
             Text(WizardText.IMPORTED_KEY, color = TextSecondary, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp))
             OutlinedTextField(
@@ -376,6 +379,33 @@ fun ConnectStep(
             SettingsSection("") {
                 ToggleRow("Remember password", form.rememberPassword, second = if (form.rememberPassword) "Kept in the Keystore on this phone" else "Asked again after the app closes") { onForm(form.copy(rememberPassword = it)) }
             }
+        }
+    }
+}
+
+/** "More options" as a 48 dp text row right under User; the chevron turns when it is open. */
+@Composable
+private fun MoreOptionsRow(open: Boolean, onToggle: () -> Unit) {
+    val rot by androidx.compose.animation.core.animateFloatAsState(if (open) 180f else 0f, label = "moreChevron")
+    Row(
+        Modifier.padding(horizontal = 12.dp).heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = onToggle).padding(horizontal = 4.dp)
+            .semantics { role = Role.Button },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(if (open) "Fewer options" else "More options", color = AccentText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        androidx.compose.material3.Icon(HerdroidIcons.ChevronDown, null, tint = AccentText, modifier = Modifier.padding(start = 4.dp).size(18.dp).rotate(rot))
+    }
+}
+
+/** The bar pinned under step 1: "Copy command" (the device-key install line) and "Continue", side by side. [problem] is the one line why Continue waits. */
+@Composable
+fun ConnectBar(problem: String?, canCopy: Boolean, canContinue: Boolean, onCopy: () -> Unit, onContinue: () -> Unit) {
+    Column(Modifier.fillMaxWidth().background(dev.dickey.herdroid.ui.theme.Background)) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(dev.dickey.herdroid.ui.theme.Hairline))
+        problem?.let { Text(it, color = TextSecondary, fontSize = 13.sp, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp)) }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (canCopy) Box(Modifier.weight(1f)) { OutlinePillButton("Copy command", onClick = onCopy) }
+            Box(Modifier.weight(1f)) { PillButton("Continue", enabled = canContinue, onClick = onContinue) }
         }
     }
 }
@@ -406,18 +436,20 @@ private fun Seg(label: String, on: Boolean, modifier: Modifier, onClick: () -> U
 
 /** The device key, the line to copy and the plain instructions, including the Windows administrator path. */
 @Composable
-fun DeviceKeyHelp(publicKey: String, onCopyLine: () -> Unit, onCopyCommand: () -> Unit) {
+fun DeviceKeyHelp(publicKey: String, onCopyLine: () -> Unit) {
+    var windows by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
         Text(WizardText.DEVICE_KEY, color = TextSecondary, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp))
         Text(
             publicKey.ifEmpty { "…" }, color = TextPrimary, fontFamily = FontFamily.Monospace, fontSize = 11.sp, lineHeight = 16.sp,
             modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Surface).padding(12.dp),
         )
-        Text(WizardText.WINDOWS_ADMIN, color = TextMuted, fontSize = 12.sp, lineHeight = 17.sp, modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp))
-    }
-    SettingsSection("") {
-        ActionRow("Copy authorized_keys line", enabled = publicKey.isNotEmpty(), onClick = onCopyLine)
-        ActionRow("Copy install command", second = "One line for a Linux or macOS terminal", enabled = publicKey.isNotEmpty(), onClick = onCopyCommand)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            TextAction("Copy authorized_keys line", enabled = publicKey.isNotEmpty(), onClick = onCopyLine)
+            Spacer(Modifier.weight(1f))
+            TextAction("Using Windows?", color = TextSecondary) { windows = !windows }
+        }
+        if (windows) Text(WizardText.WINDOWS_ADMIN, color = TextSecondary, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp))
     }
 }
 
@@ -461,8 +493,8 @@ fun ServersStep(
             Text(state.message, color = Error, fontSize = 14.sp, modifier = Modifier.padding(4.dp))
             if (state.needsKey && deviceKey) {
                 Text("The machine does not accept this phone's key yet. Copy the install command, run it on the machine, then try again.", color = TextSecondary, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(4.dp))
-                SettingsSection("") { ActionRow("Copy install command", onClick = onCopyCommand) }
-                Spacer(Modifier.height(8.dp))
+                OutlinePillButton("Copy install command", onClick = onCopyCommand)
+                Spacer(Modifier.height(4.dp))
             }
             PillButton("Try again", onClick = onRetry)
             TextButton(onClick = onBackToConnect, modifier = Modifier.fillMaxWidth()) { Text("Change sign-in", color = TextSecondary) }

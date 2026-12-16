@@ -2,6 +2,8 @@ package dev.dickey.herdroid.ui
 
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import dev.dickey.herdroid.ui.machines.ConnectBar
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
@@ -36,18 +38,24 @@ class WizardShotTest {
 
     @Test fun connect() = with(rule) {
         shot("wizard-1-connect") {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                StepBar(0)
-                ConnectStep(form, {}, false, {}, pub, Reach.Reachable, null, false, {}, {}, false)
+            Column(Modifier.fillMaxSize()) {
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                    StepBar(0)
+                    ConnectStep(form, {}, false, {}, pub, Reach.Reachable, null, false, {}, false)
+                }
+                ConnectBar(null, canCopy = true, canContinue = true, onCopy = {}, onContinue = {})
             }
         }
     }
 
     @Test fun connectMoreOptionsPassword() = with(rule) {
         shot("wizard-1-more") {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                StepBar(0)
-                ConnectStep(form.copy(port = "2222", jump = "ops@gate.example", auth = AuthMode.Password), {}, true, {}, pub, Reach.Unreachable("No answer"), null, false, {}, {}, false)
+            Column(Modifier.fillMaxSize()) {
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                    StepBar(0)
+                    ConnectStep(form.copy(port = "2222", jump = "ops@gate.example", auth = AuthMode.Password), {}, true, {}, pub, Reach.Unreachable("No answer"), null, false, {}, false)
+                }
+                ConnectBar(null, canCopy = false, canContinue = true, onCopy = {}, onContinue = {})
             }
         }
     }

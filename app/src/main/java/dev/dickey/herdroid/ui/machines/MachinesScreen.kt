@@ -37,6 +37,11 @@ import dev.dickey.herdroid.ui.Format
 import dev.dickey.herdroid.ui.components.EmptyState
 import dev.dickey.herdroid.ui.components.IconAction
 import dev.dickey.herdroid.ui.components.ScreenHeader
+import dev.dickey.herdroid.ui.components.TextAction
+import dev.dickey.herdroid.ui.theme.Raised
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import dev.dickey.herdroid.ui.settings.PillButton
 import dev.dickey.herdroid.ui.theme.AccentText
 import dev.dickey.herdroid.ui.theme.Error
@@ -51,49 +56,38 @@ import dev.dickey.herdroid.ui.theme.Warning
 @Composable
 fun linkColor(s: LinkState?) = when (s) {
     LinkState.Connected -> Success
-    LinkState.NeedsTrust, LinkState.KeyChanged, LinkState.AuthFailed, LinkState.Failed -> Error
-    LinkState.Reconnecting -> Warning
+    LinkState.KeyChanged, LinkState.AuthFailed, LinkState.Failed -> Error
+    LinkState.NeedsTrust -> Warning   // a question for the user: the only amber on this screen's dots
     else -> TextMuted
 }
 
 /** A key-auth machine that refused the sign-in: the key is most likely not installed on it yet. */
 fun needsKeyInstall(m: Machine, st: MachineStatus?): Boolean = !m.demo && m.auth == AuthMode.Key && st?.state == LinkState.AuthFailed
 
-/** "Server: Herdr TUI · Change", and when the chosen server is silent but the other answers, a one-tap switch. */
+/** The inset tonal strip at the bottom of a card: a small amber icon, one sentence in secondary text, and the button that fixes it (two buttons go on their own line). */
 @Composable
-private fun ServerLine(m: Machine, st: MachineStatus?, suggestion: BackendKind?, onChange: () -> Unit, onUse: (BackendKind) -> Unit) {
-    val shown = st?.kind ?: m.server
-    Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp)) {
-        Row(Modifier.clickable(onClick = onChange).defaultMinSize(minHeight = 44.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Server: " + shown.label, color = TextSecondary, fontSize = 13.sp)
-            Text(" · Change", color = AccentText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+private fun IssueStrip(text: String, stacked: Boolean = false, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
+    Column(Modifier.padding(top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Raised).padding(start = 12.dp, top = 4.dp, bottom = 4.dp, end = 4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.Icon(HerdroidIcons.Alert, null, tint = Warning, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(text, color = TextSecondary, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
+            if (!stacked) content()
         }
-        if (suggestion != null) {
-            Text(m.server.label + " is not answering, but " + suggestion.label + " is.", color = Warning, fontSize = 13.sp, lineHeight = 18.sp)
-            Text("Use " + suggestion.label + " instead", color = AccentText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { onUse(suggestion) }.defaultMinSize(minHeight = 44.dp).padding(vertical = 12.dp))
-        }
+        if (stacked) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, content = content)
     }
 }
 
-/** Under a refused machine: what to do (install the key), a button that copies the command, and Retry. */
+/** "herdr-core + TUI" with a chevron: tap to open the server sheet. */
 @Composable
-private fun KeyInstallStep(onCopy: () -> Unit, onRetry: () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 6.dp)) {
-        Text("This phone's key is not on the machine yet. Run the copied command there once, then tap Retry.", color = TextSecondary, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 8.dp))
-        Row(Modifier.padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Copy command", color = AccentText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable(onClick = onCopy).defaultMinSize(minHeight = 44.dp).padding(vertical = 12.dp, horizontal = 4.dp))
-            Text("Retry", color = AccentText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable(onClick = onRetry).defaultMinSize(minHeight = 44.dp).padding(vertical = 12.dp, horizontal = 12.dp))
-        }
-    }
-}
-
-/** Under a machine whose programs stop at the last logout: the one command that fixes it, copyable. */
-@Composable
-private fun LogoutWarning(command: String, onCopy: (String) -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 6.dp)) {
-        Text("Sessions stop when the last login ends. Run this on the machine once to keep them running.", color = Warning, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 8.dp))
-        Text(command, color = TextPrimary, fontSize = 12.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.padding(top = 4.dp))
-        Text("Copy command", color = AccentText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { onCopy(command) }.defaultMinSize(minHeight = 44.dp).padding(vertical = 12.dp, horizontal = 4.dp))
+private fun ServerRow(label: String, onChange: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().defaultMinSize(minHeight = 40.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onChange)
+            .semantics { contentDescription = "Server: $label. Change"; role = androidx.compose.ui.semantics.Role.Button },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, color = TextSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        androidx.compose.material3.Icon(HerdroidIcons.ChevronRight, null, tint = TextMuted, modifier = Modifier.padding(start = 2.dp).size(16.dp))
     }
 }
 
@@ -116,6 +110,8 @@ fun MachinesContent(
     /** The other server that still answers, for a machine whose chosen one does not: a one-tap switch. */
     suggest: Map<String, BackendKind> = emptyMap(),
     onUse: (Machine, BackendKind) -> Unit = { _, _ -> },
+    /** Pull down = retry every machine now. Null = no pull-to-refresh. */
+    onRefresh: (() -> Unit)? = null,
 ) {
     Column(Modifier.fillMaxSize()) {
         ScreenHeader("Machines") { IconAction(HerdroidIcons.Plus, "Add a machine", onClick = onAdd) }
@@ -126,35 +122,35 @@ fun MachinesContent(
                 }
             }
         } else {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            dev.dickey.herdroid.ui.agents.PullRefresh(onRefresh) { LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(machines, key = { it.id }) { m ->
                     val st = status[m.id]
-                    Column {
-                    Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Surface).clickable { onOpen(m) }.padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(m.name, color = TextPrimary, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(if (m.demo) "Demo data" else m.target + (st?.kind?.let { " · ${it.label}" } ?: ""), color = TextSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Spacer(Modifier.height(6.dp))
+                    val suggestion = suggest[m.id]
+                    val shown = st?.kind ?: m.server
+                    // One card per machine: name and link state, who it is, which server it speaks to, and any problem as a strip inside.
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Surface).padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 8.dp)) {
+                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { onOpen(m) }) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.size(8.dp).clip(CircleShape).background(linkColor(st?.state)))
+                                Text(m.name, color = TextPrimary, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                                 Spacer(Modifier.width(8.dp))
-                                Text(Format.linkLabel(st), color = TextSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Box(Modifier.size(8.dp).clip(CircleShape).background(linkColor(st?.state)))
+                                val note = Format.linkNote(st)
+                                if (note.isNotEmpty()) Text(note, color = TextSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 8.dp).weight(1f, fill = false))
                             }
+                            Text(if (m.demo) "Demo data" else m.target, color = TextSecondary, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        androidx.compose.material3.Icon(HerdroidIcons.ChevronRight, null, tint = TextMuted, modifier = Modifier.size(20.dp))
-                    }
-                    if (!m.demo) ServerLine(m, st, suggest[m.id], { onChangeServer(m) }, { k -> onUse(m, k) })
-                    if (needsKeyInstall(m, st)) KeyInstallStep({ onCopyAuthorize() }, { onRetry(m) })
-                    else if (st?.state == LinkState.Connected && st.logoutFix != null) LogoutWarning(st.logoutFix, onCopyText)
+                        if (!m.demo) ServerRow(shown.label) { onChangeServer(m) } else Spacer(Modifier.height(8.dp))
+                        if (suggestion != null) IssueStrip(m.server.label + " isn't answering.") { TextAction("Use " + suggestion.label) { onUse(m, suggestion) } }
+                        if (needsKeyInstall(m, st)) IssueStrip("This phone's key isn't on the machine yet.", stacked = true) {
+                            TextAction("Copy command") { onCopyAuthorize() }
+                            TextAction("Retry") { onRetry(m) }
+                        } else if (st?.state == LinkState.Connected && st.logoutFix != null) IssueStrip("Sessions stop when you log out.") { TextAction("Copy fix") { onCopyText(st.logoutFix) } }
                     }
                 }
                 if (onExitDemo != null) item {
-                    Text("Exit demo", color = AccentText, fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.fillMaxWidth().clickable(onClick = onExitDemo).padding(vertical = 16.dp, horizontal = 8.dp))
+                    TextAction("Exit demo", Modifier.fillMaxWidth(), onClick = onExitDemo)
                 }
-            }
+            } }
         }
     }
 }

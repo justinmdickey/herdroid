@@ -40,6 +40,9 @@ class FormatTest {
         assertEquals("Connected · 14 ms", Format.linkLabel(MachineStatus(LinkState.Connected, latencyMs = 14)))
         assertEquals("Reconnecting · dropped", Format.linkLabel(MachineStatus(LinkState.Reconnecting, detail = "dropped")))
         assertEquals("Trust this host", Format.linkLabel(MachineStatus(LinkState.NeedsTrust)))
+        assertEquals("", Format.linkNote(MachineStatus(LinkState.Connected, latencyMs = 149)))
+        assertEquals("150 ms", Format.linkNote(MachineStatus(LinkState.Connected, latencyMs = 150)))
+        assertEquals("Reconnecting", Format.linkNote(MachineStatus(LinkState.Reconnecting)))
     }
 
     @Test fun `the remote command runs under sh with no quote that could break the wrapper`() {

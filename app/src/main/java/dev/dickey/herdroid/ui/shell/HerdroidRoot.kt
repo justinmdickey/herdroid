@@ -317,6 +317,7 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
                         }
                     },
                     onAdd = { pushed = "machine:new" },
+                    onRefresh = { scope.launch { c.connections.retryNow() } },
                     onChangeServer = { serverFor = it },
                     suggest = suggest, onUse = { m, k -> suggest.remove(m.id); scope.launch { c.machines.save(m.copy(server = k)) } },
                     onRetry = { m -> c.connections.reconnect(m.id) },

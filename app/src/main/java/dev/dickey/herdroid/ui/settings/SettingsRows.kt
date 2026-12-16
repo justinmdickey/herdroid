@@ -390,6 +390,20 @@ fun PillButton(text: String, enabled: Boolean = true, onClick: () -> Unit) {
     }
 }
 
+/** [PillButton]'s quiet twin: the same 34 dp pill in a 48 dp target and the same width, outlined, with accent text. */
+@Composable
+fun OutlinePillButton(text: String, enabled: Boolean = true, onClick: () -> Unit) {
+    Box(Modifier.fillMaxWidth().heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.fillMaxWidth().height(34.dp).clip(RoundedCornerShape(17.dp)).border(1.dp, Track, RoundedCornerShape(17.dp))
+                .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(text, color = if (enabled) AccentText else TextMuted, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        }
+    }
+}
+
 /** Accent thumb and active track, a quiet inactive track: never stock Material purple. */
 @Composable
 fun herdroidSliderColors() = SliderDefaults.colors(

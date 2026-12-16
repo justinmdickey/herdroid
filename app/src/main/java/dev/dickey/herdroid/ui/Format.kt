@@ -59,6 +59,13 @@ object Format {
         AgentState.None -> "No status"
     }
 
+    /** What the machine card says beside its state dot: nothing while connected and fast, the latency once it is 150 ms or more, else the state in words. */
+    fun linkNote(s: MachineStatus?): String = when {
+        s?.state == LinkState.Connected -> s.latencyMs?.takeIf { it >= 150 }?.let { "$it ms" }.orEmpty()
+        s?.state == LinkState.Reconnecting -> "Reconnecting"   // the reason is in Settings > Diagnostics; it does not fit a card line
+        else -> linkLabel(s)
+    }
+
     fun linkLabel(s: MachineStatus?): String = when (s?.state) {
         null -> "Starting"
         LinkState.Connecting -> "Connecting"
