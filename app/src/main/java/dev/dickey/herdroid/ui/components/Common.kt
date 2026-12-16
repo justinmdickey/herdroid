@@ -94,9 +94,9 @@ fun ScreenHeader(title: String, subtitle: String? = null, onBack: (() -> Unit)? 
 
 /** A small outlined key/button: used by the quick keys row. */
 @Composable
-fun KeyChip(label: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
+fun KeyChip(label: String, modifier: Modifier = Modifier, enabled: Boolean = true, minHeight: androidx.compose.ui.unit.Dp = 40.dp, onClick: () -> Unit) {
     Box(
-        modifier.defaultMinSize(minWidth = 44.dp, minHeight = 40.dp).clip(RoundedCornerShape(10.dp)).border(1.dp, Track, RoundedCornerShape(10.dp))
+        modifier.defaultMinSize(minWidth = 44.dp, minHeight = minHeight).clip(RoundedCornerShape(10.dp)).border(1.dp, Track, RoundedCornerShape(10.dp))
             .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier)
             .semantics { role = Role.Button }.padding(horizontal = 12.dp),
         contentAlignment = Alignment.Center,

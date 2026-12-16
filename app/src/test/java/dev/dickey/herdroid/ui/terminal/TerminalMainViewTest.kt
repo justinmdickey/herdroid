@@ -61,8 +61,24 @@ class TerminalMainViewTest {
     @Test fun `the agent screen is one tap away`() {
         var opened = 0
         rule.setContent { TerminalContent(ui(blocked()), TerminalCallbacks(onAgentScreen = { opened++ })) {} }
-        rule.onNodeWithContentDescriptionCompat("Agent screen").performClick()
+        rule.onNodeWithContentDescriptionCompat("More").performClick()
+        rule.onNodeWithText("Text view").performClick()
         assertEquals(1, opened)
+    }
+
+    @Test fun `text size lives in the overflow and steps the size`() {
+        var larger = 0
+        rule.setContent { TerminalContent(ui(blocked()), TerminalCallbacks(onLarger = { larger++ })) {} }
+        rule.onNodeWithContentDescriptionCompat("More").performClick()
+        rule.onNodeWithText("Text size").performClick()
+        rule.onNodeWithText("A+").performClick()
+        assertEquals(1, larger)
+    }
+
+    @Test fun `a plain shell has no status row`() {
+        rule.setContent { TerminalContent(ui(Agent(machineId = "m1", id = "t9", name = "~", app = "bash", live = true)), TerminalCallbacks()) {} }
+        assertTrue(runCatching { rule.onNodeWithText("Idle").assertExists() }.isFailure)
+        assertTrue(runCatching { rule.onNodeWithText("Approve").assertExists() }.isFailure)
     }
 }
 

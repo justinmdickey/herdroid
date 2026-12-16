@@ -10,12 +10,15 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.ui.composed
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import kotlinx.coroutines.withTimeoutOrNull
@@ -114,22 +117,33 @@ fun TerminalContent(ui: TerminalUi, cb: TerminalCallbacks, terminal: @Composable
     Column(Modifier.fillMaxSize().background(Background)) {
         var menu by remember { mutableStateOf(false) }
         var askControl by remember { mutableStateOf(false) }
+        var sizeDialog by remember { mutableStateOf(false) }
         ScreenHeader(ui.title, ui.subtitle, onBack = cb.onBack, leading = ui.agent?.let { a -> { AgentLogo(a, size = 36.dp) } }) {
-            if (ui.viewOnly) WatchingChip(cb.onTakeControl)
-            Text("A−", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable(onClick = cb.onSmaller).defaultMinSize(minWidth = 40.dp, minHeight = 48.dp).padding(top = 12.dp))
-            Text("A+", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable(onClick = cb.onLarger).defaultMinSize(minWidth = 40.dp, minHeight = 48.dp).padding(top = 12.dp))
-            if (ui.canCopy) IconAction(HerdroidIcons.Copy, "Copy selection", onClick = cb.onCopy)
-            cb.onAgentScreen?.let { IconAction(HerdroidIcons.Text, "Agent screen", onClick = it) }
-            if (ui.canSwitch) Box {
+            Box {
                 IconAction(HerdroidIcons.More, "More", onClick = { menu = true })
                 androidx.compose.material3.DropdownMenu(menu, { menu = false }, containerColor = Raised) {
-                    androidx.compose.material3.DropdownMenuItem(
+                    androidx.compose.material3.DropdownMenuItem(text = { Text("Text size", color = TextPrimary) }, onClick = { menu = false; sizeDialog = true })
+                    if (ui.canCopy) androidx.compose.material3.DropdownMenuItem(text = { Text("Copy selection", color = TextPrimary) }, onClick = { menu = false; cb.onCopy() })
+                    cb.onAgentScreen?.let { open -> androidx.compose.material3.DropdownMenuItem(text = { Text("Text view", color = TextPrimary) }, onClick = { menu = false; open() }) }
+                    if (ui.canSwitch) androidx.compose.material3.DropdownMenuItem(
                         text = { Text(if (ui.viewOnly) "Take control" else "Watch only", color = TextPrimary) },
                         onClick = { menu = false; if (ui.viewOnly) cb.onTakeControl() else cb.onViewOnly() },
                     )
                 }
             }
         }
+        if (sizeDialog) androidx.compose.material3.AlertDialog(
+            onDismissRequest = { sizeDialog = false }, containerColor = Raised,
+            title = { Text("Text size", color = TextPrimary) },
+            text = {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    KeyChip("A\u2212", Modifier.defaultMinSize(minWidth = 56.dp, minHeight = 48.dp)) { cb.onSmaller() }
+                    Text("${ui.fontSp} sp", color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                    KeyChip("A+", Modifier.defaultMinSize(minWidth = 56.dp, minHeight = 48.dp)) { cb.onLarger() }
+                }
+            },
+            confirmButton = { Text("Done", color = AccentText, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { sizeDialog = false }.padding(12.dp)) },
+        )
         if (askControl) androidx.compose.material3.AlertDialog(
             onDismissRequest = { askControl = false }, containerColor = Raised,
             title = { Text("Take control?", color = TextPrimary) },
@@ -137,9 +151,12 @@ fun TerminalContent(ui: TerminalUi, cb: TerminalCallbacks, terminal: @Composable
             confirmButton = { Text("Take control", color = AccentText, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { askControl = false; cb.onTakeControl() }.padding(12.dp)) },
             dismissButton = { Text("Keep watching", color = TextSecondary, modifier = Modifier.clickable { askControl = false }.padding(12.dp)) },
         )
-        ui.agent?.takeIf { !Format.isPlainShell(it) }?.let { AgentStrip(it, ui.state == TermState.Live, ui.hasDraft, ui.composer != null, cb) }
+        val watching: (@Composable () -> Unit)? = if (ui.viewOnly) ({ WatchingChip(cb.onTakeControl) }) else null
+        val strip = ui.agent?.takeIf { !Format.isPlainShell(it) }
+        if (strip != null) AgentStrip(strip, ui.state == TermState.Live, ui.hasDraft, ui.composer != null, cb, watching)
+        else if (watching != null) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) { watching() }
         Box(
-            Modifier.weight(1f).fillMaxWidth().background(Color(TerminalPalette.BACKGROUND)).padding(horizontal = 8.dp).pointerInput(ui.viewOnly) {
+            Modifier.weight(1f).fillMaxWidth().background(Color(TerminalPalette.BACKGROUND)).padding(horizontal = 8.dp).pinchToZoom(cb.onSmaller, cb.onLarger).pointerInput(ui.viewOnly) {
                 // Watching: a tap offers to take control. Looks at the tap without consuming it, so scrolling and selecting still work.
                 if (ui.viewOnly) awaitPointerEventScope { while (true) {
                     val down = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.pressed } ?: continue
@@ -149,6 +166,7 @@ fun TerminalContent(ui: TerminalUi, cb: TerminalCallbacks, terminal: @Composable
             },
         ) {
             terminal()
+            SizePill(ui.fontSp, Modifier.align(Alignment.TopCenter).padding(top = 12.dp))
             if (ui.scrolledUp) Text(
                 "Jump to bottom", color = OnAccent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp).clip(RoundedCornerShape(20.dp)).background(Accent)
@@ -173,17 +191,18 @@ fun TerminalContent(ui: TerminalUi, cb: TerminalCallbacks, terminal: @Composable
         ui.agent?.takeIf { it.state == AgentState.Blocked && it.kind == BlockedKind.Permission }?.let { a ->
             dev.dickey.herdroid.ui.components.AskBar(a.message.ifBlank { a.task }, ui.state == TermState.Live, cb.onApprove, cb.onDeny)
         }
-        if (ui.composer?.keysShown != false) Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
+        val keyRow: @Composable () -> Unit = {
             ExtraKey.entries.forEach { k ->
-                if (k == ExtraKey.Ctrl) CtrlChip(ui.ctrlOn) { cb.onKey(k) } else KeyChip(k.label, enabled = ui.state == TermState.Live && !ui.viewOnly) { cb.onKey(k) }
+                if (k == ExtraKey.Ctrl) CtrlChip(ui.ctrlOn) { cb.onKey(k) } else KeyChip(k.label, enabled = ui.state == TermState.Live && !ui.viewOnly, minHeight = 36.dp) { cb.onKey(k) }
             }
         }
+        if (ui.composer == null) Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) { keyRow() }
         ui.composer?.let { c ->
             Box {
-                Composer(c, cb.composer)
+                Composer(c, cb.composer, keys = keyRow)
                 if (ui.viewOnly) Box(Modifier.matchParentSize().clickable { askControl = true })
             }
         }
@@ -194,19 +213,19 @@ fun TerminalContent(ui: TerminalUi, cb: TerminalCallbacks, terminal: @Composable
 @Composable
 internal fun WatchingChip(onClick: () -> Unit) {
     Row(
-        Modifier.padding(end = 4.dp).defaultMinSize(minHeight = 40.dp).clip(RoundedCornerShape(20.dp)).background(Raised)
-            .clickable(onClick = onClick).semantics { contentDescription = "Watching, tap to take control"; role = Role.Button }.padding(horizontal = 12.dp),
+        Modifier.height(28.dp).clip(RoundedCornerShape(14.dp)).background(Raised)
+            .clickable(onClick = onClick).semantics { contentDescription = "Watching, tap to take control"; role = Role.Button }.padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        androidx.compose.material3.Icon(HerdroidIcons.Eye, null, tint = AccentText, modifier = Modifier.size(16.dp))
-        Text("Watching", color = AccentText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+        androidx.compose.material3.Icon(HerdroidIcons.Eye, null, tint = AccentText, modifier = Modifier.size(14.dp))
+        Text("Watching", color = AccentText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
     }
 }
 
 @Composable
 private fun CtrlChip(on: Boolean, onClick: () -> Unit) {
     Box(
-        Modifier.defaultMinSize(minWidth = 44.dp, minHeight = 40.dp).clip(RoundedCornerShape(10.dp))
+        Modifier.defaultMinSize(minWidth = 44.dp, minHeight = 36.dp).clip(RoundedCornerShape(10.dp))
             .then(if (on) Modifier.background(Accent) else Modifier.border(1.dp, Track, RoundedCornerShape(10.dp)))
             .clickable(onClick = onClick).padding(horizontal = 12.dp),
         contentAlignment = Alignment.Center,
@@ -231,16 +250,64 @@ private fun Status(text: String, action: (() -> Unit)?, modifier: Modifier, erro
 
 /** What the agent is doing and, when it asks for permission, Approve and Deny: the strip that makes the terminal the main view. */
 @Composable
-private fun AgentStrip(a: dev.dickey.herdroid.backend.Agent, connected: Boolean, hasDraft: Boolean, hasComposer: Boolean, cb: TerminalCallbacks) {
+private fun AgentStrip(a: dev.dickey.herdroid.backend.Agent, connected: Boolean, hasDraft: Boolean, hasComposer: Boolean, cb: TerminalCallbacks, watching: (@Composable () -> Unit)? = null) {
     val body = Format.taskLine(if (asksPermission(a)) a.task else if (a.state == AgentState.Blocked || a.state == AgentState.Error) a.message.ifBlank { a.task } else a.task)
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             StatePill(Format.stateLabel(a), stateColor(a.state))
+            watching?.invoke()
             if (body.isNotBlank()) Text(body, color = TextPrimary, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 2, modifier = Modifier.weight(1f)) else Spacer(Modifier.weight(1f))
             if (!hasComposer) Text(
                 if (hasDraft) "Reply (draft)" else "Reply", color = if (connected) AccentText else TextMuted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.then(if (connected) Modifier.clickable(onClick = cb.onCompose) else Modifier).defaultMinSize(minHeight = 40.dp).padding(start = 4.dp).padding(vertical = 10.dp),
             )
+        }
+    }
+}
+
+/** "12 sp" for a second after the text size changes (pinch, the Text size dialog), then gone. Not shown on first composition. */
+@Composable
+private fun SizePill(sp: Int, modifier: Modifier) {
+    var shown by remember { mutableStateOf(false) }
+    var first by remember { mutableStateOf(true) }
+    androidx.compose.runtime.LaunchedEffect(sp) {
+        if (first) { first = false; return@LaunchedEffect }
+        shown = true; kotlinx.coroutines.delay(1100); shown = false
+    }
+    androidx.compose.animation.AnimatedVisibility(shown, modifier, enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut()) {
+        Text(
+            "$sp sp", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(Raised).padding(horizontal = 14.dp, vertical = 6.dp),
+        )
+    }
+}
+
+/** How much a two-finger pinch must grow or shrink before the text size moves one step. */
+internal const val PINCH_STEP = 1.12f
+
+/**
+ * Pinch the terminal to change its text size one point at a time, with a tick per step. Looks at the events before the terminal does and
+ * takes them only while two fingers are down, so one-finger scrolling and selecting are untouched.
+ */
+internal fun Modifier.pinchToZoom(smaller: () -> Unit, larger: () -> Unit): Modifier = composed {
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val onSmaller by androidx.compose.runtime.rememberUpdatedState(smaller)
+    val onLarger by androidx.compose.runtime.rememberUpdatedState(larger)
+    pointerInput(Unit) {
+        awaitPointerEventScope {
+            var zoom = 1f
+            while (true) {
+                val ev = awaitPointerEvent(PointerEventPass.Initial)
+                val down = ev.changes.filter { it.pressed }
+                if (down.size < 2) { zoom = 1f; continue }
+                val moved = ev.calculateZoom()
+                if (moved != 1f) {
+                    zoom *= moved
+                    while (zoom >= PINCH_STEP) { zoom /= PINCH_STEP; onLarger(); haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick) }
+                    while (zoom <= 1f / PINCH_STEP) { zoom *= PINCH_STEP; onSmaller(); haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick) }
+                }
+                ev.changes.forEach { it.consume() }
+            }
         }
     }
 }

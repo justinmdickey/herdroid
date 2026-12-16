@@ -13,6 +13,9 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -116,7 +119,9 @@ class ComposerCallbacks(
  * make room and the keyboard lifts both.
  */
 @Composable
-fun Composer(ui: ComposerUi, cb: ComposerCallbacks) {
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+fun Composer(ui: ComposerUi, cb: ComposerCallbacks, keys: (@Composable () -> Unit)? = null) {
+    val imeOpen = WindowInsets.isImeVisible
     val focus = remember { FocusRequester() }
     // The field is disabled until the new terminal has connected, and a disabled field cannot take focus: wait for it (a hop with the
     // keyboard up used to lose the keyboard because the request came while the next agent was still connecting).
@@ -134,8 +139,9 @@ fun Composer(ui: ComposerUi, cb: ComposerCallbacks) {
         if (ui.notice != null) dev.dickey.herdroid.ui.components.NoticeStrip(ui.notice, ui.needsForce, cb.onSendAnyway, cb.onDismissNotice, Modifier.padding(bottom = 2.dp))
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Raised).border(1.dp, Track, RoundedCornerShape(22.dp))) {
             if (ui.typeInTerminal) TypingBar(cb.onToggleTyping) else {
-            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, top = 6.dp), verticalAlignment = Alignment.Bottom) {
-                Box(Modifier.weight(1f).heightIn(min = 40.dp).padding(vertical = 9.dp), contentAlignment = Alignment.CenterStart) {
+            Row(Modifier.fillMaxWidth().padding(start = if (cb.attachSlot != null) 4.dp else 16.dp, end = 6.dp, top = 6.dp), verticalAlignment = Alignment.Bottom) {
+                cb.attachSlot?.invoke()
+                Box(Modifier.weight(1f).heightIn(min = 40.dp).padding(vertical = 9.dp).padding(start = if (cb.attachSlot != null) 4.dp else 0.dp), contentAlignment = Alignment.CenterStart) {
                     if (ui.draft.isEmpty()) Text("Message agent", color = TextMuted, fontSize = 15.sp)
                     BasicTextField(
                         value = ui.draft, onValueChange = cb.onDraft, enabled = ui.connected,
@@ -147,19 +153,33 @@ fun Composer(ui: ComposerUi, cb: ComposerCallbacks) {
                 cb.micSlot?.invoke()
                 ActionButton(composerAction(ui.draft, ui.working), ui.connected && !ui.sending, cb)
             }
-            Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                cb.attachSlot?.invoke()
-                TypeToggle(cb.onToggleTyping)
-                ToggleText("Keys", "Quick keys", ui.keysShown, cb.onToggleKeys)
-            }
-        
+            Spacer(Modifier.height(4.dp))
             }
         }
-        if (ui.chips.size > 1) Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        // One 36 dp strip: the two switches as icons, then the quick keys when they are on.
+        Row(Modifier.fillMaxWidth().height(36.dp).padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            StripIcon(HerdroidIcons.Keyboard, "Type in terminal", ui.typeInTerminal, cb.onToggleTyping)
+            StripIcon(HerdroidIcons.Keys, "Quick keys", ui.keysShown, cb.onToggleKeys)
+            if (ui.keysShown && keys != null) {
+                Spacer(Modifier.width(4.dp))
+                Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) { keys() }
+            }
+        }
+        if (ui.chips.size > 1 && !imeOpen) Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) { ui.chips.forEach { AgentChip(it, it.ref == ui.current, cb.onHop) } }
     }
+}
+
+/** A 36 dp icon switch in the strip under the field; accent when on. */
+@Composable
+private fun StripIcon(icon: ImageVector, desc: String, on: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).then(if (on) Modifier.background(Raised) else Modifier).clickable(onClick = onClick)
+            .semantics { contentDescription = desc; role = Role.Button },
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, null, tint = if (on) AccentText else TextSecondary, modifier = Modifier.size(20.dp)) }
 }
 
 @Composable
@@ -220,18 +240,20 @@ private fun ToggleText(label: String, desc: String, on: Boolean, onClick: () -> 
     }
 }
 
-/** A coloured status dot and the agent's name; the open session is outlined. */
+/** A coloured status dot and the agent's name, 40 dp tall inside a 48 dp touch target; the open session is outlined. */
 @Composable
 private fun AgentChip(row: AgentRow, current: Boolean, onHop: (AgentRef) -> Unit) {
     val a = row.agent
-    Row(
-        Modifier.heightIn(min = 36.dp).clip(RoundedCornerShape(18.dp))
-            .then(if (current) Modifier.background(Raised).border(1.dp, Accent, RoundedCornerShape(18.dp)) else Modifier.border(1.dp, Track, RoundedCornerShape(18.dp)))
-            .clickable { onHop(row.ref) }.semantics { role = Role.Button }.padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.size(8.dp).clip(CircleShape).background(stateColor(a.state)))
-        Spacer(Modifier.width(8.dp))
-        Text(a.name, color = if (current) TextPrimary else TextSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 140.dp))
+    Box(Modifier.heightIn(min = 48.dp).clickable { onHop(row.ref) }.semantics { role = Role.Button }, contentAlignment = Alignment.Center) {
+        Row(
+            Modifier.height(40.dp).clip(RoundedCornerShape(20.dp))
+                .then(if (current) Modifier.background(Raised).border(1.dp, Accent, RoundedCornerShape(20.dp)) else Modifier.border(1.dp, Track, RoundedCornerShape(20.dp)))
+                .padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(8.dp).clip(CircleShape).background(stateColor(a.state)))
+            Spacer(Modifier.width(8.dp))
+            Text(dev.dickey.herdroid.ui.Format.displayName(a), color = if (current) TextPrimary else TextSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 140.dp))
+        }
     }
 }

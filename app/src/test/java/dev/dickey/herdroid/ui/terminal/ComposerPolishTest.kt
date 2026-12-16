@@ -75,10 +75,9 @@ class ComposerPolishTest {
         assertEquals(1, toggles)
     }
 
-    @Test fun `the type toggle is labelled and the full-height editor button is gone`() {
+    @Test fun `the type toggle is an icon with a label for accessibility and the full-height editor button is gone`() {
         var toggles = 0
         rule.setContent { Composer(ComposerUi(), ComposerCallbacks(onToggleTyping = { toggles++ })) }
-        rule.onNodeWithText("Type in terminal").assertExists()
         rule.onNode(hasContentDescription("Type in terminal")).performClick()
         assertEquals(1, toggles)
         rule.onNode(hasContentDescription("Open the full-height editor")).assertDoesNotExist()
