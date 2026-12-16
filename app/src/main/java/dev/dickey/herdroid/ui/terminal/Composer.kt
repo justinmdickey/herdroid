@@ -24,8 +24,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.focus.FocusRequester
+import kotlinx.coroutines.delay
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.Alignment
@@ -102,6 +106,8 @@ class ComposerCallbacks(
     val onFocusChange: (Boolean) -> Unit = {},
     /** An extra button inside the field row (the microphone), null = none. */
     val micSlot: (@Composable () -> Unit)? = null,
+    /** The paperclip in the row under the field (attach a photo or file), null = none. */
+    val attachSlot: (@Composable () -> Unit)? = null,
 )
 
 /**
@@ -112,7 +118,18 @@ class ComposerCallbacks(
 @Composable
 fun Composer(ui: ComposerUi, cb: ComposerCallbacks) {
     val focus = remember { FocusRequester() }
-    LaunchedEffect(ui.focusOnOpen) { if (ui.focusOnOpen) runCatching { focus.requestFocus() } }
+    // The field is disabled until the new terminal has connected, and a disabled field cannot take focus: wait for it (a hop with the
+    // keyboard up used to lose the keyboard because the request came while the next agent was still connecting).
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    var focusDone by remember { mutableStateOf(false) }
+    LaunchedEffect(ui.focusOnOpen, ui.connected, ui.typeInTerminal) {
+        if (ui.focusOnOpen && ui.connected && !ui.typeInTerminal && !focusDone) {
+            repeat(15) {
+                if (runCatching { focus.requestFocus() }.isSuccess) { focusDone = true; keyboard?.show(); return@LaunchedEffect }
+                delay(60)
+            }
+        }
+    }
     Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp).padding(top = 4.dp, bottom = 4.dp)) {
         if (ui.notice != null) Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(ui.notice, color = if (ui.needsForce) Warning else Error, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.weight(1f))
@@ -135,6 +152,7 @@ fun Composer(ui: ComposerUi, cb: ComposerCallbacks) {
                 ActionButton(composerAction(ui.draft, ui.working), ui.connected && !ui.sending, cb)
             }
             Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                cb.attachSlot?.invoke()
                 TypeToggle(cb.onToggleTyping)
                 ToggleText("Keys", "Quick keys", ui.keysShown, cb.onToggleKeys)
             }

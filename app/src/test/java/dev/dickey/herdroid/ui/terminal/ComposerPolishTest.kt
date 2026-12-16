@@ -10,6 +10,8 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -28,6 +30,16 @@ class ComposerPolishTest {
     @Test fun `a composer opened by a hop with the keyboard up takes focus`() {
         rule.setContent { Composer(ComposerUi(focusOnOpen = true), ComposerCallbacks()) }
         rule.waitForIdle()
+        rule.onNode(field).assertIsFocused()
+    }
+
+    @Test fun `a hop to an agent that is still connecting takes focus once it connects`() {
+        var connected by androidx.compose.runtime.mutableStateOf(false)
+        rule.setContent { Composer(ComposerUi(focusOnOpen = true, connected = connected), ComposerCallbacks()) }
+        rule.waitForIdle()
+        connected = true
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(200)
         rule.onNode(field).assertIsFocused()
     }
 
