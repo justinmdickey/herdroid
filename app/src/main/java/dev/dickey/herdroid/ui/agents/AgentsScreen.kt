@@ -379,7 +379,7 @@ private fun SwipeToEnd(row: AgentRow, onEnd: ((AgentRow) -> Unit)?, actions: Row
             if (v == androidx.compose.material3.SwipeToDismissBoxValue.EndToStart) {
                 haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
                 onEnd(row); true
-            } else v == androidx.compose.material3.SwipeToDismissBoxValue.StartToEnd && canApprove
+            } else v == androidx.compose.material3.SwipeToDismissBoxValue.StartToEnd && actions != null && canApprove
         },
         positionalThreshold = { it * 0.4f },
     )
@@ -393,7 +393,7 @@ private fun SwipeToEnd(row: AgentRow, onEnd: ((AgentRow) -> Unit)?, actions: Row
     }
     androidx.compose.material3.SwipeToDismissBox(
         state = state,
-        enableDismissFromStartToEnd = canApprove,
+        enableDismissFromStartToEnd = actions != null,   // stays on while the row's state changes under the finger: dropping an anchor mid-drag crashes
         backgroundContent = {
             val active = state.dismissDirection == androidx.compose.material3.SwipeToDismissBoxValue.EndToStart
             val approving = canApprove && state.dismissDirection == androidx.compose.material3.SwipeToDismissBoxValue.StartToEnd

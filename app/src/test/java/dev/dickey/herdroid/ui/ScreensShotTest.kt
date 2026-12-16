@@ -124,6 +124,17 @@ class ScreensShotTest {
         s.after(AgentRef("demo-a", "t1")); s.dismiss()
     }
 
+    /** The row stops asking for approval the moment it is approved: its swipe anchor must not vanish under the finger (it crashed on the emulator). */
+    @Test fun swipeApproveSurvivesTheRowChangingState() { with(rule) {
+        var rows by androidx.compose.runtime.mutableStateOf(demoRows())
+        var approved = 0
+        setContent { dev.dickey.herdroid.ui.theme.HerdroidTheme { AgentsContent(InboxView.of(rows, true, false), 0, now, onOpen = {}, onAddMachine = {}, onDemo = {}, onSwipeEnd = {},
+            actions = dev.dickey.herdroid.ui.agents.RowActions({ r -> approved++; rows = rows.map { if (it.ref == r.ref) it.copy(agent = it.agent.copy(state = AgentState.Working, kind = null)) else it } }, {}, {})) } }
+        onNodeWithText("api-refactor").performTouchInput { swipeRight() }
+        waitForIdle()
+        assertEquals(1, approved)
+    } }
+
     @Test fun agentsEmpty() = with(rule) {
         shot("agents-empty") { AgentsContent(InboxView.NoMachines, 0, now, onOpen = {}, onAddMachine = {}, onDemo = {}) }
     }
