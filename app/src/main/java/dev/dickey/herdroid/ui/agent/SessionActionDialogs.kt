@@ -64,7 +64,7 @@ fun SessionActionDialogs(row: AgentRow, stage: SessionStage?, onStage: (SessionS
         SessionStage.Rename -> {
             val strict = RenameRules.strictFor(c.connections.backend(ref.machineId)?.kind ?: dev.dickey.herdroid.backend.BackendKind.Core, ref.agentId, a.state != AgentState.None || a.app.isNotEmpty())
             EditDialog(
-                title = "Rename", initial = a.name, label = "Name",
+                title = "Rename", initial = a.name, label = "Name", selectAll = true,
                 note = if (strict) "Agents on the Herdr TUI use lowercase letters, digits, - and _." else null,
                 onSave = { typed ->
                     when (val r = RenameRules.check(typed, strict)) {

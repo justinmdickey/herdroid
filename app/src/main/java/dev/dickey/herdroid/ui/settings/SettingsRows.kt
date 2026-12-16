@@ -31,6 +31,11 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -276,17 +281,21 @@ fun <T> PickerDialog(title: String, options: List<T>, selected: T, label: (T) ->
 /** One field, Save / Cancel, an optional Remove. [note] is the one sentence of help. */
 @Composable
 fun EditDialog(
-    title: String, initial: String, label: String, note: String? = null, secret: Boolean = false, placeholder: String? = null,
+    title: String, initial: String, label: String, note: String? = null, secret: Boolean = false, placeholder: String? = null, selectAll: Boolean = false,
     remove: (() -> Unit)? = null, onSave: (String) -> Unit, onDismiss: () -> Unit,
 ) {
-    var text by remember { mutableStateOf(initial) }
+    // The cursor goes to the end, or the whole old text is selected so that typing replaces it (a plain String value leaves the cursor at 0).
+    var field by remember { mutableStateOf(TextFieldValue(initial, if (selectAll) TextRange(0, initial.length) else TextRange(initial.length))) }
+    val text = field.text
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     AlertDialog(
         onDismissRequest = onDismiss, containerColor = Raised, shape = RoundedCornerShape(12.dp),
         title = { Text(title, fontSize = 18.sp, fontWeight = FontWeight.Bold) },
         text = {
             Column {
                 if (note != null) Text(note, color = TextSecondary, fontSize = 14.sp, modifier = Modifier.padding(bottom = 12.dp))
-                SettingsField(text, { text = it }, label, placeholder = placeholder, secret = secret)
+                SettingsField(field, { field = it }, label, Modifier.focusRequester(focus), placeholder = placeholder, secret = secret)
             }
         },
         confirmButton = { TextButton(onClick = { onSave(text); onDismiss() }, enabled = text.isNotBlank()) { Text("Save", color = AccentText) } },
@@ -310,6 +319,27 @@ fun ConfirmDialog(title: String, text: String, confirm: String, onConfirm: () ->
     )
 }
 
+/** The same field with a [TextFieldValue], for callers that control the selection. */
+@Composable
+fun SettingsField(
+    value: TextFieldValue, onChange: (TextFieldValue) -> Unit, label: String, modifier: Modifier = Modifier, placeholder: String? = null,
+    secret: Boolean = false, keyboard: androidx.compose.foundation.text.KeyboardOptions = androidx.compose.foundation.text.KeyboardOptions.Default,
+) {
+    OutlinedTextField(
+        value = value, onValueChange = onChange, singleLine = true, label = { Text(label) },
+        placeholder = placeholder?.let { { Text(it, color = TextMuted) } },
+        visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
+        keyboardOptions = keyboard, shape = RoundedCornerShape(10.dp), colors = settingsFieldColors(),
+        modifier = modifier.fillMaxWidth().heightIn(min = 56.dp),
+    )
+}
+
+@Composable
+private fun settingsFieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedContainerColor = Surface, unfocusedContainerColor = Surface, unfocusedBorderColor = Track, focusedBorderColor = AccentText,
+    focusedLabelColor = AccentText, cursorColor = AccentText,
+)
+
 /** Outlined field: Surface fill, Track border, accent border on focus, 10 dp radius, 56 dp tall. The label is the vocabulary word only. */
 @Composable
 fun SettingsField(
@@ -321,10 +351,7 @@ fun SettingsField(
         placeholder = placeholder?.let { { Text(it, color = TextMuted) } },
         visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
         keyboardOptions = keyboard, shape = RoundedCornerShape(10.dp),
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = Surface, unfocusedContainerColor = Surface, unfocusedBorderColor = Track, focusedBorderColor = AccentText,
-            focusedLabelColor = AccentText, cursorColor = AccentText,
-        ),
+        colors = settingsFieldColors(),
         modifier = modifier.fillMaxWidth().heightIn(min = 56.dp),
     )
 }

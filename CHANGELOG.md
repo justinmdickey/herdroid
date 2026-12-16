@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Renaming a session: the old name is fully selected when the dialog opens, so typing replaces it instead of being added in front of it. The keyboard opens straight away.
+
 ## 0.2.0
 
 - "End session" and "Remove" from the list's long-press menu did nothing on a live session: the app cancelled the request the moment the confirm dialog closed. They now go through.
