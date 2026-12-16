@@ -80,6 +80,7 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)
     var typeInTerminal by rememberSaveable { mutableStateOf(false) }
     val pasteMode = remember { BracketedPaste.Mode() }
     val screenModes = remember { ScreenModes() }
+    val imagesOn by c.settings.terminalImages.collectAsState(initial = true)
     val density = androidx.compose.ui.platform.LocalDensity.current
     var selection by remember { mutableStateOf<SelectionController?>(null) }
     val holder = remember { arrayOfNulls<TerminalPump>(1) }
@@ -98,8 +99,11 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)
             onKeyboardInput = { holder[0]?.write(it) },
             onResize = { d -> holder[0]?.onSize(d.columns, d.rows) },
             onClipboardCopy = { copyToClipboard(context, it) },
+            inlineImages = TerminalImages.policy(imagesOn),
         ).also { it.applyColorScheme(TerminalPalette.ANSI, TerminalPalette.FOREGROUND, TerminalPalette.BACKGROUND) }
     }
+    // The switch in Settings applies to a terminal that is already open.
+    LaunchedEffect(imagesOn) { emulator.setInlineImages(TerminalImages.policy(imagesOn)) }
     val fontId by c.settings.terminalFont.collectAsState(initial = dev.dickey.herdroid.ui.terminal.font.FontCatalog.DEFAULT_ID)
     val symbolsTypeface = remember(fontId) { c.fonts.typeface(context, dev.dickey.herdroid.ui.terminal.font.FontCatalog.byId(fontId), symbolsFamily(context)) }
     val pump = remember {

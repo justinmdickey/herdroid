@@ -40,6 +40,7 @@ data class SettingsUi(
     val theme: ThemeMode,
     val version: String,
     val update: UpdateState,
+    val terminalImages: Boolean = true,
 )
 
 class SettingsCallbacks(
@@ -48,6 +49,7 @@ class SettingsCallbacks(
     val onAlertsDone: (Boolean) -> Unit = {},
     val onAlertsDetails: (Boolean) -> Unit = {},
     val onTerminalViewOnly: (Boolean) -> Unit = {},
+    val onTerminalImages: (Boolean) -> Unit = {},
     val onBattery: () -> Unit = {},
     val onTheme: (ThemeMode) -> Unit = {},
     val onAccent: (Int) -> Unit = {},
@@ -79,19 +81,21 @@ fun SettingsRoute(onShowKey: () -> Unit, onDiagnostics: () -> Unit = {}, onSubPa
     val alertsDone by c.settings.alertsDone.collectAsState(initial = false)
     val alertsDetails by c.settings.alertsDetails.collectAsState(initial = true)
     val viewOnly by c.settings.terminalViewOnly.collectAsState(initial = false)
+    val images by c.settings.terminalImages.collectAsState(initial = true)
     val askNotifications = rememberNotificationAsker(context)
     when (page) {
         Page.Licences -> LicencesScreen { page = Page.Root }
         Page.Voice -> VoiceSettingsRoute { page = Page.Root }
         Page.Fonts -> dev.dickey.herdroid.ui.terminal.font.TerminalFontScreen { page = Page.Root }
         Page.Root -> SettingsContent(
-            SettingsUi(showAll, alerts, alertsDone, alertsDetails, viewOnly, ThemeState.mode, BuildConfig.VERSION_NAME, update),
+            SettingsUi(showAll, alerts, alertsDone, alertsDetails, viewOnly, ThemeState.mode, BuildConfig.VERSION_NAME, update, images),
             SettingsCallbacks(
                 onShowAll = { v -> scope.launch { c.settings.setShowAll(v) } },
                 onAlerts = { v -> scope.launch { c.settings.setAlerts(v) }; if (v) askNotifications() },
                 onAlertsDone = { v -> scope.launch { c.settings.setAlertsDone(v) } },
                 onAlertsDetails = { v -> scope.launch { c.settings.setAlertsDetails(v) } },
                 onTerminalViewOnly = { v -> scope.launch { c.settings.setTerminalViewOnly(v) } },
+                onTerminalImages = { v -> scope.launch { c.settings.setTerminalImages(v) } },
                 onBattery = { runCatching { context.startActivity(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } },
                 onTheme = { m -> scope.launch { c.settings.saveTheme(m) } },
                 onAccent = { a -> scope.launch { c.settings.saveAccent(a) } },
@@ -120,6 +124,7 @@ fun SettingsContent(ui: SettingsUi, cb: SettingsCallbacks) {
             }
             SettingsSection("Terminal") {
                 OpenRow("Terminal font", onClick = cb.onFonts)
+                ToggleRow("Show images", ui.terminalImages, second = "Pictures a program draws, such as Claude Code. Images from before you opened the terminal do not show.", onChange = cb.onTerminalImages)
             }
             SettingsSection("Alerts") {
                 ToggleRow("Alerts", ui.alerts, second = "Notifies you when an agent is blocked.", onChange = cb.onAlerts)

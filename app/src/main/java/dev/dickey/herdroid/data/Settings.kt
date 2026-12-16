@@ -30,6 +30,11 @@ class Settings(private val kv: KeyValueStore) {
 
     suspend fun setTerminalViewOnly(on: Boolean) = kv.put(TERM_VIEW_ONLY, if (on) "1" else null)
 
+    /** Show pictures programs draw in the terminal (Kitty graphics, iTerm2). On unless switched off. */
+    val terminalImages: Flow<Boolean> = kv.flow(TERM_IMAGES).map { it != "0" }
+
+    suspend fun setTerminalImages(on: Boolean) = kv.put(TERM_IMAGES, if (on) null else "0")
+
     /** The one-time note that taking control resizes the session on the desktop too. */
     val resizeNoticeSeen: Flow<Boolean> = kv.flow(RESIZE_NOTICE).map { it == "1" }
 
@@ -107,6 +112,7 @@ class Settings(private val kv: KeyValueStore) {
         const val TERM_FONT_ID = "terminal_font_id"
         const val SORT_MODE = "sort_mode"
         const val TERM_VIEW_ONLY = "terminal_view_only"
+        const val TERM_IMAGES = "terminal_images"
         const val RESIZE_NOTICE = "resize_notice_seen"
     }
 }

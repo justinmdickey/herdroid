@@ -37,4 +37,15 @@ class TerminalSettingsTest {
         assertTrue(s.resizeNoticeSeen.first())
         scope.cancel()
     }
+
+    @Test fun `inline images are on until switched off`() = runTest {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val s = Settings(DataStoreKv(PreferenceDataStoreFactory.create(scope = scope) { File(tmp.root, "i.preferences_pb") }))
+        assertTrue(s.terminalImages.first())
+        s.setTerminalImages(false)
+        assertFalse(s.terminalImages.first())
+        s.setTerminalImages(true)
+        assertTrue(s.terminalImages.first())
+        scope.cancel()
+    }
 }
