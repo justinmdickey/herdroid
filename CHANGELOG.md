@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.19.0
 
 - Status for terminals that report none is now read with Herdr's own detection rules (22 agents, from live sessions) instead of our hand-written guesses: Claude's spinner line, background agents, question forms and MCP dialogs; Codex's timer line, trust and update prompts; Hermes, Kimi, Cursor, Amp, Copilot and more now match what they really print. Devin, Letta, Maki, Muse and Qoder gain a status they had none for. A known agent whose screen shows no working or blocked sign now reads as idle. Fixes #79.
 - The terminal title is a status too: Claude's spinner and idle star, Codex's "Action Required", Hermes, Qwen, Amp and Grok show working, needs-you or idle in the Agents list without opening the terminal. Titles shown as the task no longer start with the spinner or status glyph.
