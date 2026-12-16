@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
 
 - "End session" and "Remove" from the list's long-press menu did nothing on a live session: the app cancelled the request the moment the confirm dialog closed. They now go through.
 - Take control on a plain shell terminal on the Herdr TUI now works; it printed "agent_not_found" because the app asked Herdr to attach to an agent that a shell does not have.
