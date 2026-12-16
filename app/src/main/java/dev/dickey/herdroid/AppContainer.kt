@@ -116,6 +116,9 @@ class AppContainer(private val context: Context, val scope: CoroutineScope) {
         connections.start()
         watchNetwork()
         alertEngine.start()
+        // The home-screen widget follows the same rows as the alerts.
+        dev.dickey.herdroid.widget.WidgetBus.restore(context)
+        scope.launch { dev.dickey.herdroid.widget.WidgetBus.follow(context, realRows) }
         // The foreground service runs while there is a real machine and alerts are on.
         scope.launch {
             combine(connections.machines, settings.alerts) { ms, on -> on && ms.any { !it.demo } }.distinctUntilChanged().collect { WatchService.set(context, it) }

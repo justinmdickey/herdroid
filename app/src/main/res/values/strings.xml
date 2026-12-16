@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Herdroid</string>
+    <string name="widget_description">Agents that need you, with one tap to open them.</string>
 </resources>

@@ -48,6 +48,12 @@
             android:exported="false"
             android:foregroundServiceType="remoteMessaging" />
 
+        <!-- Home-screen widget: agents that need you -->
+        <receiver android:name=".widget.HerdroidWidgetReceiver" android:exported="true" android:label="Herdroid: needs you">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/herdroid_widget_info" />
+        </receiver>
+
         <!-- PackageInstaller session results (updater) -->
         <receiver android:name=".update.UpdateInstallReceiver" android:exported="false" />
 
