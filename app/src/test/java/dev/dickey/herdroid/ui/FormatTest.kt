@@ -26,7 +26,7 @@ class FormatTest {
 
     @Test fun `a shell prompt is not a task line`() {
         assertTrue(Format.isPlainShell(Agent("m", "t", "~", app = "bash", task = "u@box:~/src$")))
-        assertEquals("", Format.taskLine("justin@box:~$ ")); assertEquals("Fixing tests", Format.taskLine("Fixing tests"))
+        assertEquals("", Format.taskLine("user@box:~$ ")); assertEquals("Fixing tests", Format.taskLine("Fixing tests"))
         assertFalse(Format.isPlainShell(Agent("m", "t", "x", app = "claude-code", state = AgentState.Working)))
     }
 
