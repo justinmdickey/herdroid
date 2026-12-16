@@ -36,7 +36,7 @@ class SshBackendFactory(
         try {
             val link = SshTuiLink(session)
             val kind = if (machine.server == BackendKind.Auto) BackendDetector.detect(session, link) else machine.server
-            fun tui() = TuiBackend(machine.id, link, ptyOpener = dev.dickey.herdroid.backend.PtyOpener { cmd, c, r -> openOwnedPty(::open, machine, cmd, c, r) })
+            fun tui() = TuiBackend(machine.id, link, ptyOpener = dev.dickey.herdroid.backend.PtyOpener { cmd, c, r -> if (cmd.contains(" observe ")) openOwnedBytes(::open, machine, cmd) else openOwnedPty(::open, machine, cmd, c, r) })
             fun core() = CoreBackend(machine.id, CoreLinkOpener { session.exec(CoreCommand.command) }, byteOpener = dev.dickey.herdroid.backend.ByteLinkOpener { session.execBytes(CoreCommand.command) })
             val inner: HerdrBackend = when (kind) {
                 BackendKind.Tui -> tui()
@@ -99,6 +99,17 @@ internal suspend fun openOwnedPty(
     val own = connect(machine)
     try {
         return OwnedLink(own.execPty(command, cols, rows), own)
+    } catch (t: Throwable) {
+        runCatching { own.close() }
+        throw t
+    }
+}
+
+/** The view-only observer streams JSON lines: no pseudo-terminal (it would mangle them), and its own SSH connection like [openOwnedPty]. */
+internal suspend fun openOwnedBytes(connect: suspend (Machine) -> SshSession, machine: Machine, command: String): dev.dickey.herdroid.backend.ByteLink {
+    val own = connect(machine)
+    try {
+        return OwnedLink(own.execBytes(command), own)
     } catch (t: Throwable) {
         runCatching { own.close() }
         throw t

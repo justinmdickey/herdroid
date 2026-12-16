@@ -63,7 +63,8 @@ class CombinedBackend(private val core: HerdrBackend, private val tui: HerdrBack
     override suspend fun templates() = core.templates()
 
     override val canAttach: Boolean get() = core.canAttach || tui.canAttach
-    override suspend fun attach(id: String, cols: Int, rows: Int) = route(id).let { (b, i) -> b.attach(i, cols, rows) }
+    override suspend fun attach(id: String, cols: Int, rows: Int, control: Boolean) = route(id).let { (b, i) -> b.attach(i, cols, rows, control) }
+    override fun canView(id: String) = runCatching { route(id).let { (b, i) -> b.canView(i) } }.getOrDefault(false)
 
     override fun close() {
         scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()

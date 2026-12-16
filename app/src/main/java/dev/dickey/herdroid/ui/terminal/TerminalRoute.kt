@@ -12,6 +12,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -46,6 +47,10 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit) {
     val fontSp by c.settings.terminalFontSp.collectAsState(initial = TERM_FONT_DEFAULT)
 
     var ctrl by remember { mutableStateOf(false) }
+    // View only by default where the server supports it: attaching as the controller resizes the session to this phone and
+    // fights with whoever else is attached. "Take control" re-attaches as the owner.
+    var control by rememberSaveable { mutableStateOf(false) }
+    val canView = c.connections.backend(ref.machineId)?.canView(ref.agentId) == true
     var selection by remember { mutableStateOf<SelectionController?>(null) }
     val holder = remember { arrayOfNulls<TerminalPump>(1) }
     val modifiers = remember {
@@ -68,8 +73,12 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit) {
     val pump = remember {
         TerminalPump(
             scope,
-            open = { cols, rws -> (c.connections.backend(ref.machineId) ?: throw LinkLost("Not connected")).attach(ref.agentId, cols, rws) },
+            open = { cols, rws ->
+                val b = c.connections.backend(ref.machineId) ?: throw LinkLost("Not connected")
+                b.attach(ref.agentId, cols, rws, control = control || !b.canView(ref.agentId))
+            },
             sink = { runCatching { emulator.writeInput(ReplayFix.patch(it)) } },
+            stillAlive = { c.connections.rows.value.firstOrNull { it.ref == ref }?.agent?.live == true },
         ).also { holder[0] = it }
     }
     DisposableEffect(Unit) { onDispose { holder[0] = null; pump.close(); runCatching { emulator.close() } } }
@@ -81,7 +90,7 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit) {
     fun typeChar(ch: Char) = emulator.dispatchCharacter(if (ctrl) CTRL else 0, ch.code).also { ctrl = false }
 
     TerminalContent(
-        TerminalUi(row?.agent?.name ?: "Terminal", row?.machineName, state, ctrl, fontSp, canCopy = true),
+        TerminalUi(row?.agent?.name ?: "Terminal", row?.machineName, state, ctrl, fontSp, canCopy = true, viewOnly = canView && !control, canSwitch = canView),
         TerminalCallbacks(
             onBack = onBack,
             onKey = { k ->
@@ -107,6 +116,8 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit) {
             onSmaller = { scope.launch { c.settings.setTerminalFontSp((fontSp - 1).coerceAtLeast(TERM_FONT_MIN)) } },
             onLarger = { scope.launch { c.settings.setTerminalFontSp((fontSp + 1).coerceAtMost(TERM_FONT_MAX)) } },
             onReconnect = { pump.reconnect() },
+            onTakeControl = { control = true; pump.reconnect() },
+            onViewOnly = { control = false; pump.reconnect() },
         ),
     ) {
         // Pinching inside the view zooms for this visit; A- / A+ above is the saved setting.
@@ -120,8 +131,8 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit) {
                 backgroundColor = Color(TerminalPalette.BACKGROUND),
                 foregroundColor = Color(TerminalPalette.FOREGROUND),
                 selectionBackgroundColor = Color(TerminalPalette.SELECTION),
-                keyboardEnabled = true,
-                showSoftKeyboard = true,
+                keyboardEnabled = !(canView && !control),
+                showSoftKeyboard = !(canView && !control),
                 modifierManager = modifiers,
                 onSelectionControllerAvailable = { selection = it },
                 onHyperlinkClick = {},

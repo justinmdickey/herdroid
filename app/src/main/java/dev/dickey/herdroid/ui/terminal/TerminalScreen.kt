@@ -49,6 +49,10 @@ data class TerminalUi(
     val ctrlOn: Boolean = false,
     val fontSp: Int = 12,
     val canCopy: Boolean = false,
+    /** Watching without owning the size: typing is off and the pane keeps the desktop's size. */
+    val viewOnly: Boolean = false,
+    /** The server can do both: show the switch between "View only" and "Take control". */
+    val canSwitch: Boolean = false,
 )
 
 class TerminalCallbacks(
@@ -58,6 +62,8 @@ class TerminalCallbacks(
     val onSmaller: () -> Unit = {},
     val onLarger: () -> Unit = {},
     val onReconnect: () -> Unit = {},
+    val onTakeControl: () -> Unit = {},
+    val onViewOnly: () -> Unit = {},
 )
 
 /** Stateless layout: header, the terminal view in [terminal], a status line, the extra-keys row. */
@@ -69,11 +75,13 @@ fun TerminalContent(ui: TerminalUi, cb: TerminalCallbacks, terminal: @Composable
             Text("A+", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable(onClick = cb.onLarger).defaultMinSize(minWidth = 40.dp, minHeight = 48.dp).padding(top = 12.dp))
             if (ui.canCopy) IconAction(HerdroidIcons.Copy, "Copy selection", onClick = cb.onCopy)
         }
+        if (ui.canSwitch) ModeBar(ui.viewOnly, cb)
         Box(Modifier.weight(1f).fillMaxWidth().background(Color(TerminalPalette.BACKGROUND))) {
             terminal()
             when (val s = ui.state) {
                 TermState.Connecting -> Status("Connecting…", null, Modifier.align(Alignment.Center))
                 TermState.Live -> Unit
+                is TermState.Reconnecting -> Status("Connection lost. Reconnecting (${s.attempt})…", null, Modifier.align(Alignment.BottomCenter))
                 is TermState.Ended -> Status(if (s.reason.isNullOrBlank()) "Session ended" else "Session ended (${s.reason})", cb.onReconnect, Modifier.align(Alignment.BottomCenter))
                 is TermState.Failed -> Status(s.message, cb.onReconnect, Modifier.align(Alignment.BottomCenter), error = true)
             }
@@ -83,9 +91,24 @@ fun TerminalContent(ui: TerminalUi, cb: TerminalCallbacks, terminal: @Composable
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             ExtraKey.entries.forEach { k ->
-                if (k == ExtraKey.Ctrl) CtrlChip(ui.ctrlOn) { cb.onKey(k) } else KeyChip(k.label, enabled = ui.state == TermState.Live) { cb.onKey(k) }
+                if (k == ExtraKey.Ctrl) CtrlChip(ui.ctrlOn) { cb.onKey(k) } else KeyChip(k.label, enabled = ui.state == TermState.Live && !ui.viewOnly) { cb.onKey(k) }
             }
         }
+    }
+}
+
+/** Says which mode the live view is in and offers the other one. Taking control resizes the pane to this phone. */
+@Composable
+private fun ModeBar(viewOnly: Boolean, cb: TerminalCallbacks) {
+    Row(Modifier.fillMaxWidth().background(Raised).padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(
+            if (viewOnly) "View only. The session keeps its size on your other screens." else "Controlling. The session is sized to this phone.",
+            color = TextSecondary, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.weight(1f),
+        )
+        Text(
+            if (viewOnly) "Take control" else "View only", color = AccentText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.clickable(onClick = if (viewOnly) cb.onTakeControl else cb.onViewOnly).defaultMinSize(minHeight = 40.dp).padding(vertical = 10.dp),
+        )
     }
 }
 

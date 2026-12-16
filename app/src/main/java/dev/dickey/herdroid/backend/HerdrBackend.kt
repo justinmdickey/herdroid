@@ -65,9 +65,15 @@ interface HerdrBackend {
 
     /**
      * Opens a live view of agent [id]'s terminal, sized [cols] x [rows] cells. Cancelling the caller or closing the session
-     * closes the stream; the agent keeps running. Throws [Unsupported] when [canAttach] is false.
+     * closes the stream; the agent keeps running. [control] false = view only (see [canView]). Throws [Unsupported] when [canAttach] is false.
      */
-    suspend fun attach(id: String, cols: Int, rows: Int): TerminalSession = throw Unsupported("Live terminal is not available on this server")
+    suspend fun attach(id: String, cols: Int, rows: Int, control: Boolean = true): TerminalSession = throw Unsupported("Live terminal is not available on this server")
+
+    /**
+     * Whether terminal [id] can be watched without owning its size. A controlling attach resizes the program's terminal to this
+     * client and fights with any other client; a view-only attach does not. When false, [attach] ignores `control`.
+     */
+    fun canView(id: String): Boolean = false
 
     /** Releases what the connection holds (the SSH session). Called once after [run] ended. */
     fun close() {}

@@ -35,7 +35,8 @@ class JschTransport : SshTransport {
         s.setConfig("PreferredAuthentications", if (target.privateKey != null) "publickey" else "password,keyboard-interactive")
         target.password?.let { s.setPassword(it) }
         s.setUserInfo(NoPrompt)
-        s.serverAliveInterval = 15_000
+        // Keepalive every 10 s, dead after 3 missed (30 s): mobile NATs drop idle connections silently, and a dead link must be noticed to be replaced.
+        s.serverAliveInterval = 10_000
         s.serverAliveCountMax = 3
         try {
             s.connect(15_000)

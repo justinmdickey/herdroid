@@ -68,10 +68,45 @@ class TerminalPumpTest {
         p.close()
     }
 
-    @Test fun `a failing open is reported`() = runBlocking {
-        val p = TerminalPump(scope, { _, _ -> throw LinkLost("Connection lost") }, {})
+    @Test fun `a failing open that is not a dropped link is reported at once`() = runBlocking {
+        val p = TerminalPump(scope, { _, _ -> throw dev.dickey.herdroid.backend.Unsupported("No such terminal") }, {})
+        p.onSize(80, 24)
+        eventually(what = "failed") { p.state.value == TermState.Failed("No such terminal") }
+    }
+
+    @Test fun `a dropped link is re-attached by itself at the size the view has now`() = runBlocking {
+        var opens = 0
+        val sizes = Collections.synchronizedList(mutableListOf<Pair<Int, Int>>())
+        val p = TerminalPump(scope, { c, r ->
+            sizes += c to r
+            if (++opens <= 2) throw LinkLost("Connection lost")
+            TuiAttach.open(PtyOpener { _, _, _ -> MemoryByteLink().also { links += it }.client }, "w1:p1", c, r)
+        }, {}, retryDelaysMs = listOf(10, 10, 10))
+        p.onSize(80, 24)
+        eventually(what = "live again") { p.state.value == TermState.Live }
+        assertEquals(3, opens)
+        p.close()
+    }
+
+    @Test fun `a stream that stops without a reason while the program is alive is a dropped link`() = runBlocking {
+        val p = TerminalPump(scope, { c, r ->
+            TuiAttach.open(PtyOpener { _, _, _ -> MemoryByteLink().also { links += it }.client }, "w1:p1", c, r)
+        }, {}, retryDelaysMs = listOf(10, 10), stillAlive = { true })
+        p.onSize(80, 24); eventually { p.state.value == TermState.Live }
+        links.single().closeFromServer()
+        eventually(what = "second link") { links.size == 2 && p.state.value == TermState.Live }
+        p.close()
+    }
+
+    @Test fun `giving up after the last retry says so, and Reconnect starts over`() = runBlocking {
+        var opens = 0
+        val p = TerminalPump(scope, { _, _ -> opens++; throw LinkLost("Connection lost") }, {}, retryDelaysMs = listOf(5, 5))
         p.onSize(80, 24)
         eventually(what = "failed") { p.state.value == TermState.Failed("Connection lost") }
+        assertEquals(3, opens) // first try plus two retries
+        p.reconnect()
+        eventually(what = "again") { opens >= 4 }
+        p.close()
     }
 
     @Test fun `closing the pump closes the stream`() = runBlocking {

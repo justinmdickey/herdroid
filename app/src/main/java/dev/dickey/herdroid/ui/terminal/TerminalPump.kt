@@ -1,6 +1,6 @@
 package dev.dickey.herdroid.ui.terminal
 
-import dev.dickey.herdroid.backend.BackendException
+import dev.dickey.herdroid.backend.LinkLost
 import dev.dickey.herdroid.backend.TerminalSession
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -17,6 +17,8 @@ sealed interface TermState {
     /** Waiting for the view's size, or for the server to answer. */
     data object Connecting : TermState
     data object Live : TermState
+    /** The link dropped and the pump is opening a new session by itself; [attempt] counts from 1. */
+    data class Reconnecting(val attempt: Int) : TermState
     /** The program ended or the stream was closed by the server; [reason] is the server's word for it ("exited", ...) or null. */
     data class Ended(val reason: String?) : TermState
     data class Failed(val message: String) : TermState
@@ -29,10 +31,16 @@ sealed interface TermState {
  */
 const val RESIZE_SETTLE_MS = 120L
 
+/** How long to wait before each automatic re-attach after a dropped link (a phone on mobile data drops often). */
+val RETRY_DELAYS_MS = listOf(1_000L, 2_000L, 4_000L, 8_000L, 15_000L, 15_000L)
+
 class TerminalPump(
     private val scope: CoroutineScope,
     private val open: suspend (cols: Int, rows: Int) -> TerminalSession,
     private val sink: (ByteArray) -> Unit,
+    private val retryDelaysMs: List<Long> = RETRY_DELAYS_MS,
+    /** True while the program should still be there: a stream that ends without a reason is then a dropped link, not an exit. */
+    private val stillAlive: () -> Boolean = { false },
 ) {
     private val _state = MutableStateFlow<TermState>(TermState.Connecting)
     val state: StateFlow<TermState> = _state.asStateFlow()
@@ -63,29 +71,45 @@ class TerminalPump(
     }
 
     private fun start() {
-        val (cols, rows) = size ?: return
+        if (size == null) return
         val gen = ++generation
         _state.value = TermState.Connecting
         job = scope.launch {
-            var s: TerminalSession? = null
-            try {
-                s = open(cols, rows)
-                if (gen != generation) { s.close(); return@launch }
-                session = s; sent = cols to rows
-                // The view may have changed size while the attach was in flight.
-                size?.let { if (it != sent) { sent = it; s.resize(it.first, it.second) } }
-                _state.value = TermState.Live
-                s.output.collect { sink(it) }
-                if (gen == generation) _state.value = TermState.Ended(s.endReason)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: BackendException) {
-                if (gen == generation) _state.value = TermState.Failed(e.message ?: "Connection failed")
-            } catch (e: Exception) {
-                if (gen == generation) _state.value = TermState.Failed(e.message ?: "Connection failed")
-            } finally {
-                if (session === s) session = null
-                s?.close()
+            var attempt = 0
+            while (gen == generation) {
+                val (cols, rows) = size ?: return@launch
+                var s: TerminalSession? = null
+                var failure: String? = null
+                var retryable = false
+                try {
+                    s = open(cols, rows)
+                    if (gen != generation) { s.close(); return@launch }
+                    session = s; sent = cols to rows
+                    // The view may have changed size while the attach was in flight.
+                    size?.let { if (it != sent) { sent = it; s.resize(it.first, it.second) } }
+                    _state.value = TermState.Live
+                    attempt = 0
+                    s.output.collect { sink(it) }
+                    val why = s.endReason
+                    if (gen != generation) return@launch
+                    if (why == null && stillAlive()) { retryable = true; failure = "Connection lost" }
+                    else { _state.value = TermState.Ended(why); return@launch }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: LinkLost) {
+                    retryable = true; failure = e.message ?: "Connection lost"
+                } catch (e: Exception) {
+                    if (gen == generation) _state.value = TermState.Failed(e.message ?: "Connection failed")
+                    return@launch
+                } finally {
+                    if (session === s) session = null
+                    s?.close()
+                }
+                if (gen != generation) return@launch
+                if (!retryable || attempt >= retryDelaysMs.size) { _state.value = TermState.Failed(failure ?: "Connection failed"); return@launch }
+                _state.value = TermState.Reconnecting(attempt + 1)
+                delay(retryDelaysMs[attempt])
+                attempt++
             }
         }
     }

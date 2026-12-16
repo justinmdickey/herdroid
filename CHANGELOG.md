@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Live terminal on a Herdr TUI host opens view only by default. Before, opening it attached as the owner, which resized the session to the phone and made it jump around on your desktop. Now the session keeps its size, the phone gets its own fitted view, and a bar offers Take control (type, resize to the phone) and View only to go back.
+- The live terminal now reconnects by itself when the connection drops (mobile data, switching networks), with a "Reconnecting" notice, instead of stopping with a Reconnect button. Dead connections are noticed after 30 seconds instead of 45.
 - New session: a plus button on the Agents tab starts a shell, a command or an agent (Claude, Codex, Pi, Hermes, OpenCode, Gemini: the ones installed on that machine are offered) on a machine you pick, in a folder you choose (home by default). herdr-core templates are offered too. The new terminal opens live straight away, and Back returns to the list.
 - A machine that runs both herdr-core and the Herdr TUI is now shown as one machine with the terminals of both (before, Auto-detect picked herdr-core and hid every agent running in the TUI). Settings per machine can still force one server.
 - Terminals that report no status (a plain shell, a program without Herdr integration) now show in the Agents tab, in a quieter "Other terminals" group under the agents, with the machine and the last line on their screen. Tap one to open it and its live terminal. Blocked and working agents stay on top as before.

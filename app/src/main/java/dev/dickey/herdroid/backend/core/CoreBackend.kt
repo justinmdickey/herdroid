@@ -62,7 +62,7 @@ class CoreBackend(
 
     override val canAttach: Boolean get() = byteOpener != null
 
-    override suspend fun attach(id: String, cols: Int, rows: Int): dev.dickey.herdroid.backend.TerminalSession =
+    override suspend fun attach(id: String, cols: Int, rows: Int, control: Boolean): dev.dickey.herdroid.backend.TerminalSession =
         CoreAttach.open(byteOpener ?: throw Unsupported("Live terminal is not available on this server"), id, cols, rows)
 
     private val _agents = MutableStateFlow<List<Agent>>(emptyList())

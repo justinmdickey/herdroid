@@ -59,8 +59,12 @@ class TuiBackend(
 
     override val canAttach: Boolean get() = ptyOpener != null
 
-    override suspend fun attach(id: String, cols: Int, rows: Int): dev.dickey.herdroid.backend.TerminalSession =
-        TuiAttach.open(ptyOpener ?: throw Unsupported("Live terminal is not available on this server"), id, cols, rows)
+    override suspend fun attach(id: String, cols: Int, rows: Int, control: Boolean): dev.dickey.herdroid.backend.TerminalSession {
+        val o = ptyOpener ?: throw Unsupported("Live terminal is not available on this server")
+        return if (control) TuiAttach.open(o, id, cols, rows) else TuiObserve.open(o, id, cols, rows)
+    }
+
+    override fun canView(id: String) = ptyOpener != null
 
     private val _agents = MutableStateFlow<List<Agent>>(emptyList())
     override val agents: StateFlow<List<Agent>> = _agents.asStateFlow()
