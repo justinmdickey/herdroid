@@ -21,7 +21,7 @@ object Format {
         }
     }
 
-    private val PROMPT = Regex("""^\S+@\S+[:\s].*[$#%]\s*$|^[~/]\S*\s*[$#%>]\s*$|^[$#%>]$""")
+    private val PROMPT = Regex("""^\S+@\S+[:\s].*[$#%]\s*$|^[~/]\S*\s*[$#%>]\s*$|^[$#%>]$|^\S+@[\w.-]+:\s*[~/]\S*$""")
 
     /** True for text that is only a shell prompt ("user@host:~$"): never worth a line of its own. */
     fun isPromptLine(t: String): Boolean = t.isNotBlank() && PROMPT.matches(t.trim())
