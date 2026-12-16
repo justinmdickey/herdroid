@@ -22,11 +22,15 @@ object TranscriptLocator {
 
     /**
      * Prints `T<TAB>path<TAB>size<TAB>mtime` for the newest transcript of [program] in [cwd] (or the one with [sessionId]); nothing when none.
+     * With [notBeforeSec] a newest file last written before it is not taken (file-based programs; the database ones ignore it).
      * Null for a program with no parser.
      */
-    fun command(program: AgentProgram, cwd: String, sessionId: String?): String? {
+    fun command(program: AgentProgram, cwd: String, sessionId: String?, notBeforeSec: Long? = null): String? {
         val id = sessionId?.takeIf { validId(it) }
-        val emit = STAT + "[ -n \"\$t\" ] && printf 'T\\t%s\\t%s\\t%s\\n' \"\$f\" \"\${t% *}\" \"\${t#* }\"; true"
+        // A folder lookup (no id) may only take a file written since the terminal started, or a fresh Claude in ~ would open the
+        // last conversation held there. The cutoff is a number, so it goes into the script text safely.
+        val since = if (id == null) notBeforeSec?.takeIf { it > 0 }?.let { "[ \"\${t#* }\" -ge $it ] || exit 0; " }.orEmpty() else ""
+        val emit = STAT + since + "[ -n \"\$t\" ] && printf 'T\\t%s\\t%s\\t%s\\n' \"\$f\" \"\${t% *}\" \"\${t#* }\"; true"
         return when (program) {
             AgentProgram.Claude -> if (id != null)
                 run("f=\$(ls -t \"\$HOME\"/.claude/projects/*/\"\$1\".jsonl 2>/dev/null | head -n 1); [ -n \"\$f\" ] || exit 0; $emit", id)

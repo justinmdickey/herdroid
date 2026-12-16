@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -73,6 +74,9 @@ fun ChatPane(items: List<ChatItem>, agent: Agent?, nowMs: Long, modifier: Modifi
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (working) item(key = "working") { WorkingIndicator(Format.ago(nowMs, agent.sinceMs), Format.taskLine(agent.task)) }
+            if (rows.isEmpty() && !working) item(key = "new-conversation") {
+                Text("New conversation", color = dev.dickey.herdroid.ui.theme.TextMuted, fontSize = 14.sp, modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            }
             val rev = rows.asReversed()
             itemsIndexed(rev, key = { _, r -> r.key }) { i, r ->
                 // The last running tool call is what a blocked agent is asking about.

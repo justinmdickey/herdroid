@@ -64,8 +64,8 @@ fun AgentRoute(ref: AgentRef, onBack: () -> Unit, onTerminal: () -> Unit = {}, o
     val chatShown = showChat ?: savedChoice ?: true
     var chat by remember(ref) { mutableStateOf(ChatSnapshot.LOADING) }
     val agentNow = row?.agent
-    val source = remember(ref, agentNow?.programKind, agentNow?.cwd, agentNow?.sessionId) {
-        TranscriptSource(agentNow?.programKind, agentNow?.cwd.orEmpty(), agentNow?.sessionId?.ifBlank { null }, { cmd -> c.connections.backend(ref.machineId)?.readOutput(cmd) })
+    val source = remember(ref, agentNow?.programKind, agentNow?.cwd, agentNow?.sessionId, agentNow?.createdMs) {
+        TranscriptSource(agentNow?.programKind, agentNow?.cwd.orEmpty(), agentNow?.sessionId?.ifBlank { null }, { cmd -> c.connections.backend(ref.machineId)?.readOutput(cmd) }, agentNow?.createdMs)
     }
     LaunchedEffect(source, connected, chatEnabled, agentNow?.state, agentNow?.turn) {
         if (!chatEnabled || !connected) return@LaunchedEffect
@@ -114,7 +114,7 @@ fun AgentRoute(ref: AgentRef, onBack: () -> Unit, onTerminal: () -> Unit = {}, o
     CompositionLocalProvider(LocalChatImages provides imageHost) { AgentContent(
         AgentUi(
             row, screen, connected, reply.draft, if (reply.sending) "Sending…" else reply.notice ?: notice, (reply.needsForce || needsForce) && !reply.sending, now, reply.sending, canTerminal = canTerminal,
-            chat = if (chatEnabled && chat.status == ChatStatus.Ready && chat.items.isNotEmpty()) chat.items else null, showChat = chatShown, chatDegraded = chatEnabled && chat.degraded,
+            chat = if (chatEnabled && chat.status == ChatStatus.Ready && (chat.items.isNotEmpty() || chat.newConversation)) chat.items else null, showChat = chatShown, chatDegraded = chatEnabled && chat.degraded,
         ),
         AgentCallbacks(
             onBack = onBack,

@@ -144,4 +144,46 @@ class TranscriptSourceTest {
         assertEquals(5, s.items.size)
         assertTrue(s.report.contains("unverified"))
     }
+
+    // A fresh Claude in a folder that already holds an older conversation (the owner's "Claude in ~ opened the last session").
+    private fun oldConversation(f: File, mtimeMs: Long) { f.setLastModified(mtimeMs) }
+
+    @Test fun `a new terminal does not show an older conversation from the same folder, only an empty new conversation`() = runBlocking {
+        val (m, f, _) = setup(user(1) + asst(1))
+        val startedMs = 1_800_000_000_000L
+        oldConversation(f, startedMs - 3_600_000)
+        val src = TranscriptSource(AgentProgram.Claude, cwd, null, m::exec, startedAtMs = startedMs, relocateAfter = 3)
+        val s = src.poll()
+        assertEquals(ChatStatus.Ready, s.status); assertTrue(s.newConversation); assertTrue(s.items.isEmpty())
+        // The new conversation writes its own file: now it shows, and only it.
+        val dir = f.parentFile
+        File(dir, "ffffffff-2222.jsonl").also { it.writeText(user(7) + asst(7)); it.setLastModified(startedMs + 5_000) }
+        assertEquals(listOf("message 7", "reply 7"), texts(src.poll()))
+    }
+
+    @Test fun `Continue shows the older conversation when its file is written after the terminal started or its id is known`() = runBlocking {
+        val (m, f, _) = setup(user(1) + asst(1))
+        val startedMs = 1_800_000_000_000L
+        // Claude --continue appends to the old file, so its mtime moves past the start.
+        f.setLastModified(startedMs + 2_000)
+        val byFolder = TranscriptSource(AgentProgram.Claude, cwd, null, m::exec, startedAtMs = startedMs)
+        assertEquals(listOf("message 1", "reply 1"), texts(byFolder.poll()))
+        // With Herdr's session id the file is taken by id, whatever its age.
+        f.setLastModified(startedMs - 86_400_000)
+        val byId = TranscriptSource(AgentProgram.Claude, cwd, "eeeeeeee-1111", m::exec, startedAtMs = startedMs)
+        assertEquals(listOf("message 1", "reply 1"), texts(byId.poll()))
+    }
+
+    @Test fun `a file written a second before the start still counts (clock skew allowance)`() = runBlocking {
+        val (m, f, _) = setup(user(1))
+        val startedMs = 1_800_000_000_000L
+        f.setLastModified(startedMs - 1_000)
+        assertEquals(listOf("message 1"), texts(TranscriptSource(AgentProgram.Claude, cwd, null, m::exec, startedAtMs = startedMs).poll()))
+    }
+
+    @Test fun `no transcript at all stays unavailable so the screen shows`() = runBlocking {
+        val home = tmp.newFolder(); val m = Machine(home)
+        val s = TranscriptSource(AgentProgram.Claude, cwd, null, m::exec, startedAtMs = 1_800_000_000_000L).poll()
+        assertEquals(ChatStatus.Unavailable, s.status)
+    }
 }

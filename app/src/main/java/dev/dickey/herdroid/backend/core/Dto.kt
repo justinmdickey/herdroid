@@ -40,6 +40,7 @@ data class TerminalDto(
     val labels: Map<String, String> = emptyMap(),
     /** The terminal that started this one (`hc run`, set once at start); null when none. */
     val parent: String? = null,
+    @SerialName("created_ms") val createdMs: Long? = null,
 )
 
 @Serializable

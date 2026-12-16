@@ -26,6 +26,8 @@ data class Agent(
     /** Goes up every time a turn ends. */
     val turn: Long = 0,
     val live: Boolean = true,
+    /** When the terminal was created, epoch ms on the machine's own clock (herdr-core `created_ms`). Null where not known. */
+    val createdMs: Long? = null,
     /** The exit code of a finished program, where the server says (herdr-core `exit_code`). Null while running or unknown. */
     val exitCode: Int? = null,
     /**

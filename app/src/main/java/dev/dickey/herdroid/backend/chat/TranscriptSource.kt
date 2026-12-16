@@ -19,6 +19,8 @@ data class ChatSnapshot(
     val reason: String? = null,
     val degraded: Boolean = false,
     val report: String = "",
+    /** Ready with no items because this terminal's conversation has not written anything yet (older ones exist in the folder). */
+    val newConversation: Boolean = false,
 ) {
     companion object { val LOADING = ChatSnapshot(ChatStatus.Loading) }
 }
@@ -33,9 +35,13 @@ class TranscriptSource(
     private val cwd: String,
     private val sessionId: String?,
     private val exec: suspend (String) -> ByteArray?,
+    /** When the terminal started (epoch ms, the machine's own clock). With no session id, only a transcript written since then is this conversation. */
+    private val startedAtMs: Long? = null,
     /** Polls without growth before the file is looked up again (the session may have rotated to a new file). */
     private val relocateAfter: Int = 10,
 ) {
+    private companion object { const val SKEW_SEC = 2L }
+
     private var ref: TranscriptRef? = null
     private var offset = -1L
     private var dropLeading = false
@@ -56,11 +62,20 @@ class TranscriptSource(
         var guard = 0
         while (true) {
             if (ref == null || idle >= relocateAfter) {
-                val cmd = TranscriptLocator.command(program!!, cwd, sessionId) ?: return unavailable("cannot locate")
+                val since = if (sessionId == null) startedAtMs?.let { it / 1000 - SKEW_SEC } else null
+                val cmd = TranscriptLocator.command(program!!, cwd, sessionId, since) ?: return unavailable("cannot locate")
                 val out = exec(cmd) ?: return failed()
                 val found = TranscriptLocator.parse(String(out, Charsets.UTF_8).lines())
                 idle = 0
-                if (found == null) { ref = null; reset(); return unavailable("no transcript") }
+                if (found == null) {
+                    ref = null; reset()
+                    // Older conversations exist here but none since this terminal started: it is a new conversation, not the old one.
+                    if (since != null) {
+                        val old = TranscriptLocator.command(program, cwd, null)?.let { exec(it) }?.let { TranscriptLocator.parse(String(it, Charsets.UTF_8).lines()) }
+                        if (old != null) { last = ChatSnapshot(ChatStatus.Ready, newConversation = true); return last }
+                    }
+                    return unavailable("no transcript")
+                }
                 if (found.path != ref?.path || found.key != ref?.key) { reset() }
                 ref = found
             }
