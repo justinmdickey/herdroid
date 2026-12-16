@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.24.0
 
 - A session that was never opened before now opens in Chat (the agent screen) when its program has a chat view, from the Agents list, from a notification and right after Start in New session; programs without chat still open in the live terminal. The view you last used for a session is remembered and still wins, and the Chat/Screen toggle starts on Chat for every program.
 - Starting a new Claude (or Codex, Pi and the others) in a folder that already has an older conversation no longer shows that old conversation. The chat only takes a conversation written since the terminal started (or the one Herdr names by its id) and shows "New conversation" until the first message is saved. Continue still resumes the old one. Not covered: Hermes, Crush and goose (their conversations are database rows) and the Herdr terminal app when it does not report a session id.
