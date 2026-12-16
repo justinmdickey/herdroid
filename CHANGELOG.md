@@ -1,5 +1,7 @@
 # Changelog
 
+## Unreleased
+
 ## 0.6.0
 
 - Voice input: the key you type or paste is no longer mangled by the keyboard. Every secret field (the voice key and the machine password) now asks for a password keyboard with no autocorrect, no capital letters and no suggestions, and the private-key box and the Model and Language fields are typed as is. A saved key loses stray spaces and a pasted "Bearer " prefix. The Voice input page has an explicit Save for the address, model, keywords and language (no more silent saving per keystroke) and a Test connection button that sends one second of silence with the saved settings and tells you in plain words: it works, the service refused the key, it does not know the model, nothing answers at that address, or it can't be reached.
@@ -8,6 +10,7 @@
 - Hopping between agents with the chips under the composer keeps the keyboard up: the next agent's reply box takes focus when you hopped with the keyboard open, instead of dropping the keyboard after the first hop.
 - The "Watching" chip in the live terminal's top bar is one short line (an eye and "Watching") instead of wrapping to two; tapping it still offers to take control.
 - The square full-height editor button is gone from the live terminal's reply box (the field already grows to six lines). The keyboard icon is now a labelled switch, "Type in terminal", and while it is on the reply box collapses to a slim bar, "Typing in terminal · tap to write a message", so the mode is obvious; tapping the bar goes back to writing a message.
+- Ending a session no longer crashes the app when the machine refuses or does not answer. The message is now shown instead, and the row comes back. On the Herdr terminal app, ending a session no longer trips over the pane it just closed.
 
 ## 0.5.0
 

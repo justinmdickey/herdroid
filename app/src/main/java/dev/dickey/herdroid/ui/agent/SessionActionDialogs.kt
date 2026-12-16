@@ -46,7 +46,7 @@ fun SessionActionDialogs(row: AgentRow, stage: SessionStage?, onStage: (SessionS
     if (stage == null) return
     val a = row.agent
     val finished = !a.live
-    fun say(text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+    fun say(text: String) = toastOnMain(context, text)
     val dismiss = { onStage(null) }
 
     when (stage) {

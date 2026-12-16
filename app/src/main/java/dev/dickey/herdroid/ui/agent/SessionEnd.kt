@@ -45,4 +45,10 @@ fun LeaveWhenSessionEnds(ref: AgentRef, onEnded: (String) -> Unit) {
 }
 
 /** Shows [text] briefly; the list is already on screen. */
-fun sayOnList(context: android.content.Context, text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+fun sayOnList(context: android.content.Context, text: String) = toastOnMain(context, text)
+
+/** A Toast must be made on the main thread; the End call runs in the app scope on a background one (that crashed the app once). */
+fun toastOnMain(context: android.content.Context, text: String) {
+    val show = { Toast.makeText(context.applicationContext, text, Toast.LENGTH_SHORT).show() }
+    if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) show() else android.os.Handler(android.os.Looper.getMainLooper()).post { show() }
+}

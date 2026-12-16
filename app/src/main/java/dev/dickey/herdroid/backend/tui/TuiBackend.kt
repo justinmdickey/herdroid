@@ -320,7 +320,7 @@ class TuiBackend(
 
     /** A TUI pane that is closed is gone: removing is closing, and a pane already gone is not an error. */
     override suspend fun remove(id: String) {
-        try { client.call("pane.close", buildJsonObject { put("pane_id", id) }) } catch (e: RpcFailure) { if (e.kind != "not_found") throw e }
+        try { client.call("pane.close", buildJsonObject { put("pane_id", id) }) } catch (e: RpcFailure) { if (!e.kind.endsWith("not_found")) throw e }   // the real Herdr says "pane_not_found"
         refreshQuietly()
     }
 

@@ -73,7 +73,7 @@ class AgentActions(private val backend: () -> HerdrBackend?, private val agentId
         try {
             b.remove(agentId)
         } catch (e: RpcFailure) {
-            if (finished && e.kind != "not_found") throw e
+            if (finished && !e.kind.endsWith("not_found")) throw e
         }
         ActionResult(true)
     }
