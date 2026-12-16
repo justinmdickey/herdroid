@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -25,6 +27,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import dev.dickey.herdroid.ui.Format
 import dev.dickey.herdroid.ui.rememberLocalNetworkAsker
 import dev.dickey.herdroid.ui.rememberNotificationAsker
 import androidx.compose.runtime.setValue
@@ -110,6 +113,7 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
     var tab by rememberSaveable { mutableStateOf(Tab.Agents) }
     // Pushed screen, saved as text: "agent:<ref>", "machine:<id>", "machine:new", "key". Null = a tab.
     var pushed by rememberSaveable { mutableStateOf<String?>(null) }
+    var settingsSub by remember { mutableStateOf(false) }
     LaunchedEffect(deepLink) { if (deepLink != null) { tab = Tab.Agents; pushed = "agent:" + deepLink.encode(); onDeepLinkHandled() } }
     // The terminal opened by "New session": Back from it returns to the list.
     var liveFromNew by rememberSaveable { mutableStateOf<String?>(null) }
@@ -279,7 +283,7 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
                         scope.launch {
                             snackbar.currentSnackbarData?.dismiss()
                             val res = snackbar.showSnackbar(
-                                (if (finished) "Removed " else "Ended ") + r.agent.name, actionLabel = "Undo",
+                                (if (finished) "Removed " else "Ended ") + Format.displayName(r.agent), actionLabel = "Undo",
                                 duration = androidx.compose.material3.SnackbarDuration.Indefinite,
                                 withDismissAction = false,
                             )
@@ -305,12 +309,20 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
                     onCopyText = { t -> (context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Command", t)) },
                     onExitDemo = if (machines.any { it.demo }) ({ scope.launch { machines.filter { it.demo }.forEach { c.machines.remove(it.id) } } }) else null,
                 )
-                Tab.Settings -> SettingsRoute(onShowKey = { pushed = "key" }, onDiagnostics = { pushed = "diagnostics" })
+                Tab.Settings -> SettingsRoute(onShowKey = { pushed = "key" }, onDiagnostics = { pushed = "diagnostics" }, onSubPage = { settingsSub = it })
             }
             if (tab == Tab.Agents && view is InboxView.Items) NewSessionFab(Modifier.align(Alignment.BottomEnd).padding(16.dp)) { pushed = "new" }
-            androidx.compose.material3.SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = if (tab == Tab.Agents && view is InboxView.Items) 88.dp else 8.dp))
+            val fabUp by androidx.compose.animation.core.animateDpAsState(if (tab == Tab.Agents && view is InboxView.Items) 88.dp else 12.dp, label = "snackbarLift")
+            androidx.compose.material3.SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = fabUp)) { d ->
+                androidx.compose.material3.Snackbar(
+                    modifier = Modifier.padding(horizontal = 16.dp), shape = RoundedCornerShape(16.dp),
+                    containerColor = dev.dickey.herdroid.ui.theme.Raised, contentColor = dev.dickey.herdroid.ui.theme.TextPrimary,
+                    actionContentColor = dev.dickey.herdroid.ui.theme.AccentText, dismissActionContentColor = dev.dickey.herdroid.ui.theme.TextSecondary,
+                    action = d.visuals.actionLabel?.let { label -> { androidx.compose.material3.TextButton(onClick = { d.performAction() }) { Text(label, fontWeight = FontWeight.SemiBold) } } },
+                ) { Text(d.visuals.message) }
+            }
         }
-        BottomBar(tab, needsYou = AgentSort.needsYou(shownRows)) { tab = it }
+        if (!(tab == Tab.Settings && settingsSub)) BottomBar(tab, needsYou = AgentSort.needsYou(shownRows)) { tab = it }
     }
 
     trust?.let { m ->

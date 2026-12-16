@@ -95,6 +95,7 @@ fun TerminalFontScreen(onBack: () -> Unit) {
                 Slider(
                     value = sp.toFloat(), onValueChange = { v -> scope.launch { c.settings.setTerminalFontSp(v.toInt()) } },
                     valueRange = TERM_FONT_MIN.toFloat()..TERM_FONT_MAX.toFloat(), modifier = Modifier.weight(1f),
+                    colors = dev.dickey.herdroid.ui.settings.herdroidSliderColors(),
                 )
                 Text("$sp sp", color = TextMuted, fontSize = 13.sp, modifier = Modifier.padding(start = 12.dp))
             }

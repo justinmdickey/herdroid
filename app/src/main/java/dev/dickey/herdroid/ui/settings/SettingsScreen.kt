@@ -62,12 +62,15 @@ private enum class Page { Root, Licences, Voice, Fonts }
 
 /** Settings, to the suite standard: Agents, Access, Appearance, About. Everything saves at once. */
 @Composable
-fun SettingsRoute(onShowKey: () -> Unit, onDiagnostics: () -> Unit = {}) {
+fun SettingsRoute(onShowKey: () -> Unit, onDiagnostics: () -> Unit = {}, onSubPage: (Boolean) -> Unit = {}) {
     val c = LocalContainer.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var page by rememberSaveable { mutableStateOf(Page.Root) }
     BackHandler(enabled = page != Page.Root) { page = Page.Root }
+    // A pushed page owns the whole screen: the shell hides its bottom bar meanwhile.
+    androidx.compose.runtime.LaunchedEffect(page) { onSubPage(page != Page.Root) }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { onSubPage(false) } }
     val showAll by c.settings.showAll.collectAsState(initial = false)
     val update by c.updates.state.collectAsState()
     val alerts by c.settings.alerts.collectAsState(initial = true)
@@ -109,13 +112,13 @@ fun SettingsContent(ui: SettingsUi, cb: SettingsCallbacks) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
             SettingsSection("Agents") {
                 ToggleRow("Show finished terminals", ui.showAll, second = "Keep ended terminals in the list", onChange = cb.onShowAll)
-                ChoiceRow("Open terminals as", if (ui.terminalViewOnly) "View only" else "Take control", second = "Taking control sizes the session to this phone, on your other screens too", onClick = { pickingOpen = true })
+                ChoiceRow("Open terminals as", if (ui.terminalViewOnly) "View only" else "Take control", second = "Resizes the session on your other screens.", onClick = { pickingOpen = true })
             }
             SettingsSection("Terminal") {
                 OpenRow("Terminal font", onClick = cb.onFonts)
             }
             SettingsSection("Alerts") {
-                ToggleRow("Alerts", ui.alerts, second = "When an agent needs you. Keeps a quiet notification running", onChange = cb.onAlerts)
+                ToggleRow("Alerts", ui.alerts, second = "Notifies you when an agent is blocked.", onChange = cb.onAlerts)
                 if (ui.alerts) {
                     ToggleRow("Also when done", ui.alertsDone, onChange = cb.onAlertsDone)
                     OpenRow("Battery", onClick = cb.onBattery)

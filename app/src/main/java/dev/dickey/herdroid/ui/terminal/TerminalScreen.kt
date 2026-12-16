@@ -136,9 +136,9 @@ fun TerminalContent(ui: TerminalUi, cb: TerminalCallbacks, terminal: @Composable
             confirmButton = { Text("Take control", color = AccentText, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { askControl = false; cb.onTakeControl() }.padding(12.dp)) },
             dismissButton = { Text("Keep watching", color = TextSecondary, modifier = Modifier.clickable { askControl = false }.padding(12.dp)) },
         )
-        ui.agent?.let { AgentStrip(it, ui.state == TermState.Live, ui.hasDraft, ui.composer != null, cb) }
+        ui.agent?.takeIf { !Format.isPlainShell(it) }?.let { AgentStrip(it, ui.state == TermState.Live, ui.hasDraft, ui.composer != null, cb) }
         Box(
-            Modifier.weight(1f).fillMaxWidth().background(Color(TerminalPalette.BACKGROUND)).pointerInput(ui.viewOnly) {
+            Modifier.weight(1f).fillMaxWidth().background(Color(TerminalPalette.BACKGROUND)).padding(horizontal = 8.dp).pointerInput(ui.viewOnly) {
                 // Watching: a tap offers to take control. Looks at the tap without consuming it, so scrolling and selecting still work.
                 if (ui.viewOnly) awaitPointerEventScope { while (true) {
                     val down = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.pressed } ?: continue
@@ -210,19 +210,24 @@ private fun CtrlChip(on: Boolean, onClick: () -> Unit) {
 
 @Composable
 private fun Status(text: String, action: (() -> Unit)?, modifier: Modifier, error: Boolean = false) {
-    Row(
-        modifier.padding(12.dp).clip(RoundedCornerShape(12.dp)).background(Raised).padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text(text, color = if (error) Error else TextSecondary, fontSize = 14.sp)
-        if (action != null) Text("Reconnect", color = AccentText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable(onClick = action).padding(4.dp))
+    val narrow = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 320
+    val message: @Composable (Modifier) -> Unit = { m -> Text(text, color = if (error) Error else TextSecondary, fontSize = 14.sp, lineHeight = 20.sp, modifier = m) }
+    val button: @Composable () -> Unit = {
+        if (action != null) Box(Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = action).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
+            Text("Reconnect", color = AccentText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+        }
+    }
+    val frame = modifier.padding(12.dp).clip(RoundedCornerShape(12.dp)).background(Raised).padding(start = 14.dp, end = if (action != null) 6.dp else 14.dp, top = 6.dp, bottom = 6.dp)
+    if (narrow) Column(frame) { message(Modifier.padding(vertical = 6.dp)); button() }
+    else Row(frame, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        message(Modifier.weight(1f, fill = false).padding(vertical = 6.dp)); button()
     }
 }
 
 /** What the agent is doing and, when it asks for permission, Approve and Deny: the strip that makes the terminal the main view. */
 @Composable
 private fun AgentStrip(a: dev.dickey.herdroid.backend.Agent, connected: Boolean, hasDraft: Boolean, hasComposer: Boolean, cb: TerminalCallbacks) {
-    val body = if (a.state == AgentState.Blocked || a.state == AgentState.Error) a.message.ifBlank { a.task } else a.task
+    val body = Format.taskLine(if (a.state == AgentState.Blocked || a.state == AgentState.Error) a.message.ifBlank { a.task } else a.task)
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             StatePill(Format.stateLabel(a), stateColor(a.state))

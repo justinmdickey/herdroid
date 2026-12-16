@@ -104,7 +104,7 @@ fun AgentContent(ui: AgentUi, cb: AgentCallbacks) {
     val row = ui.row
     Column(Modifier.fillMaxSize()) {
         var menu by remember { mutableStateOf(false) }
-        ScreenHeader(row?.agent?.name ?: "Agent", row?.machineName, onBack = cb.onBack, leading = row?.let { r -> { AgentLogo(r.agent, size = 36.dp) } }) {
+        ScreenHeader(row?.agent?.let { Format.displayName(it) } ?: "Agent", row?.machineName, onBack = cb.onBack, leading = row?.let { r -> { AgentLogo(r.agent, size = 36.dp) } }) {
             if (SHOW_LIVE_TERMINAL && ui.canTerminal) IconAction(HerdroidIcons.Terminal, "Live terminal", enabled = ui.connected, onClick = cb.onLiveTerminal)
             Box {
                 IconAction(HerdroidIcons.More, "More") { menu = true }
@@ -123,7 +123,7 @@ fun AgentContent(ui: AgentUi, cb: AgentCallbacks) {
                 Spacer(Modifier.width(8.dp))
                 Text(Format.ago(ui.nowMs, a.sinceMs), color = TextMuted, fontSize = 12.sp)
             }
-            val body = if (a.state == AgentState.Blocked || a.state == AgentState.Error) a.message.ifBlank { a.task } else a.task
+            val body = Format.taskLine(if (a.state == AgentState.Blocked || a.state == AgentState.Error) a.message.ifBlank { a.task } else a.task)
             if (body.isNotBlank()) {
                 Text(body, color = TextPrimary, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), maxLines = 3)
             }

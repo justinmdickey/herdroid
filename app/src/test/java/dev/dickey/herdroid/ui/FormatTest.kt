@@ -18,6 +18,18 @@ class FormatTest {
         assertEquals("5m", Format.ago(1_000_000, 700_000)); assertEquals("2h", Format.ago(10_000_000, 2_500_000)); assertEquals("3d", Format.ago(300_000_000, 10_000_000))
     }
 
+    @Test fun `display name never a bare tilde`() {
+        fun n(name: String, app: String = "shell", cwd: String = "/home/u") = Format.displayName(Agent("m", "t", name, app = app, cwd = cwd))
+        assertEquals("shell \u00b7 home", n("~")); assertEquals("shell \u00b7 home", n("u@box:~$"))
+        assertEquals("shell \u00b7 api", n("", cwd = "/srv/api")); assertEquals("pi", n("pi")); assertEquals("claude-code \u00b7 app", n("~", "claude-code", "/home/u/app"))
+    }
+
+    @Test fun `a shell prompt is not a task line`() {
+        assertTrue(Format.isPlainShell(Agent("m", "t", "~", app = "bash", task = "u@box:~/src$")))
+        assertEquals("", Format.taskLine("justin@box:~$ ")); assertEquals("Fixing tests", Format.taskLine("Fixing tests"))
+        assertFalse(Format.isPlainShell(Agent("m", "t", "x", app = "claude-code", state = AgentState.Working)))
+    }
+
     @Test fun `blocked label follows the kind`() {
         fun l(k: BlockedKind?) = Format.stateLabel(Agent("m", "t", "n", state = AgentState.Blocked, kind = k))
         assertEquals("Needs approval", l(BlockedKind.Permission)); assertEquals("Has a question", l(BlockedKind.Question))

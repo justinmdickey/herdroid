@@ -21,6 +21,29 @@ object Format {
         }
     }
 
+    private val PROMPT = Regex("""^\S+@\S+[:\s].*[$#%]\s*$|^[~/]\S*\s*[$#%>]\s*$|^[$#%>]$""")
+
+    /** True for text that is only a shell prompt ("user@host:~$"): never worth a line of its own. */
+    fun isPromptLine(t: String): Boolean = t.isNotBlank() && PROMPT.matches(t.trim())
+
+    /** A name for the list: the session's own name, or "program · folder" when that is just "~", a path or a user@host prompt. */
+    fun displayName(a: Agent): String {
+        val n = a.name.trim()
+        val bare = n.isEmpty() || n == "~" || n.startsWith("~/") || n.startsWith("/") || isPromptLine(n) || Regex("^\\S+@\\S+").containsMatchIn(n)
+        if (!bare) return n
+        val program = a.app.ifBlank { "shell" }
+        val folder = dev.dickey.herdroid.backend.Folders.name(a.cwd).let { if (it == "~" || it.isEmpty()) "home" else it }
+        return "$program \u00b7 $folder"
+    }
+
+    /** A bare shell: no program that reports state, nothing to say about it. */
+    fun isPlainShell(a: Agent): Boolean =
+        (a.state == AgentState.None || a.state == AgentState.Idle) && a.message.isBlank() &&
+            a.app.lowercase().substringAfterLast('/') in setOf("", "shell", "bash", "zsh", "fish", "sh", "dash") && taskLine(a.task).isBlank()
+
+    /** What the agent is doing, with a bare shell prompt dropped. */
+    fun taskLine(t: String): String = if (isPromptLine(t)) "" else t
+
     fun stateLabel(a: Agent): String = when (a.state) {
         AgentState.Blocked -> when (a.kind) {
             BlockedKind.Permission -> "Needs approval"

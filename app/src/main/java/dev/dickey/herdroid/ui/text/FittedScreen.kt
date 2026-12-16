@@ -83,7 +83,7 @@ fun styledScreen(p: PreparedScreen): AnnotatedString = buildAnnotatedString {
  * chosen so the width fits (lines wrap only when even the smallest size is too wide), terminal colours, Nerd Font glyphs.
  */
 @Composable
-fun FittedScreen(text: String, modifier: Modifier = Modifier, emptyText: String = "No output yet.") {
+fun FittedScreen(text: String, modifier: Modifier = Modifier, emptyText: String = "Nothing on screen yet.") {
     val prepared = remember(text) { ScreenPrep.prepare(text, TerminalPalette.ANSI) }
     val styled = remember(prepared) { styledScreen(prepared) }
     val scroll = rememberScrollState()
@@ -101,7 +101,7 @@ fun FittedScreen(text: String, modifier: Modifier = Modifier, emptyText: String 
             Modifier.fillMaxWidth().heightIn(min = maxHeight).verticalScroll(scroll).padding(10.dp),
             verticalArrangement = Arrangement.Bottom,
         ) {
-            if (prepared.isEmpty) Text(emptyText, color = TextMuted, fontSize = 13.sp)
+            if (prepared.isEmpty) Text(emptyText, color = dev.dickey.herdroid.ui.theme.TextSecondary, fontSize = 13.sp)
             else Text(
                 styled, color = Color(TerminalPalette.FOREGROUND),
                 style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = size.sp, lineHeight = (size * 1.35f).sp),

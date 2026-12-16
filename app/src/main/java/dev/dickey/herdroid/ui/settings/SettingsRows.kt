@@ -88,7 +88,7 @@ enum class ServerStatus(val line: String) {
 /** One section: a muted capitals label on the page, then the rows on one rounded surface card with no dividers. */
 @Composable
 fun SettingsSection(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Text(
+    if (title.isNotEmpty()) Text(
         title.uppercase(), color = TextMuted, fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = 1.sp,
         modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 4.dp),
     )
@@ -112,11 +112,15 @@ fun SettingsHeader(title: String, onBack: (() -> Unit)? = null) {
 @Composable
 private fun RowFrame(
     title: String, second: String? = null, secondIsError: Boolean = false, titleColor: Color = TextPrimary,
-    titleWeight: FontWeight = FontWeight.Normal, onClick: (() -> Unit)? = null, trailing: (@Composable () -> Unit)? = null,
+    titleWeight: FontWeight = FontWeight.Normal, onClick: (() -> Unit)? = null, belowValue: String? = null,
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     val line = second?.takeIf { it.isNotEmpty() }
+    // Under 360 dp a long value would squeeze the title: it drops to its own line under it.
+    val narrow = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 360
+    val stacked = if (narrow) belowValue else null
     Row(
-        Modifier.fillMaxWidth().heightIn(min = if (line != null) 72.dp else 56.dp)
+        Modifier.fillMaxWidth().heightIn(min = if (line != null || stacked != null) 72.dp else 56.dp)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -124,8 +128,9 @@ private fun RowFrame(
         Column(Modifier.weight(1f)) {
             Text(title, color = titleColor, fontSize = 16.sp, lineHeight = 24.sp, fontWeight = titleWeight, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (line != null) {
-                Text(line, color = if (secondIsError) MaterialTheme.colorScheme.error else TextSecondary, fontSize = 14.sp, lineHeight = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(line, color = if (secondIsError) MaterialTheme.colorScheme.error else TextSecondary, fontSize = 14.sp, lineHeight = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
+            if (stacked != null) Text(stacked, color = TextSecondary, fontSize = 14.sp, lineHeight = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         if (trailing != null) { Spacer(Modifier.width(12.dp)); trailing() }
     }
@@ -160,8 +165,9 @@ fun ToggleRow(title: String, checked: Boolean, enabled: Boolean = true, second: 
 /** One of N: the current value and a chevron; open [PickerDialog]. */
 @Composable
 fun ChoiceRow(title: String, value: String, enabled: Boolean = true, second: String? = null, onClick: () -> Unit) {
-    RowFrame(title, second, titleColor = if (enabled) TextPrimary else TextMuted, onClick = if (enabled) onClick else null) {
-        Row(verticalAlignment = Alignment.CenterVertically) { Value(value); Chevron() }
+    val narrow = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 360
+    RowFrame(title, second, titleColor = if (enabled) TextPrimary else TextMuted, onClick = if (enabled) onClick else null, belowValue = value) {
+        Row(verticalAlignment = Alignment.CenterVertically) { if (!narrow) Value(value); Chevron() }
     }
 }
 
@@ -175,7 +181,7 @@ fun SliderRow(
         RowFrame(title, titleColor = if (enabled) TextPrimary else TextMuted) { Value(valueText) }
         Slider(
             value = value, onValueChange = onChange, enabled = enabled, valueRange = range, steps = steps,
-            colors = SliderDefaults.colors(thumbColor = AccentText, activeTrackColor = AccentText, inactiveTrackColor = Track),
+            colors = herdroidSliderColors(),
             modifier = Modifier.padding(horizontal = 16.dp).height(40.dp),
         )
     }
@@ -184,7 +190,8 @@ fun SliderRow(
 /** A one-field editor: the value on the right ("Set" / "Not set" for secrets), a chevron; open [EditDialog]. */
 @Composable
 fun TextRow(title: String, value: String, onClick: () -> Unit) {
-    RowFrame(title, onClick = onClick) { Row(verticalAlignment = Alignment.CenterVertically) { Value(value); Chevron() } }
+    val narrow = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 360
+    RowFrame(title, onClick = onClick, belowValue = value) { Row(verticalAlignment = Alignment.CenterVertically) { if (!narrow) Value(value); Chevron() } }
 }
 
 /** Pushes a sub-screen: an optional count or value and a chevron. */
@@ -382,3 +389,11 @@ fun PillButton(text: String, enabled: Boolean = true, onClick: () -> Unit) {
         }
     }
 }
+
+/** Accent thumb and active track, a quiet inactive track: never stock Material purple. */
+@Composable
+fun herdroidSliderColors() = SliderDefaults.colors(
+    thumbColor = Accent, activeTrackColor = Accent, inactiveTrackColor = Track,
+    activeTickColor = OnAccent, inactiveTickColor = TextMuted,
+    disabledThumbColor = TextMuted, disabledActiveTrackColor = TextMuted, disabledInactiveTrackColor = Track,
+)

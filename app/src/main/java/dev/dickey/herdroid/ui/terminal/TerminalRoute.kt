@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.sp
+import dev.dickey.herdroid.ui.Format
 import dev.dickey.herdroid.LocalContainer
 import dev.dickey.herdroid.backend.AgentRef
 import dev.dickey.herdroid.backend.LinkLost
@@ -117,10 +118,10 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)
         scrollHandle.jumpToBottom(); ctrl = false
         holder[0]?.write(BracketedPaste.encode(text, pasteMode.on))
     }
-    if (composing) dev.dickey.herdroid.ui.agent.ComposeSheet(row?.agent?.name ?: "Reply", reply, state == TermState.Live, onClose = { composing = false })
+    if (composing) dev.dickey.herdroid.ui.agent.ComposeSheet(row?.agent?.let { Format.displayName(it) } ?: "Reply", reply, state == TermState.Live, onClose = { composing = false })
 
     TerminalContent(
-        TerminalUi(row?.agent?.name ?: "Terminal", row?.machineName, state, ctrl, fontSp, canCopy = true, viewOnly = canView && !control, canSwitch = canView, agent = row?.agent, showResizeNotice = control && !noticeSeen, scrolledUp = scrollHandle.scrolledUp, hasDraft = reply.draft.isNotBlank(),
+        TerminalUi(row?.agent?.let { Format.displayName(it) } ?: "Terminal", row?.machineName, state, ctrl, fontSp, canCopy = true, viewOnly = canView && !control, canSwitch = canView, agent = row?.agent, showResizeNotice = control && !noticeSeen, scrolledUp = scrollHandle.scrolledUp, hasDraft = reply.draft.isNotBlank(),
             composer = ComposerUi(
                 draft = reply.draft, connected = state == TermState.Live, working = row?.agent?.state == dev.dickey.herdroid.backend.AgentState.Working,
                 sending = reply.sending, notice = reply.notice ?: voice.error ?: attach.ui.error, needsForce = reply.needsForce, keysShown = keysShown, typeInTerminal = typeInTerminal,

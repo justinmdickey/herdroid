@@ -244,7 +244,7 @@ private fun HelperToggle(h: HelperLine) {
         Text(if (h.count == 1) "1 helper" else "${h.count} helpers", color = AccentText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         if (p != null) {
             Text(" · ", color = TextMuted, fontSize = 13.sp)
-            Text("${p.helper.agent.name}: ${Format.stateLabel(p.helper.agent)}", color = stateColor(p.state), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("${Format.displayName(p.helper.agent)}: ${Format.stateLabel(p.helper.agent)}", color = stateColor(p.state), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -254,7 +254,7 @@ private fun HelperToggle(h: HelperLine) {
 @Composable
 fun OtherCard(row: AgentRow, lastLine: String?, onLongClick: (() -> Unit)? = null, depth: Int = 0, helpers: HelperLine? = null, diff: GitInfo? = null, onClick: () -> Unit) {
     val a = row.agent
-    val line = lastLine?.takeIf { it.isNotBlank() } ?: a.task
+    val line = (lastLine?.takeIf { it.isNotBlank() } ?: a.task).let { Format.taskLine(it) }
     Column(
         Modifier.padding(start = (depth * 16).dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Surface)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(14.dp),
@@ -264,16 +264,15 @@ fun OtherCard(row: AgentRow, lastLine: String?, onLongClick: (() -> Unit)? = nul
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(a.name, color = TextPrimary, fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    Text(Format.displayName(a), color = TextPrimary, fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     if (!a.live) {
                         Spacer(Modifier.width(8.dp))
-                        Text("Finished", color = TextMuted, fontSize = 12.sp)
+                        Text("Finished", color = TextMuted, fontSize = 12.sp, style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"), maxLines = 1, softWrap = false)
                     }
-                    Spacer(Modifier.weight(1f))
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(row.machineName, color = TextSecondary, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                    if (diff != null) { Spacer(Modifier.weight(1f)); DiffStat(diff) }
+                    Text(row.machineName, color = TextSecondary, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    if (diff != null) { Spacer(Modifier.width(8.dp)); DiffStat(diff) }
                 }
                 if (line.isNotBlank()) {
                     Spacer(Modifier.height(6.dp))
@@ -299,19 +298,18 @@ fun AgentCard(row: AgentRow, nowMs: Long, onLongClick: (() -> Unit)? = null, dep
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(a.name, color = TextPrimary, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    Text(Format.displayName(a), color = TextPrimary, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     if (a.pinned) Text("Pinned", color = AccentText, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp))
-                    Spacer(Modifier.weight(1f))
-                    Text(Format.ago(nowMs, a.sinceMs), color = TextMuted, fontSize = 12.sp)
+                    Text(Format.ago(nowMs, a.sinceMs), color = TextMuted, fontSize = 12.sp, style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"), maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 8.dp))
                 }
                 Spacer(Modifier.height(6.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     StatePill(Format.stateLabel(a), color)
                     Spacer(Modifier.width(8.dp))
-                    Text(row.machineName, color = TextSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                    if (diff != null) { Spacer(Modifier.weight(1f)); DiffStat(diff) }
+                    Text(row.machineName, color = TextSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    if (diff != null) { Spacer(Modifier.width(8.dp)); DiffStat(diff) }
                 }
-                val body = if (loud) a.message.ifBlank { a.task } else a.task
+                val body = Format.taskLine(if (loud) a.message.ifBlank { a.task } else a.task)
                 if (body.isNotBlank()) {
                     Spacer(Modifier.height(8.dp))
                     Text(body, color = if (loud) TextPrimary else TextSecondary, fontSize = 14.sp, lineHeight = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)

@@ -40,7 +40,7 @@ fun DiagnosticsContent(machines: List<Machine>, status: Map<String, MachineStatu
             machines.forEach { m ->
                 val st = stats[m.id] ?: MachineStats()
                 SettingsSection(m.name) {
-                    InfoRow("Link", Format.linkLabel(status[m.id]))
+                    InfoRow("Connection", Format.linkLabel(status[m.id]))
                     InfoRow("SSH logins opened", st.sessionsOpened.toString())
                     if (st.openedBy.isNotEmpty()) InfoRow("By cause", st.openedBy.entries.sortedByDescending { it.value }.joinToString(" · ") { it.key + " " + it.value })
                     InfoRow("Connected", st.connects.toString() + " time" + if (st.connects == 1) "" else "s")
