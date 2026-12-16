@@ -120,7 +120,7 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
                 // A session just started from the New session screen goes back to the list, not to an agent screen it never visited.
                 val back = { if (liveFromNew == r.encode()) { liveFromNew = null; pushed = null } else pushed = "agent:" + r.encode() }
                 BackHandler { back() }
-                dev.dickey.herdroid.ui.terminal.TerminalRoute(r) { back() }
+                dev.dickey.herdroid.ui.terminal.TerminalRoute(r, onBack = { back() }, onAgentScreen = { liveFromNew = null; pushed = "agent:" + r.encode() })
             } ?: run { pushed = null }
             p.startsWith("machine:") -> KeptForm(formState, p) {
                 MachineEditScreen(p.removePrefix("machine:").takeIf { it != "new" }, onBack = { formState.removeState(p); pushed = null }, onShowKey = { formRoute = p; pushed = "key" })
@@ -172,7 +172,11 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
             when (tab) {
                 Tab.Agents -> AgentsContent(
                     view = view, needsYou = AgentSort.needsYou(rows), nowMs = now, previews = previews,
-                    onOpen = { pushed = "agent:" + it.encode() },
+                    // The live terminal is the main view where the server can attach; the agent screen is the second view (and the fallback).
+                    onOpen = { r ->
+                        if (c.connections.backend(r.machineId)?.canAttach == true) { liveFromNew = r.encode(); pushed = "terminal:" + r.encode() }
+                        else pushed = "agent:" + r.encode()
+                    },
                     onAddMachine = { tab = Tab.Machines; pushed = "machine:new" },
                     onDemo = { scope.launch { addDemo(c) } },
                     onNewSession = { pushed = "new" },

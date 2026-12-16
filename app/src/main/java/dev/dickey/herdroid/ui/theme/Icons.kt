@@ -57,6 +57,7 @@ object HerdroidIcons {
     val Share = line("M4 12v8h16v-8M12 3v13M7 8l5-5 5 5")
     /** A prompt in a window: the live terminal entry. */
     val Terminal = line("M4 5h16v14H4zM7 10l3 2-3 2M12 15h4")
+    val Text = line("M4 6h16M4 12h16M4 18h10")
     val More = solid(
         "M12 3.4a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2zM12 10.4a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2z" +
             "M12 17.4a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2z",

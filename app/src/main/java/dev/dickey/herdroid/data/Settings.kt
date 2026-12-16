@@ -20,6 +20,16 @@ class Settings(private val kv: KeyValueStore) {
 
     suspend fun setTerminalFontSp(sp: Int) = kv.put(TERM_FONT, sp.coerceIn(TERM_FONT_MIN, TERM_FONT_MAX).toString())
 
+    /** "Open terminals as": taking control (the default) or view only. Servers that cannot watch without owning the size always take control. */
+    val terminalViewOnly: Flow<Boolean> = kv.flow(TERM_VIEW_ONLY).map { it == "1" }
+
+    suspend fun setTerminalViewOnly(on: Boolean) = kv.put(TERM_VIEW_ONLY, if (on) "1" else null)
+
+    /** The one-time note that taking control resizes the session on the desktop too. */
+    val resizeNoticeSeen: Flow<Boolean> = kv.flow(RESIZE_NOTICE).map { it == "1" }
+
+    suspend fun setResizeNoticeSeen() = kv.put(RESIZE_NOTICE, "1")
+
     suspend fun setShowAll(on: Boolean) = kv.put(SHOW_ALL, if (on) "1" else null)
 
     /** Alerts for agents that need you, and the background service that makes them possible. On unless switched off. */
@@ -61,5 +71,7 @@ class Settings(private val kv: KeyValueStore) {
         const val ALERTS_DONE = "alerts_done"
         const val NOTIF_ASKED = "notif_asked"
         const val TERM_FONT = "terminal_font_sp"
+        const val TERM_VIEW_ONLY = "terminal_view_only"
+        const val RESIZE_NOTICE = "resize_notice_seen"
     }
 }

@@ -23,6 +23,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.dickey.herdroid.backend.AgentState
+import dev.dickey.herdroid.backend.BlockedKind
+import dev.dickey.herdroid.ui.Format
+import dev.dickey.herdroid.ui.components.SolidButton
+import dev.dickey.herdroid.ui.components.StatePill
+import dev.dickey.herdroid.ui.components.stateColor
+import dev.dickey.herdroid.ui.theme.Success
 import dev.dickey.herdroid.ui.components.IconAction
 import dev.dickey.herdroid.ui.components.KeyChip
 import dev.dickey.herdroid.ui.components.ScreenHeader
@@ -53,6 +60,10 @@ data class TerminalUi(
     val viewOnly: Boolean = false,
     /** The server can do both: show the switch between "View only" and "Take control". */
     val canSwitch: Boolean = false,
+    /** The agent behind this terminal: its status and question show above the screen, with Approve and Deny when it asks permission. */
+    val agent: dev.dickey.herdroid.backend.Agent? = null,
+    /** Say once that taking control resized the session for every screen showing it. */
+    val showResizeNotice: Boolean = false,
 )
 
 class TerminalCallbacks(
@@ -64,6 +75,11 @@ class TerminalCallbacks(
     val onReconnect: () -> Unit = {},
     val onTakeControl: () -> Unit = {},
     val onViewOnly: () -> Unit = {},
+    val onApprove: () -> Unit = {},
+    val onDeny: () -> Unit = {},
+    val onDismissNotice: () -> Unit = {},
+    /** The older agent screen (text view with reply box), kept as a second view. Null hides the button. */
+    val onAgentScreen: (() -> Unit)? = null,
 )
 
 /** Stateless layout: header, the terminal view in [terminal], a status line, the extra-keys row. */
@@ -74,8 +90,10 @@ fun TerminalContent(ui: TerminalUi, cb: TerminalCallbacks, terminal: @Composable
             Text("A−", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable(onClick = cb.onSmaller).defaultMinSize(minWidth = 40.dp, minHeight = 48.dp).padding(top = 12.dp))
             Text("A+", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable(onClick = cb.onLarger).defaultMinSize(minWidth = 40.dp, minHeight = 48.dp).padding(top = 12.dp))
             if (ui.canCopy) IconAction(HerdroidIcons.Copy, "Copy selection", onClick = cb.onCopy)
+            cb.onAgentScreen?.let { IconAction(HerdroidIcons.Text, "Agent screen", onClick = it) }
         }
-        if (ui.canSwitch) ModeBar(ui.viewOnly, cb)
+        ui.agent?.let { AgentStrip(it, ui.state == TermState.Live, cb) }
+        if (ui.canSwitch || ui.showResizeNotice) ModeBar(ui.viewOnly, ui.canSwitch, ui.showResizeNotice, cb)
         Box(Modifier.weight(1f).fillMaxWidth().background(Color(TerminalPalette.BACKGROUND))) {
             terminal()
             when (val s = ui.state) {
@@ -99,13 +117,18 @@ fun TerminalContent(ui: TerminalUi, cb: TerminalCallbacks, terminal: @Composable
 
 /** Says which mode the live view is in and offers the other one. Taking control resizes the pane to this phone. */
 @Composable
-private fun ModeBar(viewOnly: Boolean, cb: TerminalCallbacks) {
+private fun ModeBar(viewOnly: Boolean, canSwitch: Boolean, notice: Boolean, cb: TerminalCallbacks) {
     Row(Modifier.fillMaxWidth().background(Raised).padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(
-            if (viewOnly) "View only. The session keeps its size on your other screens." else "Controlling. The session is sized to this phone.",
+            when {
+                viewOnly -> "View only. The session keeps its size on your other screens."
+                notice -> "Controlling. This session is now sized to your phone, on any other screen showing it too."
+                else -> "Controlling."
+            },
             color = TextSecondary, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.weight(1f),
         )
-        Text(
+        if (notice && !viewOnly) Text("Got it", color = AccentText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable(onClick = cb.onDismissNotice).defaultMinSize(minHeight = 40.dp).padding(vertical = 10.dp))
+        if (canSwitch) Text(
             if (viewOnly) "Take control" else "View only", color = AccentText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
             modifier = Modifier.clickable(onClick = if (viewOnly) cb.onTakeControl else cb.onViewOnly).defaultMinSize(minHeight = 40.dp).padding(vertical = 10.dp),
         )
@@ -130,5 +153,24 @@ private fun Status(text: String, action: (() -> Unit)?, modifier: Modifier, erro
     ) {
         Text(text, color = if (error) Error else TextSecondary, fontSize = 14.sp)
         if (action != null) Text("Reconnect", color = AccentText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable(onClick = action).padding(4.dp))
+    }
+}
+
+/** What the agent is doing and, when it asks for permission, Approve and Deny: the strip that makes the terminal the main view. */
+@Composable
+private fun AgentStrip(a: dev.dickey.herdroid.backend.Agent, connected: Boolean, cb: TerminalCallbacks) {
+    val body = if (a.state == AgentState.Blocked || a.state == AgentState.Error) a.message.ifBlank { a.task } else a.task
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            StatePill(Format.stateLabel(a), stateColor(a.state))
+            if (body.isNotBlank()) Text(body, color = TextPrimary, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 2, modifier = Modifier.weight(1f))
+        }
+        if (a.state == AgentState.Blocked && a.kind == BlockedKind.Permission) {
+            val onSolid = if (dev.dickey.herdroid.ui.theme.ThemeState.isDark) Color.Black else Color.White
+            Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SolidButton("Approve", Modifier.weight(1f), fill = Success, onFill = onSolid, enabled = connected, onClick = cb.onApprove)
+                SolidButton("Deny", Modifier.weight(1f), fill = Error, onFill = onSolid, enabled = connected, onClick = cb.onDeny)
+            }
+        }
     }
 }

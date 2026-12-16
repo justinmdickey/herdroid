@@ -26,6 +26,8 @@ import dev.dickey.herdroid.data.TERM_FONT_MAX
 import dev.dickey.herdroid.data.TERM_FONT_MIN
 import dev.dickey.herdroid.ui.theme.TerminalPalette
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.launch
 import org.connectbot.terminal.ModifierManager
 import org.connectbot.terminal.SelectionController
@@ -38,7 +40,7 @@ private const val CTRL = 4 // libvterm's VTERM_MOD_CTRL
 
 /** The full-screen live terminal of one agent: attaches at the view's cell size and keeps it in step. */
 @Composable
-fun TerminalRoute(ref: AgentRef, onBack: () -> Unit) {
+fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)? = null) {
     val c = LocalContainer.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -48,9 +50,12 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit) {
     val fontSp by c.settings.terminalFontSp.collectAsState(initial = TERM_FONT_DEFAULT)
 
     var ctrl by remember { mutableStateOf(false) }
-    // View only by default where the server supports it: attaching as the controller resizes the session to this phone and
-    // fights with whoever else is attached. "Take control" re-attaches as the owner.
-    var control by rememberSaveable { mutableStateOf(false) }
+    // Opens taking control unless Settings says "View only" (and only where the server can watch without owning the size).
+    // Taking control resizes the session to this phone for everyone attached; the bar says so once. The switch re-attaches.
+    val startViewOnly = remember { runBlocking { c.settings.terminalViewOnly.first() } }
+    var control by rememberSaveable { mutableStateOf(!startViewOnly) }
+    val noticeSeen by c.settings.resizeNoticeSeen.collectAsState(initial = true)
+    val actions = remember(ref) { dev.dickey.herdroid.ui.agent.AgentActions({ c.connections.backend(ref.machineId) }, ref.agentId) }
     val canView = c.connections.backend(ref.machineId)?.canView(ref.agentId) == true
     var selection by remember { mutableStateOf<SelectionController?>(null) }
     val holder = remember { arrayOfNulls<TerminalPump>(1) }
@@ -92,7 +97,7 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit) {
     fun typeChar(ch: Char) = emulator.dispatchCharacter(if (ctrl) CTRL else 0, ch.code).also { ctrl = false }
 
     TerminalContent(
-        TerminalUi(row?.agent?.name ?: "Terminal", row?.machineName, state, ctrl, fontSp, canCopy = true, viewOnly = canView && !control, canSwitch = canView),
+        TerminalUi(row?.agent?.name ?: "Terminal", row?.machineName, state, ctrl, fontSp, canCopy = true, viewOnly = canView && !control, canSwitch = canView, agent = row?.agent, showResizeNotice = control && !noticeSeen),
         TerminalCallbacks(
             onBack = onBack,
             onKey = { k ->
@@ -120,6 +125,10 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit) {
             onReconnect = { pump.reconnect() },
             onTakeControl = { control = true; pump.reconnect() },
             onViewOnly = { control = false; pump.reconnect() },
+            onApprove = { scope.launch { actions.approve() } },
+            onDeny = { scope.launch { actions.deny() } },
+            onDismissNotice = { scope.launch { c.settings.setResizeNoticeSeen() } },
+            onAgentScreen = onAgentScreen,
         ),
     ) {
         // Pinching inside the view zooms for this visit; A- / A+ above is the saved setting.

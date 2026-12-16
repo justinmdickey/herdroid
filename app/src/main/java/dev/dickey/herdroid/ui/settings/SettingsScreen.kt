@@ -35,6 +35,7 @@ data class SettingsUi(
     val showAll: Boolean,
     val alerts: Boolean = true,
     val alertsDone: Boolean = false,
+    val terminalViewOnly: Boolean = false,
     val theme: ThemeMode,
     val version: String,
     val update: UpdateState,
@@ -44,6 +45,7 @@ class SettingsCallbacks(
     val onShowAll: (Boolean) -> Unit = {},
     val onAlerts: (Boolean) -> Unit = {},
     val onAlertsDone: (Boolean) -> Unit = {},
+    val onTerminalViewOnly: (Boolean) -> Unit = {},
     val onBattery: () -> Unit = {},
     val onTheme: (ThemeMode) -> Unit = {},
     val onAccent: (Int) -> Unit = {},
@@ -67,15 +69,17 @@ fun SettingsRoute(onShowKey: () -> Unit) {
     val update by c.updates.state.collectAsState()
     val alerts by c.settings.alerts.collectAsState(initial = true)
     val alertsDone by c.settings.alertsDone.collectAsState(initial = false)
+    val viewOnly by c.settings.terminalViewOnly.collectAsState(initial = false)
     val askNotifications = rememberNotificationAsker(context)
     when (page) {
         Page.Licences -> LicencesScreen { page = Page.Root }
         Page.Root -> SettingsContent(
-            SettingsUi(showAll, alerts, alertsDone, ThemeState.mode, BuildConfig.VERSION_NAME, update),
+            SettingsUi(showAll, alerts, alertsDone, viewOnly, ThemeState.mode, BuildConfig.VERSION_NAME, update),
             SettingsCallbacks(
                 onShowAll = { v -> scope.launch { c.settings.setShowAll(v) } },
                 onAlerts = { v -> scope.launch { c.settings.setAlerts(v) }; if (v) askNotifications() },
                 onAlertsDone = { v -> scope.launch { c.settings.setAlertsDone(v) } },
+                onTerminalViewOnly = { v -> scope.launch { c.settings.setTerminalViewOnly(v) } },
                 onBattery = { runCatching { context.startActivity(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } },
                 onTheme = { m -> scope.launch { c.settings.saveTheme(m) } },
                 onAccent = { a -> scope.launch { c.settings.saveAccent(a) } },
@@ -91,11 +95,13 @@ fun SettingsRoute(onShowKey: () -> Unit) {
 @Composable
 fun SettingsContent(ui: SettingsUi, cb: SettingsCallbacks) {
     var pickingTheme by remember { mutableStateOf(false) }
+    var pickingOpen by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         SettingsHeader("Settings")
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
             SettingsSection("Agents") {
                 ToggleRow("Show finished terminals", ui.showAll, second = "Keep ended terminals in the list", onChange = cb.onShowAll)
+                ChoiceRow("Open terminals as", if (ui.terminalViewOnly) "View only" else "Take control", second = "Taking control sizes the session to this phone, on your other screens too", onClick = { pickingOpen = true })
             }
             SettingsSection("Alerts") {
                 ToggleRow("Alerts", ui.alerts, second = "When an agent needs you. Keeps a quiet notification running", onChange = cb.onAlerts)
@@ -121,5 +127,6 @@ fun SettingsContent(ui: SettingsUi, cb: SettingsCallbacks) {
             }
         }
     }
+    if (pickingOpen) PickerDialog("Open terminals as", listOf(false, true), ui.terminalViewOnly, { if (it) "View only" else "Take control" }, cb.onTerminalViewOnly, { pickingOpen = false })
     if (pickingTheme) PickerDialog("Theme", ThemeMode.entries, ui.theme, { it.label }, cb.onTheme, { pickingTheme = false })
 }
