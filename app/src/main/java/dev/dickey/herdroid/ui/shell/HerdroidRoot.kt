@@ -47,6 +47,8 @@ import dev.dickey.herdroid.conn.LinkState
 import dev.dickey.herdroid.data.Machine
 import dev.dickey.herdroid.data.MachineStore
 import dev.dickey.herdroid.ui.agent.AgentRoute
+import dev.dickey.herdroid.ui.agent.AgentActions
+import dev.dickey.herdroid.ui.agent.DelayedEnd
 import dev.dickey.herdroid.ui.agents.AgentFilter
 import dev.dickey.herdroid.ui.agents.MachineChip
 import dev.dickey.herdroid.ui.agent.SessionActionDialogs
@@ -184,6 +186,16 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
     var stage by remember { mutableStateOf<SessionStage?>(null) }
     rows.firstOrNull { it.ref.encode() == menuFor }?.let { r -> SessionActionDialogs(r, stage, { stage = it; if (it == null) menuFor = null }, onEnded = { stage = null; menuFor = null }) }
     var changed by remember { mutableStateOf<Machine?>(null) }
+    // Swipe a row left to end it: gone at once, an Undo bar for four seconds, then the end is sent.
+    var finishedRefs by remember { mutableStateOf(emptySet<AgentRef>()) }
+    val snackbar = remember { androidx.compose.material3.SnackbarHostState() }
+    val delayedEnd = remember {
+        DelayedEnd(
+            c.scope, hide = { c.connections.hideRow(it) }, restore = { c.connections.restoreRow(it) },
+            perform = { r -> AgentActions({ c.connections.backend(r.machineId) }, r.agentId).end(finishedRefs.contains(r)) },
+            onFailure = { _, why -> dev.dickey.herdroid.ui.agent.sayOnList(context, why) },
+        )
+    }
 
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -202,6 +214,21 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
                     onDemo = { scope.launch { addDemo(c) } },
                     onNewSession = { pushed = "new" },
                     onMore = { menuFor = it.ref.encode(); stage = SessionStage.Menu },
+                    onSwipeEnd = { r ->
+                        val finished = !r.agent.live
+                        finishedRefs = if (finished) finishedRefs + r.ref else finishedRefs - r.ref
+                        delayedEnd.start(r.ref)
+                        scope.launch {
+                            snackbar.currentSnackbarData?.dismiss()
+                            val res = snackbar.showSnackbar(
+                                (if (finished) "Removed " else "Ended ") + r.agent.name, actionLabel = "Undo",
+                                duration = androidx.compose.material3.SnackbarDuration.Indefinite,
+                                withDismissAction = false,
+                            )
+                            if (res == androidx.compose.material3.SnackbarResult.ActionPerformed) delayedEnd.undo(r.ref)
+                        }
+                        scope.launch { kotlinx.coroutines.delay(delayedEnd.delayMs); snackbar.currentSnackbarData?.dismiss() }
+                    },
                 )
                 Tab.Machines -> MachinesContent(
                     machines, status,
@@ -221,6 +248,7 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
                 Tab.Settings -> SettingsRoute(onShowKey = { pushed = "key" })
             }
             if (tab == Tab.Agents && view is InboxView.Items) NewSessionFab(Modifier.align(Alignment.BottomEnd).padding(16.dp)) { pushed = "new" }
+            androidx.compose.material3.SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp))
         }
         BottomBar(tab, needsYou = AgentSort.needsYou(rows)) { tab = it }
     }

@@ -76,6 +76,8 @@ fun AgentsContent(
     previews: Map<String, String> = emptyMap(),
     onNewSession: (() -> Unit)? = null,
     onMore: ((AgentRow) -> Unit)? = null,
+    /** Swipe a row left to end it (the caller shows Undo); null = no swipe. */
+    onSwipeEnd: ((AgentRow) -> Unit)? = null,
     /** Search and chips: shown when [onFilter] is given and there is something to filter. */
     filter: AgentFilter = AgentFilter(),
     machines: List<MachineChip> = emptyList(),
@@ -131,7 +133,7 @@ fun AgentsContent(
                     if (sort == SortMode.Grouped && !r.agent.pinned && (i == 0 || view.reporting[i - 1].agent.pinned || view.reporting[i - 1].machineName != r.machineName)) {
                         item(key = "machine-" + r.machineName + "-" + i) { Text(r.machineName, color = TextMuted, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp, top = if (i == 0) 4.dp else 8.dp)) }
                     }
-                    agentItems(r, 0, view, open, toggle, nowMs, previews, onMore, onOpen)
+                    agentItems(r, 0, view, open, toggle, nowMs, previews, onMore, onOpen, onSwipeEnd)
                 }
                 if (view.other.isNotEmpty()) {
                     item(key = "other-header") {
@@ -140,7 +142,7 @@ fun AgentsContent(
                             modifier = Modifier.padding(start = 4.dp, top = if (view.reporting.isEmpty()) 4.dp else 12.dp),
                         )
                     }
-                    view.other.forEach { r -> agentItems(r, 0, view, open, toggle, nowMs, previews, onMore, onOpen) }
+                    view.other.forEach { r -> agentItems(r, 0, view, open, toggle, nowMs, previews, onMore, onOpen, onSwipeEnd) }
                 }
             }
         }
@@ -150,17 +152,19 @@ fun AgentsContent(
 /** One row of the list and, when it is unfolded, its helpers below it, each one step further in. */
 private fun androidx.compose.foundation.lazy.LazyListScope.agentItems(
     r: AgentRow, depth: Int, view: InboxView.Items, open: Set<String>, toggle: (String) -> Unit, nowMs: Long,
-    previews: Map<String, String>, onMore: ((AgentRow) -> Unit)?, onOpen: (AgentRef) -> Unit,
+    previews: Map<String, String>, onMore: ((AgentRow) -> Unit)?, onOpen: (AgentRef) -> Unit, onSwipeEnd: ((AgentRow) -> Unit)?,
 ) {
     val key = r.ref.encode()
     val kids = view.helpers[r.ref].orEmpty()
     val longClick = onMore?.let { m -> { m(r) } }
     item(key = key) {
         val nest = HelperLine(kids.size, view.promoted[r.ref], key in open) { toggle(key) }
-        if (r.agent.live && r.agent.state != AgentState.None) AgentCard(r, nowMs, longClick, depth, nest) { onOpen(r.ref) }
-        else OtherCard(r, previews[key], longClick, depth, nest) { onOpen(r.ref) }
+        SwipeToEnd(r, onSwipeEnd) {
+            if (r.agent.live && r.agent.state != AgentState.None) AgentCard(r, nowMs, longClick, depth, nest) { onOpen(r.ref) }
+            else OtherCard(r, previews[key], longClick, depth, nest) { onOpen(r.ref) }
+        }
     }
-    if (key in open) kids.forEach { agentItems(it, depth + 1, view, open, toggle, nowMs, previews, onMore, onOpen) }
+    if (key in open) kids.forEach { agentItems(it, depth + 1, view, open, toggle, nowMs, previews, onMore, onOpen, onSwipeEnd) }
 }
 
 /** What a parent card says about its helpers: how many, which one needs you, and whether they are unfolded. */
@@ -250,4 +254,35 @@ fun AgentCard(row: AgentRow, nowMs: Long, onLongClick: (() -> Unit)? = null, dep
         }
         if (helpers != null && helpers.count > 0) HelperToggle(helpers)
     }
+}
+
+/** Swipe left to end: a red End action shows under the row, a tick at the threshold, and letting go past it ends (Undo is the caller's). */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun SwipeToEnd(row: AgentRow, onEnd: ((AgentRow) -> Unit)?, content: @Composable () -> Unit) {
+    if (onEnd == null) { content(); return }
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val state = androidx.compose.material3.rememberSwipeToDismissBoxState(
+        confirmValueChange = { v ->
+            if (v == androidx.compose.material3.SwipeToDismissBoxValue.EndToStart) {
+                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                onEnd(row); true
+            } else false
+        },
+        positionalThreshold = { it * 0.4f },
+    )
+    androidx.compose.material3.SwipeToDismissBox(
+        state = state,
+        enableDismissFromStartToEnd = false,
+        backgroundContent = {
+            val active = state.dismissDirection == androidx.compose.material3.SwipeToDismissBoxValue.EndToStart
+            androidx.compose.runtime.LaunchedEffect(state.targetValue) {
+                if (state.targetValue == androidx.compose.material3.SwipeToDismissBoxValue.EndToStart) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+            }
+            if (active) Box(Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp)).background(dev.dickey.herdroid.ui.theme.Error.copy(alpha = 0.9f)).padding(end = 22.dp), contentAlignment = Alignment.CenterEnd) {
+                Text(if (row.agent.live) "End" else "Remove", color = dev.dickey.herdroid.ui.theme.OnAccent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            }
+        },
+        content = { content() },
+    )
 }

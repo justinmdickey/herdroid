@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Swipe a session row left to end it: a red End action shows, a tick at the threshold, and an Undo bar for four seconds before the end is actually sent. A refusal brings the row back with the reason.
+
 - Fixed: ending a session from the list or the session screen could crash the app when the machine answered "pane not found" or the end took long. A failed End now shows a message and the row comes back.
 - Hopping between agents with the chips keeps the keyboard up even when the next agent is still connecting.
 - Attach a photo or file: the paperclip under the message box uploads it to the machine over SFTP and puts its path into your message. Nothing is sent until you tap Send.
