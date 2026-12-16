@@ -69,6 +69,9 @@ interface HerdrBackend {
     /** The custom slash commands and skills [program] has on the machine (user folder and [cwd]'s project folder); read-only. Empty where they cannot be read. */
     suspend fun slashCommands(program: AgentProgram, cwd: String): List<SlashCommand> = emptyList()
 
+    /** The earlier conversations [program] has for [cwd] on the machine (newest first), for the launcher's resume list. Empty where they cannot be read. */
+    suspend fun pastSessions(program: AgentProgram, cwd: String): List<PastSession> = emptyList()
+
     /** Ends the agent's terminal. */
     suspend fun kill(id: String)
 

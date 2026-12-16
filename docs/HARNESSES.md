@@ -44,3 +44,16 @@ Both are per harness and live in code (`SlashCommands.kt`, `Resume.kt`), listed 
 | OpenCode | `~/.config/opencode/command(s)`, `<cwd>/.opencode/command(s)` |
 | Cursor | `~/.cursor/commands`, `<cwd>/.cursor/commands` |
 | Hermes | `~/.hermes/skills/*/SKILL.md` |
+
+**Resume (New session, "Conversation").** One flag set per harness, appended after the program name:
+
+| Harness | Continue last | Pick in terminal | A listed conversation |
+|---|---|---|---|
+| Claude Code | `--continue` | `--resume` | `--resume <id>` (listed by the app from `~/.claude/projects/<folder>`) |
+| Codex | `resume --last` | `resume` | |
+| Pi | `--continue` | `--resume` | |
+| OpenCode | `--continue` | | |
+| Gemini | `--resume` | | |
+| Hermes | `--continue` | | |
+
+The flags come from each program's documented command line, not from runs against the real programs; the dummy binaries in the test containers only echo their arguments.

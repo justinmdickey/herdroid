@@ -193,6 +193,40 @@ class ScreensShotTest {
         }
     }
 
+    @Test fun newSessionResumeList() = with(rule) {
+        val past = listOf(
+            dev.dickey.herdroid.backend.PastSession("0123abcd-0001", "Migrate the billing module to the new API", now - 40 * 60_000),
+            dev.dickey.herdroid.backend.PastSession("0123abcd-0002", "Why does the nightly export time out", now - 5 * 3_600_000),
+            dev.dickey.herdroid.backend.PastSession("0123abcd-0003", "", now - 3 * 86_400_000),
+        )
+        shot("new-session-resume") {
+            NewSessionContent(
+                NewSessionUi(two, "a", probe, form = NewSessionForm("claude", "/home/me/work/billing", resume = dev.dickey.herdroid.backend.ResumeMode.Session("0123abcd-0002", "Why does the nightly export time out")), recents = listOf("/home/me/work/billing", "/home/me/work/app"), past = past, nowMs = now),
+                NewSessionCallbacks(),
+            )
+        }
+    }
+
+    @Test fun newSessionResumeChoicesChangeTheStartButton() = with(rule) {
+        var form = NewSessionForm("claude", "/home/me/work/billing"); var started = 0
+        setContent {
+            var f by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(form) }
+            dev.dickey.herdroid.ui.theme.HerdroidTheme {
+                NewSessionContent(NewSessionUi(two, "a", probe, form = f, recents = listOf("/home/me/work/billing"), past = emptyList(), nowMs = now), NewSessionCallbacks(onForm = { f = it; form = it }, onStart = { started++ }))
+            }
+        }
+        onNodeWithText("Start claude in ~/work/billing").assertExists()
+        onNodeWithText("Continue last").performClick()
+        assertEquals(dev.dickey.herdroid.backend.ResumeMode.Last, form.resume)
+        onNodeWithText("Continue claude in ~/work/billing").performClick(); assertEquals(1, started)
+        onNodeWithText("Past sessions").performClick()
+        onNodeWithText("Choose a conversation").assertExists()
+        onNodeWithText("No earlier conversations in this folder.").assertExists()
+        // a harness with no resume flag shows no such row; a shell neither
+        onNodeWithText("shell").performClick()
+        onNodeWithText("Conversation").assertDoesNotExist(); Unit
+    }
+
     @Test fun newSessionQuickPicksFillTheCommandAndStartFires() = with(rule) {
         var form = NewSessionForm(); var started = 0; var machine = ""
         setContent {

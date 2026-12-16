@@ -53,18 +53,21 @@ data class HostProbe(
 }
 
 /** The new-session form as typed, and how it becomes a [StartSpec]. */
-data class NewSessionForm(val text: String = "", val cwd: String = "", val template: String? = null) {
+data class NewSessionForm(val text: String = "", val cwd: String = "", val template: String? = null, val resume: ResumeMode = ResumeMode.New) {
     fun spec(probe: HostProbe): StartSpec {
         val t = text.trim()
         val what = when {
             template != null -> StartWhat.Template(template, t)
             t.isEmpty() -> StartWhat.Shell
-            t in probe.commands && t in HostProbe.KNOWN -> StartWhat.Program(listOf(t))
+            t in probe.commands && t in HostProbe.KNOWN -> StartWhat.Program(listOf(t) + ResumeCommands.args(AgentProgram.fromName(t), resume))
             else -> StartWhat.Line(t)
         }
         val exe = (what as? StartWhat.Program)?.argv?.firstOrNull()?.let { probe.paths[it] }
         return StartSpec(what, cwd = folder(probe.home), path = probe.path.ifEmpty { null }, exe = exe)
     }
+
+    /** The folder the session will start in, absolute (a leading "~" resolved against [home]). */
+    fun folderFor(home: String): String? = folder(home)
 
     private fun folder(home: String): String? {
         val c = cwd.trim()

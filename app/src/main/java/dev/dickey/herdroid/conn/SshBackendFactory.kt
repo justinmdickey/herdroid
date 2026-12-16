@@ -100,6 +100,9 @@ private class SessionBackend(private val inner: HerdrBackend, private val sessio
     override suspend fun slashCommands(program: dev.dickey.herdroid.backend.AgentProgram, cwd: String): List<dev.dickey.herdroid.backend.SlashCommand> =
         execLines(session, dev.dickey.herdroid.backend.SlashCommands.command(program, cwd), 420, 8_000)?.let { dev.dickey.herdroid.backend.SlashCommands.parse(it) } ?: emptyList()
 
+    override suspend fun pastSessions(program: dev.dickey.herdroid.backend.AgentProgram, cwd: String): List<dev.dickey.herdroid.backend.PastSession> =
+        dev.dickey.herdroid.backend.ResumeCommands.listCommand(program, cwd)?.let { c -> execLines(session, c, 60, 8_000)?.let { dev.dickey.herdroid.backend.ResumeCommands.parseList(it) } }.orEmpty()
+
     override suspend fun upload(dir: String, name: String, input: java.io.InputStream, onProgress: (Long) -> Unit): String = session.upload(dir, name, input, onProgress)
 
     override fun close() {
