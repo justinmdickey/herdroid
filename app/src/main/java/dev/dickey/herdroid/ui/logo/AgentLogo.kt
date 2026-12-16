@@ -27,6 +27,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -83,9 +84,9 @@ data class LogoBadge(
 
 private val vectors = HashMap<String, ImageVector>()
 
-private fun markVector(path: String): ImageVector = vectors.getOrPut(path) {
+private fun markVector(path: String, evenOdd: Boolean = false): ImageVector = vectors.getOrPut(path) {
     ImageVector.Builder(defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
-        .addPath(pathData = addPathNodes(path), fill = SolidColor(Color.Black))
+        .addPath(pathData = addPathNodes(path), fill = SolidColor(Color.Black), pathFillType = if (evenOdd) PathFillType.EvenOdd else PathFillType.NonZero)
         .build()
 }
 
@@ -105,8 +106,19 @@ private fun markPath(p: AgentProgram): String? = when (p) {
     AgentProgram.Python -> MarkPaths.Python
     AgentProgram.Node -> MarkPaths.Node
     AgentProgram.Tmux -> MarkPaths.Tmux
+    AgentProgram.Pi -> MarkPaths.Pi
+    AgentProgram.Copilot -> MarkPaths.Copilot
+    AgentProgram.Kilo -> MarkPaths.Kilo
+    AgentProgram.Goose -> MarkPaths.Goose
+    AgentProgram.Amp -> MarkPaths.Amp
+    AgentProgram.Droid -> MarkPaths.Droid
+    AgentProgram.Kiro -> MarkPaths.Kiro
+    AgentProgram.Antigravity -> MarkPaths.Antigravity
     else -> null
 }
+
+/** Marks whose holes (the Kiro ghost's eyes) are cut with the even-odd rule. */
+private val evenOddMarks = setOf(AgentProgram.Kiro)
 
 /** The mark inside the tile: a published outline, a monogram, or the terminal glyph for a shell or an unknown program. */
 @Composable
@@ -121,7 +133,7 @@ internal fun ProgramTile(p: AgentProgram?, tileSize: Dp) {
     Box(Modifier.size(tileSize).clip(RoundedCornerShape(tileSize * 0.26f)).background(fill), contentAlignment = Alignment.Center) {
         val path = p?.let { markPath(it) }
         when {
-            path != null -> Icon(markVector(path), null, tint = ink, modifier = Modifier.size(tileSize * 0.62f))
+            path != null -> Icon(markVector(path, p in evenOddMarks), null, tint = ink, modifier = Modifier.size(tileSize * 0.62f))
             p == null || p == AgentProgram.Shell -> Icon(HerdroidIcons.Terminal, null, tint = ink, modifier = Modifier.size(tileSize * 0.58f))
             else -> Text(p.monogram, color = ink, fontSize = (tileSize.value * 0.4f).sp, fontWeight = FontWeight.Bold, maxLines = 1)
         }

@@ -15,12 +15,14 @@ object BrandColors {
         AgentProgram.Qwen to 0xFF6950EF.toInt(), AgentProgram.Kimi to 0xFF000000.toInt(), AgentProgram.Windsurf to 0xFF0B100F.toInt(),
         AgentProgram.DeepSeek to 0xFF5786FE.toInt(), AgentProgram.Vim to 0xFF019733.toInt(), AgentProgram.Helix to 0xFF281733.toInt(),
         AgentProgram.Python to 0xFF3776AB.toInt(), AgentProgram.Node to 0xFF5FA04E.toInt(), AgentProgram.Tmux to 0xFF1BB91F.toInt(),
-        // Chosen by Herdroid for monograms.
-        AgentProgram.Codex to 0xFF10A37F.toInt(), AgentProgram.Pi to 0xFF7C5CFF.toInt(), AgentProgram.Omp to 0xFF9B5CF6.toInt(),
-        AgentProgram.Copilot to 0xFF6E40C9.toInt(), AgentProgram.Hermes to 0xFFC2773A.toInt(), AgentProgram.Aider to 0xFF2E9E4F.toInt(),
-        AgentProgram.Crush to 0xFFE0457B.toInt(), AgentProgram.Goose to 0xFF3D7EAA.toInt(), AgentProgram.Amp to 0xFFD9467A.toInt(), AgentProgram.Droid to 0xFFB5651D.toInt(),
-        AgentProgram.Grok to 0xFF5B6770.toInt(), AgentProgram.Kiro to 0xFF8A4FFF.toInt(), AgentProgram.Kilo to 0xFFB8A400.toInt(),
-        AgentProgram.Devin to 0xFF1F8F8A.toInt(), AgentProgram.Antigravity to 0xFF3B6FD4.toInt(), AgentProgram.Mastra to 0xFF2F8F5B.toInt(),
+        // Published brand colours of marks outside Simple Icons (the colour in the source file); Pi, Copilot, Droid and Auggie ship black or white only, so they take the neutral tile.
+        AgentProgram.Kiro to 0xFF9046FF.toInt(), AgentProgram.Kilo to 0xFFFAF74F.toInt(), AgentProgram.Antigravity to 0xFF3186FF.toInt(),
+        // Chosen by Herdroid for monograms (and, for Goose and Amp, whose files carry no single flat colour, the tile behind the mark).
+        AgentProgram.Codex to 0xFF10A37F.toInt(), AgentProgram.Omp to 0xFF9B5CF6.toInt(),
+        AgentProgram.Hermes to 0xFFC2773A.toInt(), AgentProgram.Aider to 0xFF2E9E4F.toInt(),
+        AgentProgram.Crush to 0xFFE0457B.toInt(), AgentProgram.Goose to 0xFF3D7EAA.toInt(), AgentProgram.Amp to 0xFFD9467A.toInt(),
+        AgentProgram.Grok to 0xFF5B6770.toInt(), 
+        AgentProgram.Devin to 0xFF1F8F8A.toInt(), AgentProgram.Mastra to 0xFF2F8F5B.toInt(),
         AgentProgram.Qoder to 0xFF2563EB.toInt(), AgentProgram.Letta to 0xFF7A8C2A.toInt(), AgentProgram.Maki to 0xFFC24E4E.toInt(),
         AgentProgram.Muse to 0xFFB04BA0.toInt(), AgentProgram.Neovim to 0xFF57A143.toInt(),
     )
@@ -47,5 +49,6 @@ object BrandColors {
         AgentProgram.Claude, AgentProgram.Gemini, AgentProgram.Cursor, AgentProgram.Ollama, AgentProgram.OpenCode, AgentProgram.Cline,
         AgentProgram.Qwen, AgentProgram.Kimi, AgentProgram.Windsurf, AgentProgram.DeepSeek, AgentProgram.Vim, AgentProgram.Helix,
         AgentProgram.Python, AgentProgram.Node, AgentProgram.Tmux,
+        AgentProgram.Pi, AgentProgram.Copilot, AgentProgram.Kilo, AgentProgram.Goose, AgentProgram.Amp, AgentProgram.Droid, AgentProgram.Kiro, AgentProgram.Antigravity,
     )
 }

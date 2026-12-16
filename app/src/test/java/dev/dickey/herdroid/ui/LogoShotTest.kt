@@ -46,8 +46,8 @@ class LogoShotTest {
                 }
                 Text("Working with a ring, blocked and failed with a dot", color = TextMuted, fontSize = 13.sp)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    AgentLogo(Agent("m", "t", "x", app = "claude-code", state = AgentState.Working), size = 44.dp)
-                    AgentLogo(Agent("m", "t", "x", app = "claude-code", state = AgentState.Working, progress = 65), size = 44.dp)
+                    AgentLogo(Agent("m", "t", "x", app = "claude-code", state = AgentState.Working), size = 40.dp)
+                    AgentLogo(Agent("m", "t", "x", app = "claude-code", state = AgentState.Working, progress = 65), size = 40.dp)
                     AgentLogo(Agent("m", "t", "x", app = "codex", state = AgentState.Blocked), size = 44.dp)
                     AgentLogo(Agent("m", "t", "x", app = "gemini", state = AgentState.Error), size = 44.dp)
                     AgentLogo(Agent("m", "t", "x", app = "pi", state = AgentState.Done, seenSync = true, turn = 2, seen = 1), size = 44.dp)
