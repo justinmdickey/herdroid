@@ -22,6 +22,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -103,8 +107,8 @@ class TerminalCallbacks(
 @Composable
 fun TerminalContent(ui: TerminalUi, cb: TerminalCallbacks, terminal: @Composable () -> Unit) {
     Column(Modifier.fillMaxSize().background(Background)) {
-        var menu by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
-        var askControl by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+        var menu by remember { mutableStateOf(false) }
+        var askControl by remember { mutableStateOf(false) }
         ScreenHeader(ui.title, ui.subtitle, onBack = cb.onBack, leading = ui.agent?.let { a -> { AgentLogo(a, size = 36.dp) } }) {
             if (ui.viewOnly) Text(
                 "Watching · tap to take control", color = AccentText, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2,
