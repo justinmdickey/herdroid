@@ -70,7 +70,7 @@ class ParseHealth {
 }
 
 object TranscriptParsers {
-    val all: List<TranscriptParser> = listOf(ClaudeParserV1, CodexParserV1)
+    val all: List<TranscriptParser> = listOf(ClaudeParserV1, CodexParserV1, PiParserV1, HermesParserV1)
 
     fun supports(p: AgentProgram?): Boolean = p != null && all.any { it.program == p }
 

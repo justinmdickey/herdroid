@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Chat now also works for Pi and Hermes sessions, read from their own session files (Pi) and database (Hermes, needs python3 on the machine). Both were written from the agents' public source rather than a captured session, so Settings > Diagnostics marks them as unverified; if a file can't be read you get the screen text as before.
+
 ## 0.21.0
 
 - The agent screen is now a chat. For Claude Code and Codex you see the conversation as bubbles: your messages on the right, the agent's replies with formatting and copyable code blocks on the left, and its tool use folded into small cards (tap one to see what it ran and what came back). It follows along live and stays at the bottom unless you scroll up, when a "New" pill brings you back. Approve and Deny still come from Herdr, not the chat. If a transcript can't be read, or the agent isn't one of the two, you get the screen text as before, and the toggle in the header switches between the two. Settings has a Chat view switch.

@@ -1,0 +1,5 @@
+{"id":101,"role":"user","content":"List the files and explain the layout.","tool_call_id":null,"tool_calls":null,"tool_name":null,"timestamp":1767261601.5,"reasoning":null}
+{"id":102,"role":"assistant","content":"Let me look.","tool_call_id":null,"tool_calls":"[{\"id\":\"call_a1\",\"type\":\"function\",\"function\":{\"name\":\"terminal\",\"arguments\":\"{\\\"command\\\":\\\"ls -la\\\"}\"}}]","tool_name":null,"timestamp":1767261603.0,"reasoning":"Check the folder first."}
+{"id":103,"role":"tool","content":"main.txt\nREADME.txt\n","tool_call_id":"call_a1","tool_calls":null,"tool_name":"terminal","timestamp":1767261604.0,"reasoning":null}
+{"id":104,"role":"assistant","content":"There are two files: `main.txt` and `README.txt`.","tool_call_id":null,"tool_calls":null,"tool_name":null,"timestamp":1767261606.0,"reasoning":null}
+{"id":105,"role":"user","content":"[{\"type\":\"text\",\"text\":\"Thanks.\"}]","tool_call_id":null,"tool_calls":null,"tool_name":null,"timestamp":1767261610.0,"reasoning":null}

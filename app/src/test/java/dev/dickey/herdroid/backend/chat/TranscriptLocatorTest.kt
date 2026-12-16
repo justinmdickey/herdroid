@@ -45,7 +45,7 @@ class TranscriptLocatorTest {
     @Test fun `nothing found is null, and a program with no parser has no command`() {
         val home = tmp.newFolder()
         assertNull(TranscriptLocator.parse(sh(home, TranscriptLocator.command(AgentProgram.Claude, "/nope", null)!!).lines()))
-        assertNull(TranscriptLocator.command(AgentProgram.Gemini, "/x", null))
+        assertNull(TranscriptLocator.command(AgentProgram.Cursor, "/x", null))
         assertNull(TranscriptLocator.command(AgentProgram.Claude, "", null))
     }
 

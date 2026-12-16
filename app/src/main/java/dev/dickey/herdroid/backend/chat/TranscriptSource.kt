@@ -63,7 +63,8 @@ class TranscriptSource(
                 ref = found
             }
             val r = ref!!
-            val out = exec(TranscriptLocator.readCommand(r.path, offset)) ?: return failed()
+            val rows = TranscriptLocator.usesRows(program)
+            val out = exec(if (rows) TranscriptLocator.rowsCommand(r, offset) else TranscriptLocator.readCommand(r.path, offset)) ?: return failed()
             failures = 0
             val chunk = TranscriptLocator.parseRead(out)
             if (chunk == null) {
@@ -71,7 +72,7 @@ class TranscriptSource(
                 ref = null; reset(); return unavailable("no transcript")
             }
             if (offset >= 0 && chunk.size < offset) { reset(); if (guard++ < 2) continue else return last }
-            val grew = consume(chunk)
+            val grew = if (rows) consumeRows(chunk) else consume(chunk)
             idle = if (grew) 0 else idle + 1
             // A full chunk means more waits behind it: read on at once instead of in 2.5 s.
             if (chunk.bytes.size >= TranscriptLocator.CHUNK && guard++ < 5) continue
@@ -127,6 +128,22 @@ class TranscriptSource(
         return true
     }
 
+    /** Row mode: every line is a whole message row; the offset is the id of the last row seen. */
+    private fun consumeRows(c: TranscriptLocator.Chunk): Boolean {
+        if (offset < 0) offset = 0
+        val lines = String(c.bytes, Charsets.UTF_8).lines().filter { it.isNotBlank() }
+        if (lines.isEmpty()) return false
+        if (parser == null) parser = TranscriptParsers.pick(program, lines.take(20))
+        val p = parser
+        var at = 0L
+        for (l in lines) {
+            if (p != null) { val r = p.parse(l.trimEnd('\r'), at); health.add(r); r.events.forEach(reducer::apply) }
+            at += l.length + 1
+        }
+        offset = maxOf(offset, c.lastRow)
+        return true
+    }
+
     private fun snapshot(): ChatSnapshot {
         val p = parser
         val rep = report()
@@ -138,7 +155,7 @@ class TranscriptSource(
     /** A line for Settings: parser, counts, and the names of record types it did not know. Never any content. */
     fun report(): String {
         val p = parser
-        return (p?.let { it.program.label + " parser v" + it.version + if (it.verified) "" else " (unverified)" } ?: "no parser") +
+        return (p?.let { it.program.label + " parser v" + it.version + if (it.verified) "" else " (unverified: from source, no real capture)" } ?: "no parser") +
             ": " + health.lines + " lines, " + health.bad + " unreadable, " + health.conversation + " messages" +
             (if (health.unknownTypes.isNotEmpty()) ", unknown types: " + health.unknownTypes.joinToString(", ") else "") +
             ", " + health.state().name.lowercase()
