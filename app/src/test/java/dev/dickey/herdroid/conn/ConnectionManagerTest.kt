@@ -167,6 +167,24 @@ class ConnectionManagerTest {
         assertEquals("a connected machine is left alone", 3, attempts)
     }
 
+    @Test fun `a sign-in dropped by a network flap on a machine that worked is retried, not shown as refused`() = runTest {
+        val st = store()
+        var attempts = 0
+        val cm = ConnectionManager(backgroundScope, st, {
+            attempts++
+            when (attempts) {
+                1 -> ScriptedBackend("m1", listOf(agent), dev.dickey.herdroid.backend.LinkLost("gone"))
+                2 -> throw AuthFailed("Sign-in refused")
+                else -> ScriptedBackend("m1", listOf(agent), null)
+            }
+        }, clock = { testScheduler.currentTime })
+        cm.start(); runCurrent()
+        assertEquals(LinkState.Reconnecting, cm.status.value["m1"]!!.state)
+        advanceTimeBy(120_000); runCurrent()
+        assertEquals(LinkState.Connected, cm.status.value["m1"]!!.state)
+        assertEquals(3, attempts)
+    }
+
     @Test fun `removing a machine stops its loop and clears its status`() = runTest {
         val st = store()
         val cm = ConnectionManager(backgroundScope, st, { ScriptedBackend("m1", listOf(agent), null) })

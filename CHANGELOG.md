@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- A machine that signed in before is no longer shown as "Sign-in refused" when a network flap cuts its login mid-handshake. It retries twice with backoff first; a key that never worked still stops at once. Refs #59.
+
 ## 0.9.0
 
 - Fixed the connection that kept dropping on machines that run the Herdr TUI ("connection closed", one new SSH login after another, "Bad packet length" in the server log). Closing a request's channel from the main thread made Android refuse the network write after the SSH layer had already counted the packet, so every later packet on that login was garbage to the server and it hung up. Channels and logins are now always closed off the main thread. Refs #59.

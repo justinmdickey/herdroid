@@ -189,6 +189,8 @@ class ConnectionManager(
 
     private suspend fun loop(m: Machine) {
         var attempt = 0
+        var authRefusals = 0   // consecutive refusals since the last time this machine was up
+        var everUp = false
         val kick = kickChannel(m.id)
         while (true) {
             var upAt: Long? = null
@@ -206,7 +208,7 @@ class ConnectionManager(
                     launch(start = CoroutineStart.UNDISPATCHED) { combine(b.serverInfo, b.ready) { i, r -> i != null && r }.collect { ok -> if (ok) synchronized(live) { live[m.id] = b } } }
                     launch(start = CoroutineStart.UNDISPATCHED) { b.serverInfo.collect { i -> if (i != null) { if (upAt == null) { upAt = clock(); stats.connected(m.id) }; set(m.id) { it.copy(state = LinkState.Connected, version = i.version, logoutFix = i.logoutFix, kind = b.kind, detail = "") } } } }
                 }
-                try { b.run() } finally { feeder.cancel() }
+                try { b.run() } finally { feeder.cancel(); if (upAt != null) { everUp = true; authRefusals = 0 } }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: HostKeyUnknown) {
@@ -214,7 +216,13 @@ class ConnectionManager(
             } catch (e: HostKeyChanged) {
                 set(m.id) { it.copy(state = LinkState.KeyChanged, fingerprint = e.fingerprint, offeredHostKey = e.hostKey, detail = "") }; return
             } catch (e: AuthFailed) {
-                set(m.id) { it.copy(state = LinkState.AuthFailed, detail = e.message.orEmpty()) }; return
+                // A key that worked before is not "refused" because the network flapped mid-handshake: retry twice with backoff before
+                // showing Sign-in refused. A machine that never signed in (wrong key) stops at once, as before.
+                if (!everUp || ++authRefusals > AUTH_FLAP_RETRIES) {
+                    set(m.id) { it.copy(state = LinkState.AuthFailed, detail = e.message.orEmpty()) }; return
+                }
+                stats.dropped(m.id, "sign-in dropped")
+                set(m.id) { it.copy(state = LinkState.Reconnecting, detail = "Sign-in dropped, retrying", latencyMs = null) }
             } catch (e: Unsupported) {
                 set(m.id) { it.copy(state = LinkState.Failed, detail = e.message.orEmpty()) }; return
             } catch (e: Exception) {
@@ -257,3 +265,4 @@ class ConnectionManager(
 private const val NUDGE_GAP_MS = 10_000L
 private const val PROBE_GAP_MS = 5_000L
 private const val AUTH_RETRY_GAP_MS = 120_000L
+private const val AUTH_FLAP_RETRIES = 2
