@@ -39,10 +39,10 @@ class TerminalMainViewTest {
         rule.onNodeWithText("clean").assertExists()
     }
 
-    @Test fun `the resize notice appears once and dismisses`() {
+    @Test fun `the resize note is a brief message that dismisses on tap`() {
         var dismissed = 0
         rule.setContent { TerminalContent(ui(blocked(), notice = true), TerminalCallbacks(onDismissNotice = { dismissed++ })) {} }
-        rule.onNodeWithText("Got it").performClick()
+        rule.onNodeWithText("Sized to your phone", substring = true).performClick()
         assertEquals(1, dismissed)
     }
 
