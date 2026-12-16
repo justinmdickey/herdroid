@@ -176,5 +176,18 @@ class ConnectionManager(
     /** The live backend for [machineId], or null while it is not connected. */
     fun backend(machineId: String): HerdrBackend? = synchronized(live) { live[machineId] }
 
+    /**
+     * The live backend for [machineId], waiting up to [timeoutMs] for it. A machine shows as Connected a moment before its backend takes
+     * the first snapshot, so a screen that asked once and got null (the new-session probe) waited forever; this closes that gap.
+     */
+    suspend fun awaitBackend(machineId: String, timeoutMs: Long = 20_000): HerdrBackend? {
+        var waited = 0L
+        while (true) {
+            backend(machineId)?.let { return it }
+            if (waited >= timeoutMs) return null
+            delay(100); waited += 100
+        }
+    }
+
     fun machineName(machineId: String): String = machines.value.firstOrNull { it.id == machineId }?.name.orEmpty()
 }

@@ -50,7 +50,10 @@ import dev.dickey.herdroid.ui.theme.Track
 import dev.dickey.herdroid.ui.theme.TextMuted
 import dev.dickey.herdroid.ui.theme.TextPrimary
 import dev.dickey.herdroid.ui.theme.TextSecondary
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** A machine the session can start on: only connected ones are offered. */
 data class MachineChoice(val id: String, val name: String)
@@ -158,9 +161,13 @@ fun NewSessionRoute(initialMachineId: String?, onBack: () -> Unit, onStarted: (A
 
     LaunchedEffect(machineId) {
         probe = null; templates = emptyList(); template = null
-        val b = machineId?.let { c.connections.backend(it) } ?: return@LaunchedEffect
-        probe = runCatching { b.probeHost() }.getOrDefault(HostProbe())
-        templates = runCatching { b.templates() }.getOrDefault(emptyList())
+        val b = machineId?.let { c.connections.awaitBackend(it) }
+        if (b == null) { probe = HostProbe(); return@LaunchedEffect }   // never leave "Looking on the machine" on screen for good
+        coroutineScope {
+            val t = async { runCatching { b.templates() }.getOrDefault(emptyList()) }
+            probe = withTimeoutOrNull(25_000) { runCatching { b.probeHost() }.getOrDefault(HostProbe()) } ?: HostProbe()
+            templates = t.await()
+        }
     }
 
     val form = NewSessionForm(text, cwd, template)

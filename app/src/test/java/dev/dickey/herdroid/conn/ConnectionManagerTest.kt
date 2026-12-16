@@ -19,6 +19,7 @@ import dev.dickey.herdroid.ssh.HostKeyUnknown
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -65,6 +66,27 @@ class ConnectionManagerTest {
         assertEquals(LinkState.Connected, cm.status.value["m1"]!!.state)
         assertEquals("Box", cm.rows.value.single().machineName)
         assertNotNull(cm.backend("m1"))
+    }
+
+    @Test fun `awaitBackend waits for a machine that is connected but has no snapshot yet`() = runTest {
+        val st = store()
+        val b = ScriptedBackend("m1", listOf(agent), null, ready0 = false)
+        val cm = ConnectionManager(backgroundScope, st, { b })
+        cm.start(); runCurrent()
+        assertNull(cm.backend("m1"))
+        var got: HerdrBackend? = null
+        backgroundScope.launch { got = cm.awaitBackend("m1") }
+        advanceTimeBy(1_000); runCurrent()
+        assertNull(got)
+        b.readyFlow.value = true
+        advanceTimeBy(300); runCurrent()
+        assertNotNull(got)
+    }
+
+    @Test fun `awaitBackend gives up with null instead of waiting for ever`() = runTest {
+        val cm = ConnectionManager(backgroundScope, store(), { ScriptedBackend("m1", listOf(agent), null, ready0 = false) })
+        cm.start(); runCurrent()
+        assertNull(cm.awaitBackend("m1", timeoutMs = 2_000))
     }
 
     @Test fun `a hidden row is off the list at once and comes back when restored`() = runTest {

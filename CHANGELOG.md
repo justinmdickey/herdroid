@@ -12,6 +12,7 @@
 - The square full-height editor button is gone from the live terminal's reply box (the field already grows to six lines). The keyboard icon is now a labelled switch, "Type in terminal", and while it is on the reply box collapses to a slim bar, "Typing in terminal · tap to write a message", so the mode is obvious; tapping the bar goes back to writing a message.
 - Ending a session no longer crashes the app when the machine refuses or does not answer. The message is now shown instead, and the row comes back. On the Herdr terminal app, ending a session no longer trips over the pane it just closed.
 - A started program is titled after itself ("pi") instead of the shell that a launcher script runs as ("sh"). The title you rename it to still wins.
+- New session no longer sits on "Looking on the machine…" when you open it right after the machine connects. The screen waits for the machine to be ready (up to 20 seconds), gives up on the machine scan after 25 seconds and shows the shell and your agents regardless, and no longer waits for the template list before showing quick picks.
 
 ## 0.5.0
 
