@@ -4,6 +4,12 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.Modifier
+import dev.dickey.herdroid.ui.theme.Background
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.background
 import androidx.compose.ui.test.onAllNodesWithText
@@ -201,38 +207,60 @@ class ScreensShotTest {
         }
     }
 
-    @Test fun newSessionResumeList() = with(rule) {
-        val past = listOf(
-            dev.dickey.herdroid.backend.PastSession("0123abcd-0001", "Migrate the billing module to the new API", now - 40 * 60_000),
-            dev.dickey.herdroid.backend.PastSession("0123abcd-0002", "Why does the nightly export time out", now - 5 * 3_600_000),
-            dev.dickey.herdroid.backend.PastSession("0123abcd-0003", "", now - 3 * 86_400_000),
-        )
-        shot("new-session-resume") {
+    private fun agents(n: Int) = HostProbe("/home/me", HostProbe.KNOWN.take(n))
+
+    @Test fun newSessionThreeAgentsFewFolders() = with(rule) {
+        shot("new-session-3-agents") {
+            NewSessionContent(NewSessionUi(two, "a", agents(3), form = NewSessionForm("claude", "/home/me/work/billing"), recents = listOf("/home/me/work/billing")), NewSessionCallbacks())
+        }
+    }
+
+    @Test fun newSessionFifteenAgentsManyFolders() = with(rule) {
+        val dirs = (1..20).map { "/home/me/work/project-$it" }
+        shot("new-session-15-agents") {
             NewSessionContent(
-                NewSessionUi(two, "a", probe, form = NewSessionForm("claude", "/home/me/work/billing", resume = dev.dickey.herdroid.backend.ResumeMode.Session("0123abcd-0002", "Why does the nightly export time out")), recents = listOf("/home/me/work/billing", "/home/me/work/app"), past = past, nowMs = now),
+                NewSessionUi(two, "a", agents(15), form = NewSessionForm("pi", dirs[2]), recents = dirs, pinned = setOf(dirs[0]), uses = mapOf("pi" to 4, "hermes" to 2)),
                 NewSessionCallbacks(),
             )
         }
     }
 
-    @Test fun newSessionResumeChoicesChangeTheStartButton() = with(rule) {
-        var form = NewSessionForm("claude", "/home/me/work/billing"); var started = 0
+    @Test fun newSessionIsAsTallWithThreeAgentsAsWithFifteenAndEmptyStates() = with(rule) {
+        var ui by androidx.compose.runtime.mutableStateOf(NewSessionUi(two, "a", agents(3), form = NewSessionForm("claude", "/home/me/a"), recents = listOf("/home/me/a")))
+        setContent { dev.dickey.herdroid.ui.theme.HerdroidTheme { Box(Modifier.fillMaxSize().background(Background)) { NewSessionContent(ui, NewSessionCallbacks()) } } }
+        fun height() = onNodeWithTag("newSession").fetchSemanticsNode().size.height
+        val h3 = height()
+        ui = ui.copy(probe = agents(15), recents = (1..20).map { "/home/me/p$it" })
+        waitForIdle(); assertEquals(h3, height())
+        ui = ui.copy(probe = agents(0), recents = emptyList(), form = NewSessionForm())
+        waitForIdle(); assertEquals(h3, height())
+        ui = ui.copy(probe = null, error = "Could not start: no such folder")
+        waitForIdle(); assertEquals(h3, height())
+        ui = ui.copy(probe = agents(15), form = NewSessionForm("pi", "/nowhere/typed"), error = null)   // the typed-folder field opens inside the list
+        waitForIdle(); assertEquals(h3, height())
+    }
+
+    @Test fun newSessionContinueIsGreyNotHiddenAndStartsTheLastConversation() = with(rule) {
+        var form = NewSessionForm("claude", "/home/me/work/billing"); var continued = 0
         setContent {
-            var f by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(form) }
             dev.dickey.herdroid.ui.theme.HerdroidTheme {
-                NewSessionContent(NewSessionUi(two, "a", probe, form = f, recents = listOf("/home/me/work/billing"), past = emptyList(), nowMs = now), NewSessionCallbacks(onForm = { f = it; form = it }, onStart = { started++ }))
+                NewSessionContent(NewSessionUi(two, "a", probe, form = form, recents = listOf("/home/me/work/billing")), NewSessionCallbacks(onContinue = { continued++ }))
             }
         }
-        onNodeWithText("Start claude in ~/work/billing").assertExists()
-        onNodeWithText("Continue last").performClick()
-        assertEquals(dev.dickey.herdroid.backend.ResumeMode.Last, form.resume)
-        onNodeWithText("Continue claude in ~/work/billing").performClick(); assertEquals(1, started)
-        onNodeWithText("Past sessions").performClick()
-        onNodeWithText("Choose a conversation").assertExists()
-        onNodeWithText("No earlier conversations in this folder.").assertExists()
-        // a harness with no resume flag shows no such row; a shell neither
-        onNodeWithText("shell").performClick()
-        onNodeWithText("Conversation").assertDoesNotExist(); Unit
+        onNodeWithText("Continue").assertIsEnabled().performClick(); assertEquals(1, continued)
+        onNodeWithText("Start claude in ~/work/billing").assertExists(); Unit
+    }
+
+    @Test fun newSessionContinueIsGreyForAShell() = with(rule) {
+        setContent { dev.dickey.herdroid.ui.theme.HerdroidTheme { NewSessionContent(NewSessionUi(two, "a", probe, form = NewSessionForm("", "")), NewSessionCallbacks()) } }
+        onNodeWithText("Continue").assertExists().assertIsNotEnabled(); Unit
+    }
+
+    @Test fun newSessionPinTogglesAFolder() = with(rule) {
+        val pinned = mutableListOf<String>()
+        setContent { dev.dickey.herdroid.ui.theme.HerdroidTheme { NewSessionContent(NewSessionUi(two, "a", probe, recents = listOf("/home/me/a")), NewSessionCallbacks(onPin = { pinned += it })) } }
+        onNodeWithContentDescription("Pin").performClick()
+        assertEquals(listOf("/home/me/a"), pinned); Unit
     }
 
     @Test fun newSessionQuickPicksFillTheCommandAndStartFires() = with(rule) {
@@ -252,7 +280,7 @@ class ScreensShotTest {
     @Test fun newSessionWithOneMachineSkipsThePickerAndNoneSaysSo() { with(rule) {
         setContent { dev.dickey.herdroid.ui.theme.HerdroidTheme { NewSessionContent(NewSessionUi(listOf(MachineChoice("a", "Laptop")), "a", probe), NewSessionCallbacks()) } }
         onNodeWithText("Laptop").assertDoesNotExist()   // one machine: no machine chips
-        onNodeWithText("Where").assertExists()
+        onNodeWithText("Folder").assertExists()
     } }
 
     @Test fun newSessionKnownAgentAndFolderIsTwoTaps() = with(rule) {

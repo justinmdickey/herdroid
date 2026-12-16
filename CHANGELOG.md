@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- New session keeps its layout but no longer changes size: the agent tiles and the folder list sit in fixed areas that scroll inside, so the sheet is the same height for any machine. Picks are filled instead of outlined, the agents you use most on a machine come first, pinned folders (tap the pin) lead the list, and Continue sits beside Start, greyed when the agent or folder has nothing to resume. Picking gives a light tick.
+
 ## 0.19.0
 
 - Status for terminals that report none is now read with Herdr's own detection rules (22 agents, from live sessions) instead of our hand-written guesses: Claude's spinner line, background agents, question forms and MCP dialogs; Codex's timer line, trust and update prompts; Hermes, Kimi, Cursor, Amp, Copilot and more now match what they really print. Devin, Letta, Maki, Muse and Qoder gain a status they had none for. A known agent whose screen shows no working or blocked sign now reads as idle. Fixes #79.

@@ -1,6 +1,7 @@
 package dev.dickey.herdroid.data
 
 import dev.dickey.herdroid.backend.NewSessionForm
+import dev.dickey.herdroid.ui.newsession.ResumeNow
 import dev.dickey.herdroid.ui.newsession.startLabel
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -8,7 +9,8 @@ import org.junit.Test
 class RecentsTest {
     @Test fun `push moves a folder to the front, without duplicates, capped`() {
         assertEquals(listOf("/b", "/a"), Recents.push(listOf("/a", "/b"), "/b"))
-        assertEquals(listOf("/e", "/d", "/c", "/b", "/a"), Recents.push(listOf("/d", "/c", "/b", "/a", "/z"), "/e"))
+        assertEquals(listOf("/e", "/d", "/c", "/b", "/a"), Recents.push(listOf("/d", "/c", "/b", "/a", "/z"), "/e", max = 5))
+        assertEquals(Recents.MAX, Recents.push((1..30).map { "/p$it" }, "/new").size)
         assertEquals(listOf("/a"), Recents.push(listOf("/a"), "   "))
         assertEquals(listOf("/a"), Recents.push(emptyList(), "/a/"))
     }
@@ -39,7 +41,54 @@ class RecentsTest {
         s.rememberLaunch("m1", "", "/home/me/b")
         s.rememberLaunch("m2", "pi", "/srv")
         assertEquals("m2", s.lastLaunchMachine())
-        assertEquals(LaunchMemory("", listOf("/home/me/b", "/home/me/a")), s.launchMemory("m1"))
-        assertEquals(LaunchMemory("pi", listOf("/srv")), s.launchMemory("m2"))
+        assertEquals(LaunchMemory("", listOf("/home/me/b", "/home/me/a"), mapOf("claude" to 1)), s.launchMemory("m1"))
+        assertEquals(LaunchMemory("pi", listOf("/srv"), mapOf("pi" to 1)), s.launchMemory("m2"))
+    }
+
+    @Test fun `agent use counts and pins are kept per machine`() = kotlinx.coroutines.test.runTest {
+        val s = Settings(MemoryKv())
+        repeat(3) { s.rememberLaunch("m1", "pi", "/a") }
+        s.rememberLaunch("m1", "claude", "/a")
+        s.rememberLaunch("m2", "claude", "/a")
+        assertEquals(mapOf("pi" to 3, "claude" to 1), s.launchMemory("m1").uses)
+        assertEquals(mapOf("claude" to 1), s.launchMemory("m2").uses)
+        s.setPinned("m1", "/srv/x/", true); s.setPinned("m1", "/a", true); s.setPinned("m1", "/srv/x", true)
+        assertEquals(listOf("/a", "/srv/x"), s.launchMemory("m1").pins)
+        s.setPinned("m1", "/a", false)
+        assertEquals(listOf("/srv/x"), s.launchMemory("m1").pins)
+        assertEquals(emptyList<String>(), s.launchMemory("m2").pins)
+    }
+
+    @Test fun `agents are sorted by use, ties keep the app order`() {
+        val names = listOf("claude", "codex", "pi", "hermes")
+        assertEquals(names, AgentUse.sorted(names, emptyMap()))
+        assertEquals(listOf("pi", "hermes", "claude", "codex"), AgentUse.sorted(names, mapOf("pi" to 5, "hermes" to 2)))
+        assertEquals(listOf("codex", "pi", "claude", "hermes"), AgentUse.sorted(listOf("claude", "codex", "pi", "hermes"), mapOf("codex" to 2, "pi" to 2, "gone" to 99)))
+    }
+
+    @Test fun `use counts round trip and ignore junk`() {
+        val m = mapOf("pi" to 3, "claude" to 1)
+        assertEquals(m, AgentUse.decode(AgentUse.encode(m)))
+        assertEquals(mapOf("a" to 1), AgentUse.decode("a=1\nbroken\nb=x\n=4"))
+        assertEquals(mapOf("pi" to 1), AgentUse.bump(emptyMap(), "pi"))
+        assertEquals(emptyMap<String, Int>(), AgentUse.bump(emptyMap(), " "))
+    }
+
+    @Test fun `pinned folders lead and are never cut by the cap`() {
+        assertEquals(listOf("/p", "/a", "/b"), Recents.offer(listOf("/a", "/b", "/p"), emptyList(), pinned = listOf("/p")))
+        assertEquals(listOf("/z", "/a"), Recents.offer(listOf("/a", "/b"), emptyList(), max = 2, pinned = listOf("/z")))
+        assertEquals(listOf("/y", "/z"), Recents.offer(listOf("/a"), emptyList(), max = 1, pinned = listOf("/y", "/z")))
+        assertEquals(12, Recents.offer((1..20).map { "/p$it" }, emptyList()).size)
+    }
+
+    @Test fun `continue follows the agent and the folder`() {
+        val past = listOf(dev.dickey.herdroid.backend.PastSession("id", "t", 1L))
+        assertEquals(dev.dickey.herdroid.backend.ResumeMode.Last, ResumeNow.mode(dev.dickey.herdroid.backend.AgentProgram.Claude))
+        assertEquals(null, ResumeNow.mode(null))
+        assertEquals(null, ResumeNow.mode(dev.dickey.herdroid.backend.AgentProgram.Shell))
+        assertEquals(true, ResumeNow.canContinue(dev.dickey.herdroid.backend.AgentProgram.Claude, null))
+        assertEquals(true, ResumeNow.canContinue(dev.dickey.herdroid.backend.AgentProgram.Claude, past))
+        assertEquals(false, ResumeNow.canContinue(dev.dickey.herdroid.backend.AgentProgram.Claude, emptyList()))
+        assertEquals(false, ResumeNow.canContinue(null, past))
     }
 }

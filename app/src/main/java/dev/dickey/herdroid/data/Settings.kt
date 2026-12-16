@@ -88,19 +88,32 @@ class Settings(private val kv: KeyValueStore) {
 
     /** What the launcher remembers for one machine: the command last started (blank = shell) and its recent folders, newest first. */
     suspend fun launchMemory(machineId: String): LaunchMemory =
-        LaunchMemory(kv.get(LAUNCH_WHAT + machineId).orEmpty(), kv.get(LAUNCH_DIRS + machineId).orEmpty().split('\n').filter { it.isNotBlank() })
+        LaunchMemory(
+            kv.get(LAUNCH_WHAT + machineId).orEmpty(), kv.get(LAUNCH_DIRS + machineId).orEmpty().split('\n').filter { it.isNotBlank() },
+            AgentUse.decode(kv.get(LAUNCH_USES + machineId)), kv.get(LAUNCH_PINS + machineId).orEmpty().split('\n').filter { it.isNotBlank() },
+        )
+
+    /** Pins or unpins a folder for one machine: pinned folders lead the list in the New session sheet. */
+    suspend fun setPinned(machineId: String, dir: String, pinned: Boolean) {
+        val d = dir.trim().trimEnd('/').ifEmpty { return }
+        val now = launchMemory(machineId).pins.filter { it != d }
+        kv.put(LAUNCH_PINS + machineId, (if (pinned) now + d else now).joinToString("\n").ifEmpty { null })
+    }
 
     suspend fun rememberLaunch(machineId: String, what: String, dir: String) {
         kv.put(LAUNCH_MACHINE, machineId)
         kv.put(LAUNCH_WHAT + machineId, what.ifBlank { null })
         val dirs = Recents.push(launchMemory(machineId).dirs, dir)
         kv.put(LAUNCH_DIRS + machineId, dirs.joinToString("\n").ifEmpty { null })
+        if (what.isNotBlank()) kv.put(LAUNCH_USES + machineId, AgentUse.encode(AgentUse.bump(AgentUse.decode(kv.get(LAUNCH_USES + machineId)), what)).ifEmpty { null })
     }
 
     private companion object {
         const val LAUNCH_MACHINE = "launch_machine"
         const val LAUNCH_WHAT = "launch_what:"
         const val LAUNCH_DIRS = "launch_dirs:"
+        const val LAUNCH_USES = "launch_uses:"
+        const val LAUNCH_PINS = "launch_pins:"
         const val THEME = "theme"
         const val ACCENT = "accent"
         const val SHOW_ALL = "show_all"
@@ -118,4 +131,4 @@ class Settings(private val kv: KeyValueStore) {
 }
 
 /** What the New session sheet remembers about one machine. */
-data class LaunchMemory(val what: String = "", val dirs: List<String> = emptyList())
+data class LaunchMemory(val what: String = "", val dirs: List<String> = emptyList(), val uses: Map<String, Int> = emptyMap(), val pins: List<String> = emptyList())
