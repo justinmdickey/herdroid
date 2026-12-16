@@ -183,3 +183,36 @@ class TerminalTableResilienceTest {
         assertEquals(listOf("t1", "t3"), snap.terminals.map { it.address }); assertEquals(4L, snap.seq)
     }
 }
+
+class RemoteTerminalsTest {
+    private fun snapshot(seq: Long, vararg t: JsonObject) =
+        CoreJson.decodeFromJsonElement(SnapshotDto.serializer(), buildJsonObject { put("seq", seq); put("terminals", JsonArray(t.toList())) })
+
+    private fun ev(seq: Long, type: String, terminal: String?, data: JsonObject) = buildJsonObject {
+        put("seq", seq); put("type", type); terminal?.let { put("terminal", it) }; put("data", data)
+    }
+
+    private fun table(seq: Long = 10, vararg t: JsonObject) = TerminalTable().also { it.reset(snapshot(seq, *t)) }
+
+    @Test fun `terminals of machines this core added (machine slash id) are not shown as its own`() {
+        val t = table(10, Fixtures.working("t1"), Fixtures.working("sandbox/t7", name = "hermes"))
+        assertEquals(listOf("t1"), t.terminals.map { it.address })
+        // The same stream, live: created, labels with a record, status/title/turn/finished/removed for the remote one.
+        assertTrue(t.apply(ev(11, "created", "sandbox/t8", Fixtures.working("sandbox/t8"))))
+        assertTrue(t.apply(ev(12, "labels", "sandbox/t8", buildJsonObject { put("labels", JsonObject(emptyMap())); put("record", Fixtures.working("sandbox/t8")) })))
+        assertTrue(t.apply(ev(13, "status", "sandbox/t7", Fixtures.statusData("blocked", "auth", "Sign in", ms = 9_000))))
+        assertTrue(t.apply(ev(14, "removed", "sandbox/t7", JsonObject(emptyMap()))))
+        assertEquals(listOf("t1"), t.terminals.map { it.address })
+        assertEquals(1, t.agents("xps").size)
+        // A local terminal created on the core still arrives.
+        assertTrue(t.apply(ev(15, "created", "t2", Fixtures.working("t2"))))
+        assertEquals(listOf("t1", "t2"), t.terminals.map { it.address })
+    }
+
+    @Test fun `a resync list and a rename answer drop remote terminals too`() {
+        val t = table(10)
+        t.replaceTerminals(listOf(Fixtures.working("t1"), Fixtures.working("gpu/t3")).map { CoreJson.decodeFromJsonElement(TerminalDto.serializer(), it) })
+        assertEquals(listOf("t1"), t.terminals.map { it.address })
+        assertFalse(t.put(Fixtures.working("gpu/t3")).also { assertEquals(1, t.terminals.size) })
+    }
+}

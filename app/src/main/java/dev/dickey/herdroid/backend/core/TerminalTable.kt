@@ -33,14 +33,14 @@ class TerminalTable {
     /** Replaces the terminals from a fresh `terminal.list`, keeping the seq; clears [needsResync]. */
     @Synchronized
     fun replaceTerminals(list: List<TerminalDto>) {
-        map.clear(); list.forEach { map[it.address] = it }; needsResync = false
+        map.clear(); list.filter(::isLocal).forEach { map[it.address] = it }; needsResync = false
     }
 
     /** A full snapshot (the subscribe reply, or `missed`): replace everything, and ignore older events from now on. */
     @Synchronized
     fun reset(snapshot: SnapshotDto) {
         map.clear()
-        snapshot.terminals.forEach { map[it.address] = it }
+        snapshot.terminals.filter(::isLocal).forEach { map[it.address] = it }
         seq = snapshot.seq
         needsResync = false
     }
@@ -96,13 +96,21 @@ class TerminalTable {
     @Synchronized
     fun drop(address: String) { map.remove(address) }
 
-    private fun decode(o: JsonObject): TerminalDto? = runCatching { CoreJson.decodeFromJsonElement(TerminalDto.serializer(), o) }.getOrNull()
+    private fun decode(o: JsonObject): TerminalDto? = runCatching { CoreJson.decodeFromJsonElement(TerminalDto.serializer(), o) }.getOrNull()?.takeIf(::isLocal)
+
 
     /** The agents, for the UI. A terminal that never reported shows as [AgentState.None]. */
     @Synchronized
     fun agents(machineId: String): List<Agent> = map.values.map { toAgent(machineId, it) }
 
     companion object {
+        /**
+         * A core's stream also carries the terminals of every machine that core has added, addressed `machine/t7` (schema README,
+         * "Terminals on machines this core added are in the same stream"). Its own terminals are plain `t7`. Only those belong
+         * under this machine: the others live on a machine of their own, which Herdroid shows (once) under its own entry.
+         */
+        fun isLocal(t: TerminalDto): Boolean = '/' !in t.address
+
         /** herdr-core has no terminal rename call, so the app keeps the name the user chose as this label. */
         const val NAME_LABEL = "herdroid.name"
 

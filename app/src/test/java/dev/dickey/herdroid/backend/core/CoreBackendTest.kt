@@ -170,7 +170,7 @@ class CoreBackendTest {
         assertEquals("screen text", ok.await().text)
     }
 
-    @Test fun `ids of remote machines are passed through untouched`() = runTest {
+    @Test fun `terminals of machines this core added are not listed as its own`() = runTest {
         val r = Rig(this)
         r.server.add(CoreJson.parseToJsonElement("""{"address":"rohan/t7","name":"far","state":"live","reported":true,"status":{"state":"idle"}}""") as JsonObject)
         r.start()
