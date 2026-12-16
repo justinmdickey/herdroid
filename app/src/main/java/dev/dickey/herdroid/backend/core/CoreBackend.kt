@@ -4,6 +4,7 @@ import dev.dickey.herdroid.backend.Agent
 import dev.dickey.herdroid.backend.BackendKind
 import dev.dickey.herdroid.backend.HerdrBackend
 import dev.dickey.herdroid.backend.LinkLost
+import dev.dickey.herdroid.backend.NotRunnable
 import dev.dickey.herdroid.backend.RpcFailure
 import dev.dickey.herdroid.backend.ScreenText
 import dev.dickey.herdroid.backend.SendResult
@@ -237,7 +238,7 @@ class CoreBackend(
             }
             put("labels", buildJsonObject { put(Seen.LABEL, "0"); if (spec.name == null && title != null) put(TerminalTable.NAME_LABEL, title) })
         })
-        failIfExitedEarly(r.address)
+        failIfExitedEarly(r.address, spec)
         return r.address
     }
 
@@ -245,7 +246,7 @@ class CoreBackend(
      * A program that dies right after it starts (not found, a missing runtime) leaves an empty finished pane. Look for up to
      * [timing]'s grace period and, if it exited with a non-zero code, say so with the first lines of what it printed.
      */
-    private suspend fun failIfExitedEarly(address: String) {
+    private suspend fun failIfExitedEarly(address: String, spec: StartSpec) {
         var waited = 0L
         while (waited < timing.startGraceMs) {
             delay(300); waited += 300
@@ -256,6 +257,10 @@ class CoreBackend(
             if (code == 0) return
             val out = runCatching { readScreen(address, 0).text }.getOrDefault("")
             val first = out.lines().map { it.trim() }.filter { it.isNotEmpty() }.take(3).joinToString("\n")
+            val w = spec.what
+            if ((code == 127 || code == 126) && w is StartWhat.Program) {
+                throw NotRunnable(w.argv.first(), spec.exe ?: spec.path.orEmpty().let { if (it.isEmpty()) "the server's own PATH" else it }, code, first)
+            }
             throw RpcFailure("start_failed", "It exited with code $code right after starting." + if (first.isNotEmpty()) "\n$first" else "")
         }
     }

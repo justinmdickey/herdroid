@@ -16,6 +16,8 @@ import dev.dickey.herdroid.backend.StartSpec
 import dev.dickey.herdroid.backend.StartWhat
 import dev.dickey.herdroid.backend.StartTemplate
 import dev.dickey.herdroid.backend.HostProbe
+import dev.dickey.herdroid.backend.NotFoundOutput
+import dev.dickey.herdroid.backend.NotRunnable
 import dev.dickey.herdroid.backend.StartCommand
 import dev.dickey.herdroid.backend.Unsupported
 import kotlinx.coroutines.awaitCancellation
@@ -290,6 +292,7 @@ class TuiBackend(
                         })
                     } else type(pane, ShellQuote.join(StartCommand.argv(w.argv, spec.path, spec.exe)))
             }
+            if (w is StartWhat.Program) failIfNotFound(pane, w, spec)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -297,6 +300,17 @@ class TuiBackend(
             throw e
         }
         return pane
+    }
+
+    /**
+     * The pane's shell runs the program, so a missing one only shows as a line on the screen ("hermes: command not found"). Look
+     * once, shortly after starting, so the person gets a clear message and the empty workspace is closed.
+     */
+    private suspend fun failIfNotFound(pane: String, w: StartWhat.Program, spec: StartSpec) {
+        delay(1_500)
+        val screen = runCatching { read(pane, "visible", 0).text }.getOrDefault("")
+        val line = NotFoundOutput.find(screen, w.argv.first()) ?: return
+        throw NotRunnable(w.argv.first(), spec.exe ?: spec.path.orEmpty().ifEmpty { "the shell's own PATH" }, 127, line)
     }
 
     private suspend fun type(pane: String, text: String) {

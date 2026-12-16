@@ -491,7 +491,13 @@ fun NewSessionRoute(initialMachineId: String?, onBack: () -> Unit, onStarted: (A
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                busy = false; error = NewSessionForm.describe(e)
+                busy = false; error = NewSessionForm.describe(e, usable.firstOrNull { it.id == id }?.name)
+                // What was offered did not start: look at the machine again so the tile list matches what a new terminal can run.
+                if (e is dev.dickey.herdroid.backend.NotRunnable) {
+                    val b = c.connections.backend(id)
+                    if (b != null) probe = withTimeoutOrNull(25_000) { runCatching { b.probeHost() }.getOrDefault(HostProbe()) } ?: probe
+                    if (text.trim() in HostProbe.KNOWN && text.trim() !in (probe?.quickPicks().orEmpty())) text = ""
+                }
             }
         }
     }

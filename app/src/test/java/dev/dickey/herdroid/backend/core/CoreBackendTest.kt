@@ -3,6 +3,8 @@ package dev.dickey.herdroid.backend.core
 import dev.dickey.herdroid.backend.AgentState
 import dev.dickey.herdroid.backend.LinkLost
 import dev.dickey.herdroid.backend.SendResult
+import dev.dickey.herdroid.backend.NotRunnable
+import dev.dickey.herdroid.backend.NewSessionForm
 import dev.dickey.herdroid.backend.RpcFailure
 import kotlinx.serialization.json.jsonObject
 import dev.dickey.herdroid.backend.StartSpec
@@ -389,9 +391,24 @@ class CoreBackendTest {
     @Test fun `a program that dies at once is reported with its exit code and first output lines`() = runTest {
         val r = Rig(this, CoreTiming()); r.server.runExitCode = 127; r.server.screen = "\n  env: node: No such file or directory\nsecond\nthird\nfourth"; r.start()
         val d = async { runCatching { r.backend.startAgent(StartSpec(StartWhat.Program(listOf("pi")))) }.exceptionOrNull() }; runCurrent()
-        val e = d.await() as RpcFailure
-        assertEquals("start_failed", e.kind)
-        assertTrue(e.message.orEmpty(), e.message.orEmpty().contains("code 127") && e.message.orEmpty().contains("node: No such file or directory") && !e.message.orEmpty().contains("fourth"))
+        val e = d.await() as NotRunnable
+        assertEquals(127, e.code); assertEquals("pi", e.program)
+        assertEquals("env: node: No such file or directory", e.output.lines().first())
+        assertTrue(e.output, !e.output.contains("fourth"))
+    }
+
+    @Test fun `exit 127 names the program and the absolute path that was tried`() = runTest {
+        val r = Rig(this, CoreTiming()); r.server.runExitCode = 127; r.server.screen = "env: 'hermes': No such file or directory"; r.start()
+        val d = async { runCatching { r.backend.startAgent(StartSpec(StartWhat.Program(listOf("hermes")), path = "/a:/b", exe = "/home/me/bin/hermes")) }.exceptionOrNull() }; runCurrent()
+        val e = d.await() as NotRunnable
+        assertEquals("/home/me/bin/hermes", e.tried)
+        assertTrue(NewSessionForm.describe(e, "Laptop").startsWith("Couldn't start hermes on Laptop: it, or the program it runs with, wasn't found (tried /home/me/bin/hermes)."))
+    }
+
+    @Test fun `exit 1 stays a plain start failure`() = runTest {
+        val r = Rig(this, CoreTiming()); r.server.runExitCode = 1; r.server.screen = "boom"; r.start()
+        val d = async { runCatching { r.backend.startAgent(StartSpec(StartWhat.Program(listOf("pi")))) }.exceptionOrNull() }; runCurrent()
+        assertEquals("start_failed", (d.await() as RpcFailure).kind)
     }
 
     @Test fun `a quick clean exit is not an error`() = runTest {

@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- A session that was never opened before now opens in Chat (the agent screen) when its program has a chat view, from the Agents list, from a notification and right after Start in New session; programs without chat still open in the live terminal. The view you last used for a session is remembered and still wins, and the Chat/Screen toggle starts on Chat for every program.
+- Starting a new Claude (or Codex, Pi and the others) in a folder that already has an older conversation no longer shows that old conversation. The chat only takes a conversation written since the terminal started (or the one Herdr names by its id) and shows "New conversation" until the first message is saved. Continue still resumes the old one. Not covered: Hermes, Crush and goose (their conversations are database rows) and the Herdr terminal app when it does not report a session id.
+- A machine whose herdr-core has other machines added to it (for example a laptop that also lists the sandbox) no longer shows those machines' sessions a second time under its own name. They only appear under the machine that really runs them.
+- New session no longer offers a program that cannot actually start. The check on the machine now also reads the program's first line: a launcher script that points at a folder or interpreter that no longer exists is left out, and every program that is offered starts by the full path the check found. If a start still dies at once with "not found" (exit code 127) or "not executable" (126), the app says "Couldn't start hermes on <machine>: it, or the program it runs with, wasn't found (tried ...)" with the first line the program printed, instead of a bare exit code, and looks at the machine again so the tile disappears.
+
 ## 0.23.0
 
 - Chat now also works for Qwen Code, Gemini CLI, Kimi, Aider, Crush and goose. Qwen, Gemini and Kimi read their session files, Aider its chat history file (found in the folder it was started in), Crush and goose their databases (needs python3 on the machine, like Hermes). All six were written from the programs' public source rather than a captured session, so Settings > Diagnostics marks them "verified from source, no real capture"; if a file can't be read, or its format has moved, you get the screen text as before. OpenCode, OpenHands and the closed-source programs stay on screen text.

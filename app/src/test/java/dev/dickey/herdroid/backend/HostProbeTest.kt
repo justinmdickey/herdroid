@@ -72,4 +72,45 @@ class HostProbeTest {
     @Test fun `a failed start with the program's own message is shown as is`() {
         assertEquals("It exited with code 1.", NewSessionForm.describe(RpcFailure("start_failed", "It exited with code 1.")))
     }
+
+    private fun script(dir: java.io.File, name: String, body: String) = java.io.File(dir, name).apply { writeText(body); setExecutable(true) }
+
+    @Test fun `a script whose interpreter is gone is not offered, but working ones are`() {
+        val (bin, home, env) = fakeHost()
+        script(bin, "good-env-tool", "#!/usr/bin/env sh\nexit 0\n")
+        script(bin, "good-abs-tool", "#!/bin/sh\nexit 0\n")
+        script(bin, "env-flag-tool", "#!/usr/bin/env -S sh -e\nexit 0\n")
+        script(bin, "gone-abs-tool", "#!/home/nobody/venv/bin/python\nprint(1)\n")
+        script(bin, "gone-env-tool", "#!/usr/bin/env no-such-runtime-xyz\n")
+        script(bin, "crlf-tool", "#!/bin/sh\r\nexit 0\n")
+        java.io.File(bin, "not-exec-tool").apply { writeText("#!/bin/sh\n") }
+        java.io.File(bin, "dir-tool").mkdirs()
+        val names = listOf("good-env-tool", "good-abs-tool", "env-flag-tool", "gone-abs-tool", "gone-env-tool", "crlf-tool", "not-exec-tool", "dir-tool")
+        val probe = HostProbe.parse(run(HostProbe.command(names), env))
+        assertEquals(listOf("good-env-tool", "good-abs-tool", "env-flag-tool", "crlf-tool"), probe.commands)
+        assertEquals(java.io.File(bin, "good-env-tool").absolutePath, probe.paths["good-env-tool"])
+        assertEquals(home.absolutePath, probe.home)
+    }
+
+    @Test fun `a program found only through its interpreter that lives in the login-only directory is offered`() {
+        val (bin, _, env) = fakeHost()
+        script(bin, "my-runtime", "#!/bin/sh\nexit 0\n")
+        script(bin, "pi", "#!/usr/bin/env my-runtime\n")
+        assertEquals(listOf("pi"), HostProbe.parse(run(HostProbe.command(listOf("pi")), env)).commands)
+    }
+
+    @Test fun `an offered program starts with exactly the command the app launches`() {
+        val (bin, _, env) = fakeHost()
+        script(bin, "my-runtime", "#!/bin/sh\necho started\n")
+        script(bin, "pi", "#!/usr/bin/env my-runtime\n")
+        val probe = HostProbe.parse(run(HostProbe.command(listOf("pi")), env))
+        val argv = NewSessionForm(text = "pi").spec(probe.copy(commands = listOf("pi"))).let { s ->
+            StartCommand.argv((s.what as StartWhat.Program).argv, s.path, s.exe)
+        }
+        // Launch env = the bare non-login one: only `env PATH=... /abs/tool` can find the runtime.
+        val pb = ProcessBuilder(argv).redirectErrorStream(true)
+        pb.environment().clear(); pb.environment().put("PATH", "/usr/bin:/bin")
+        val p = pb.start(); val out = p.inputStream.bufferedReader().readText(); p.waitFor()
+        assertEquals(0, p.exitValue()); assertEquals("started\n", out)
+    }
 }

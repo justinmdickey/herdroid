@@ -34,15 +34,32 @@ data class HostProbe(
          * `path=...`, and for each command found `cmd=<name>` and `bin=<name>=<absolute path>`.
          */
         fun command(names: List<String> = KNOWN): String {
-            val script = "T=; command -v timeout >/dev/null 2>&1 && T='timeout 5'; " +
-                "LP=\$(\$T \"\${SHELL:-sh}\" -ilc 'printenv PATH' </dev/null 2>/dev/null | tail -n 1); " +
-                "[ -n \"\$LP\" ] && PATH=\"\$LP:\$PATH\"; " +
-                "PATH=\"\$HOME/.local/bin:\$HOME/.npm-global/bin:\$HOME/.bun/bin:\$HOME/.cargo/bin:/usr/local/bin:\$PATH\"; " +
-                "for d in \"\$HOME\"/.nvm/versions/node/*/bin; do [ -d \"\$d\" ] && PATH=\"\$PATH:\$d\"; done; " +
-                "echo \"home=\$HOME\"; echo \"path=\$PATH\"; " +
-                "for c in ${names.joinToString(" ") { ShellQuote.word(it) }}; do p=\$(command -v \"\$c\" 2>/dev/null) && case \"\$p\" in /*) echo \"cmd=\$c\"; echo \"bin=\$c=\$p\";; esac; done; true"
+            val script = SCRIPT.replace('§', '$').replace("@NAMES@", names.joinToString(" ") { ShellQuote.word(it) })
             return "sh -c " + ShellQuote.single(script)
         }
+
+        /**
+         * `§` stands for a dollar sign (so the Kotlin string stays readable). `ok` is "this file would really start": a regular
+         * executable file whose `#!` interpreter exists (for `#!/usr/bin/env x`, `x` must be found on PATH). `command -v` alone says
+         * yes to a script whose interpreter is gone (a moved venv, a removed node), which then dies with exit code 127 when launched.
+         */
+        private val SCRIPT = """
+            T=; command -v timeout >/dev/null 2>&1 && T='timeout 5';
+            LP=§(§T "§{SHELL:-sh}" -ilc 'printenv PATH' </dev/null 2>/dev/null | tail -n 1);
+            [ -n "§LP" ] && PATH="§LP:§PATH";
+            PATH="§HOME/.local/bin:§HOME/.npm-global/bin:§HOME/.bun/bin:§HOME/.cargo/bin:/usr/local/bin:§PATH";
+            for d in "§HOME"/.nvm/versions/node/*/bin; do [ -d "§d" ] && PATH="§PATH:§d"; done;
+            ok() { f=§1; [ -f "§f" ] && [ -x "§f" ] || return 1;
+              l=§(head -n 1 "§f" 2>/dev/null | tr -d '\r'); case "§l" in '#!'*) ;; *) return 0;; esac;
+              set -- §{l#??}; i=§1; shift;
+              case "§i" in
+                */env) while [ §# -gt 0 ]; do case "§1" in -*|*=*) shift;; *) break;; esac; done;
+                  [ -n "§1" ] || return 1; q=§(command -v "§1" 2>/dev/null); case "§q" in /*) return 0;; *) return 1;; esac;;
+                *) [ -n "§i" ] && [ -x "§i" ];;
+              esac; };
+            echo "home=§HOME"; echo "path=§PATH";
+            for c in @NAMES@; do p=§(command -v "§c" 2>/dev/null) && case "§p" in /*) ok "§p" && { echo "cmd=§c"; echo "bin=§c=§p"; };; esac; done; true
+        """.trimIndent().lines().joinToString(" ") { it.trim() }
 
         fun parse(lines: List<String>): HostProbe {
             var home = ""
@@ -90,7 +107,14 @@ data class NewSessionForm(val text: String = "", val cwd: String = "", val templ
 
     companion object {
         /** A failed start in plain words. */
-        fun describe(e: Throwable): String = when {
+        fun describe(e: Throwable, machine: String? = null): String = when {
+            e is NotRunnable -> {
+                val machineName = machine?.takeIf { it.isNotBlank() } ?: "this machine"
+                val head = if (e.code == 126) "Couldn't start ${e.program} on $machineName: it is not executable"
+                else "Couldn't start ${e.program} on $machineName: it, or the program it runs with, wasn't found"
+                head + (if (e.tried.isNotBlank()) " (tried ${e.tried})" else "") + "." +
+                    (e.output.lines().firstOrNull { it.isNotBlank() }?.let { "\n$it" } ?: "") + "\nLooking again for what is installed."
+            }
             e is CallTimeout -> "The machine did not answer in time. It may still have started: check the list."
             e is LinkLost -> (listOfNotNull(e.message, e.cause?.message).firstOrNull { it.isNotBlank() && !it.startsWith("Connection lost") })?.let { "Connection lost ($it)." } ?: "Connection lost."
             e is RpcFailure && e.kind == "name_taken" -> "That name is already used on this machine."

@@ -58,4 +58,14 @@ class NewSessionFormTest {
         assertEquals("This machine's Herdr does not have a template with that name.", NewSessionForm.describe(RpcFailure("not_found", "nf")))
         assertEquals("boom", NewSessionForm.describe(RuntimeException("boom")))
     }
+
+    @Test fun `Start launches a fresh claude with no resume flag, Continue passes --continue`() {
+        val p = HostProbe("/h", listOf("claude"), mapOf("claude" to "/h/.local/bin/claude"), "/h/.local/bin:/usr/bin")
+        val fresh = NewSessionForm(text = "claude", cwd = "~").spec(p)
+        assertEquals(StartWhat.Program(listOf("claude")), fresh.what)
+        assertEquals("/h", fresh.cwd)
+        assertEquals(listOf("env", "PATH=/h/.local/bin:/usr/bin", "/h/.local/bin/claude"), StartCommand.argv((fresh.what as StartWhat.Program).argv, fresh.path, fresh.exe))
+        val cont = NewSessionForm(text = "claude", cwd = "~", resume = ResumeMode.Last).spec(p)
+        assertEquals(StartWhat.Program(listOf("claude", "--continue")), cont.what)
+    }
 }
