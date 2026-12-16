@@ -1,5 +1,6 @@
-  line 0 of the conversation
-  line 1 of the conversation
-  line 2 of the conversation
+ ● Let me look at the failing test.
 
-  ✦ Thinking...   ctrl-c to interrupt
+ ⠹ Using Shell (git status)
+
+ ── agent (kimi-k2) ──────────────────────────
+ > 

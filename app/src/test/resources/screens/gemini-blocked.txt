@@ -1,6 +1,8 @@
-  line 0 of the conversation
-  line 1 of the conversation
-  line 2 of the conversation
-
-Allow execution of: 'npm test'?
-● 1. Yes, allow once
+ ╭──────────────────────────────────────────────────────────╮
+ │ Apply this change?                                       │
+ │                                                          │
+ │ ● 1. Yes, allow once                                     │
+ │   2. Yes, allow always                                   │
+ │   3. Modify with external editor                         │
+ │   4. No, suggest changes (esc)                           │
+ ╰──────────────────────────────────────────────────────────╯

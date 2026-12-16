@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Status for terminals that report none is now read with Herdr's own detection rules (22 agents, from live sessions) instead of our hand-written guesses: Claude's spinner line, background agents, question forms and MCP dialogs; Codex's timer line, trust and update prompts; Hermes, Kimi, Cursor, Amp, Copilot and more now match what they really print. Devin, Letta, Maki, Muse and Qoder gain a status they had none for. A known agent whose screen shows no working or blocked sign now reads as idle. Fixes #79.
+- The terminal title is a status too: Claude's spinner and idle star, Codex's "Action Required", Hermes, Qwen, Amp and Grok show working, needs-you or idle in the Agents list without opening the terminal. Titles shown as the task no longer start with the spinner or status glyph.
+- Programs started through node, bun, python, uv, sudo or env are recognised by what they run (a `claude` behind `node`, `agent` for Cursor), so their logo and status are right.
+- New session: Codex starts as `codex --no-daemon` like Herdr's own menu, and Devin, Qoder, Mastra Code, Letta, Maki and Muse are found on the machine. Resume flags for Copilot, Devin, Droid, Kimi, Mastra Code, oh-my-pi, Qoder, Qwen, Cursor, Pi and Letta by conversation id are in the table (Herdr's own).
+- Third-party notice: a NOTICE file credits the Herdr projects (Apache-2.0).
+
 ## 0.18.2
 
 - Agent logos now come from the Herdr desktop app's own icon set (Apache-2.0, with its Simple Icons, LobeHub and oh-my-pi sources credited in Settings > Licences) instead of our own tracings, including Hermes. New marks for Qoder, Mastra Code, Muse, Devin, Neovim and a new Command Code entry. Refs #72. Codex keeps the OpenAI mark.

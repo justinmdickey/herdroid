@@ -1,5 +1,9 @@
-  line 0 of the conversation
-  line 1 of the conversation
-  line 2 of the conversation
+ Run this command?
 
-Shell command requires approval: make deploy
+   $ git push origin main
+
+ ▶ Approve once
+   Approve for this session
+   Reject
+
+ ↑↓ select · 1/2/3 choose · ↵ confirm

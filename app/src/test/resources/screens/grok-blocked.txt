@@ -1,4 +1,6 @@
-  Run command: rm -rf target/
+ Run command: git push origin main
 
-  > Yes, proceed
-    No, reject (type to add feedback)
+ ❯ Yes, proceed
+   No, reject (type to add feedback)
+
+ Use ← → to choose permission whitelist scope

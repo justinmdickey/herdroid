@@ -1,0 +1,6 @@
+ Permission required
+
+ Allow once or always?
+ ❯ Allow once
+   Always allow
+   Reject

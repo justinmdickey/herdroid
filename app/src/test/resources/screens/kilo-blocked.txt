@@ -1,4 +1,5 @@
-  ┃  Permission required
-  ┃  Run: npm test
+  ┃  △ Permission required
+  ┃  ← Edit src/login.ts
   ┃
-  ┃   Allow once    Allow always    Reject
+  ┃  Allow once   Allow always   Reject
+  ┃  ⇆ select  enter confirm  esc dismiss

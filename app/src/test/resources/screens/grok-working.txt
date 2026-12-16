@@ -1,5 +1,6 @@
-  Add a --json flag to the status command
+ Reading the repository layout.
 
-  Thinking…
+ ⠹ Thinking… 12s [stop]
 
-  send a message to interrupt
+ > 
+ esc:cancel  ctrl+.:shortcuts

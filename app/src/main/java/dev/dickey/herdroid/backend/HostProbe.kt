@@ -24,6 +24,7 @@ data class HostProbe(
             "claude", "codex", "pi", "hermes", "opencode", "gemini",
             "agy", "copilot", "cursor-agent", "aider", "goose", "amp", "droid", "cline", "qwen", "kimi", "crush", "kilo", "kilocode",
             "grok", "vibe", "auggie", "omp", "openhands", "cn", "kiro-cli",
+            "devin", "qodercli", "mastracode", "letta", "maki", "muse",
         )
 
         /**
@@ -66,7 +67,7 @@ data class NewSessionForm(val text: String = "", val cwd: String = "", val templ
         val what = when {
             template != null -> StartWhat.Template(template, t)
             t.isEmpty() -> StartWhat.Shell
-            t in probe.commands && t in HostProbe.KNOWN -> StartWhat.Program(listOf(t) + ResumeCommands.args(AgentProgram.fromName(t), resume))
+            t in probe.commands && t in HostProbe.KNOWN -> StartWhat.Program(listOf(t) + (if (resume == ResumeMode.New) Programs.launchArgs(t) else ResumeCommands.args(AgentProgram.fromName(t), resume)))
             else -> StartWhat.Line(t)
         }
         val exe = (what as? StartWhat.Program)?.argv?.firstOrNull()?.let { probe.paths[it] }

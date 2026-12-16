@@ -1,5 +1,7 @@
-  line 0 of the conversation
-  line 1 of the conversation
-  line 2 of the conversation
+ Which test runner should I use?
 
-Allow this action? [y/n/t]
+ ❯ pytest
+   unittest
+   nose
+
+ ↑↓ to navigate · enter to submit · esc to cancel

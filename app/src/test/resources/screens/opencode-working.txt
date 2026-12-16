@@ -1,5 +1,5 @@
-  line 0 of the conversation
-  line 1 of the conversation
-  line 2 of the conversation
+  ┃  Fix the flaky login test
+  ┃  build · claude-sonnet
 
-  ⣾  build  esc interrupt                      12.4K  6%
+  ~/work/app:main                                     OpenCode 1.4
+  ■■■⬝⬝⬝⬝⬝  esc interrupt                  ctrl+p commands

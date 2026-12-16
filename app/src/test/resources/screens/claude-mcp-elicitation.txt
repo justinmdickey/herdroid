@@ -1,0 +1,7 @@
+────────────────────────────────────────────
+ MCP server "linear" requests your input
+
+ ❯ Accept
+   Decline
+
+ Esc to cancel

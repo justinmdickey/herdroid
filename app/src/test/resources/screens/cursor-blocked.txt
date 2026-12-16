@@ -1,6 +1,6 @@
-  line 0 of the conversation
-  line 1 of the conversation
-  line 2 of the conversation
+ Run this command?
 
-Run this command?
-  (y) Run   (n) Skip
+ $ rm -rf build
+
+ → Run (once) (y) (enter)
+   Skip (esc or n)

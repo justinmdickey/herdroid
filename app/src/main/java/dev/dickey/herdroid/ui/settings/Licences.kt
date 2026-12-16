@@ -22,6 +22,7 @@ object Licences {
         LicenceEntry("Bouncy Castle", "MIT"),
         LicenceEntry("ConnectBot termlib", "Apache 2.0"),
         LicenceEntry("libvterm", "MIT"),
+        LicenceEntry("Herdr (agent detection rules, resume flags, program list)", "Apache 2.0"),
         LicenceEntry("Inter typeface", "SIL OFL 1.1"),
         LicenceEntry("Agent logos (Simple Icons)", "CC0 1.0; the marks stay their owners' trademarks"),
         LicenceEntry("Agent and tool icons (Herdr desktop app icon set: Simple Icons CC0, LobeHub icons MIT, Lucide ISC, oh-my-pi MIT)", "Apache 2.0 set; owners' trademarks, shown only to say which program runs"),

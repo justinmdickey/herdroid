@@ -1,0 +1,4 @@
+● I'll look at the failing test first.
+  Read(src/login.test.ts)
+
+Showing detailed transcript · ctrl+o to toggle · ctrl+e to show all

@@ -3,6 +3,8 @@ package dev.dickey.herdroid.backend.core
 import dev.dickey.herdroid.backend.Agent
 import dev.dickey.herdroid.backend.AgentState
 import dev.dickey.herdroid.backend.BlockedKind
+import dev.dickey.herdroid.backend.Programs
+import dev.dickey.herdroid.backend.TitleText
 import dev.dickey.herdroid.backend.Seen
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
@@ -135,7 +137,8 @@ class TerminalTable {
                 machineId = machineId,
                 id = t.address,
                 name = t.labels[NAME_LABEL]?.takeIf { it.isNotBlank() } ?: t.name?.takeIf { it.isNotBlank() } ?: t.foreground?.name?.takeIf { it.isNotBlank() } ?: t.address,
-                task = s?.title?.takeIf { it.isNotBlank() } ?: t.title,
+                task = s?.title?.takeIf { it.isNotBlank() } ?: TitleText.clean(t.title),
+                title = t.title,
                 app = s?.app.orEmpty(),
                 cwd = t.foreground?.cwd?.takeIf { it.isNotBlank() } ?: t.cwd,
                 state = state,
@@ -150,7 +153,7 @@ class TerminalTable {
                 seenSync = state != AgentState.None,
                 pinned = t.labels[PINNED_LABEL]?.isNotEmpty() == true, pinSync = true,
                 parentId = t.parent?.takeIf { it.isNotBlank() },
-                program = t.foreground?.name.orEmpty(),
+                program = t.foreground?.let { Programs.seeThrough(it.name, it.argv) }.orEmpty(),
                 progress = if (state == AgentState.Working || state == AgentState.Blocked) s?.progress?.coerceIn(0, 100) else null,
             )
         }

@@ -1,0 +1,6 @@
+ Which approach should I take?
+
+ ❯ 1. Refactor the module
+   2. Patch the bug only
+
+ Enter to select · ↑/↓ to navigate · Esc to cancel

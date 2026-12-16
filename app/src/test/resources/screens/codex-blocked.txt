@@ -1,7 +1,11 @@
-  line 0 of the conversation
-  line 1 of the conversation
-  line 2 of the conversation
+  Would you like to run the following command?
 
-Would you like to run the following command?
-  $ rm -rf build
+  Reason: needs network access to push
+
+  $ git push origin main
+
 › 1. Yes, proceed (y)
+  2. Yes, and don't ask again for commands that start with `git push` (p)
+  3. No, and tell Codex what to do differently (esc)
+
+  Press enter to confirm or esc to cancel

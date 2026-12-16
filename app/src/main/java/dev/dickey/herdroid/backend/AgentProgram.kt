@@ -26,7 +26,7 @@ enum class AgentProgram(val label: String, val monogram: String) {
             add(Omp, "omp", "oh-my-pi")
             add(OpenCode, "opencode")
             add(Gemini, "gemini", "gemini-cli")
-            add(Cursor, "cursor", "cursor-agent")
+            add(Cursor, "cursor", "cursor-agent", "agent")
             add(Copilot, "copilot", "github-copilot", "githubcopilot")
             add(Hermes, "hermes", "hermes-agent")
             add(Aider, "aider")

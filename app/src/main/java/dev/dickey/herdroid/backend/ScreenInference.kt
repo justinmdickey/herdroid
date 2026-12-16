@@ -1,9 +1,15 @@
 package dev.dickey.herdroid.backend
 
+import dev.dickey.herdroid.backend.detect.AgentManifests
+import dev.dickey.herdroid.backend.detect.DetectionManifest
+import dev.dickey.herdroid.backend.detect.ScreenRegions
+
 /**
- * Status for agent CLIs that report none, read off their screen. A FALLBACK: where the server reports a status it is used and this
- * never runs. Patterns are the program's own footer and prompt wording, written to survive version changes (a few words, case
- * blind, only the bottom of the screen). A screen that matches nothing gives null: no status beats a wrong one.
+ * Status for agent CLIs that report none, read off their screen and their terminal title. A FALLBACK: where the server reports a
+ * status it is used and this never runs. For the agents Herdr itself detects (22 of them) the rules are Herdr's own detection
+ * manifests, evaluated by [DetectionManifest]; for the rest (Aider, goose, Crush, OpenHands, Vibe, Continue) the patterns below are
+ * the program's own footer and prompt wording. For a manifest agent a screen with text and no working or blocked sign is idle (Herdr's own policy);
+ * for the rest, and for a blank screen, nothing matching gives null: no status beats a wrong one.
  * Every harness has fixture screens in `src/test/resources/screens` and a row in docs/HARNESSES.md.
  */
 object ScreenInference {
@@ -15,74 +21,23 @@ object ScreenInference {
     private fun r(blocked: List<String>, working: List<String>, idle: List<String>) = Rules(blocked, working, idle)
 
     private val rules: Map<AgentProgram, Rules> = mapOf(
-        AgentProgram.Claude to r(
-            listOf("Do you want to (proceed|make this edit|create|allow)", "❯\\s*1\\.\\s*Yes"),
-            listOf("esc to interrupt"), listOf("\\? for shortcuts", "bypass permissions|auto-accept edits")),
-        AgentProgram.Codex to r(
-            listOf("Would you like to run the following command", "Yes, proceed \\(y\\)", "Allow Codex to"),
-            listOf("esc to interrupt"), listOf("\\d+% context left", "⏎ send")),
-        AgentProgram.Gemini to r(
-            listOf("Allow execution of", "Apply this change\\?", "Waiting for user confirmation"),
-            listOf("esc to cancel"), listOf("Type your message or @path")),
-        AgentProgram.OpenCode to r(
-            listOf("Permission required", "Allow once"),
-            listOf("esc interrupt"), listOf("ctrl\\+p commands", "tab agents", "Ask anything")),
-        AgentProgram.Pi to r(
-            listOf("Allow (this )?(tool|command)\\?", "\\[y/n\\]"),
-            listOf("Working\\.\\.\\.", "esc to interrupt"), listOf("ctrl\\+c to clear", "/ for commands")),
-        AgentProgram.Cursor to r(
-            listOf("Run this command\\?", "\\(y\\) Run", "Allow .*\\(y\\)"),
-            listOf("ctrl\\+c to stop"), listOf("Add a follow-up")),
         AgentProgram.Aider to r(
             listOf("\\(Y\\)es/\\(N\\)o", "\\(D\\)on't ask again", "\\[Yes\\]:"),
             listOf("(?m)^\\s*Waiting for \\S+", "Thinking\\.\\.\\."), listOf("(?m)^(architect|ask|code|help)?>\\s*$")),
         AgentProgram.Goose to r(
             listOf("Goose would like to call the above tool", "Allow tool"),
             listOf("Goose is working", "esc to interrupt"), listOf("\\( O\\)>")),
-        AgentProgram.Amp to r(
-            listOf("Waiting for approval", "Approve\\?"),
-            listOf("Running tools", "esc to cancel"), listOf("Ctrl\\+O for help")),
-        AgentProgram.Qwen to r(
-            listOf("Allow execution of", "Apply this change\\?"),
-            listOf("esc to cancel"), listOf("Type your message or @path")),
-        AgentProgram.Kimi to r(
-            listOf("requires approval", "Approve (this )?action"),
-            listOf("ctrl-c to interrupt", "Thinking\\.\\.\\."), listOf("Send a message")),
-        AgentProgram.Hermes to r(
-            listOf("Dangerous command", "Allow once"),
-            listOf("esc to interrupt", "thinking\\.\\.\\."), listOf("type your message", "Hermes Agent")),
-        AgentProgram.Copilot to r(
-            listOf("Do you want to run this command", "Allow Copilot"),
-            listOf("Esc to cancel"), listOf("Type @ to mention files")),
-        AgentProgram.Droid to r(
-            listOf("Execute this command", "Allow\\? \\(y"),
-            listOf("esc to stop"), listOf("\\? for help")),
-        AgentProgram.Cline to r(
-            listOf("Let Cline use", "Approve this action"),
-            listOf("Cline is thinking", "esc to cancel"), listOf("Type a message")),
-        AgentProgram.Kiro to r(
-            listOf("Allow this action\\? \\[y/n/t\\]"),
-            listOf("Thinking\\.\\.\\."), listOf("ask a question or describe a task")),
         // Wording below is read from each program's own source (file:line in docs/HARNESSES.md); a state with no verified wording has no pattern.
         AgentProgram.Crush to r(
             listOf("Permission Required", "Allow for Session"),
             listOf("Working[.!]", "Brrrr+\\.\\.\\.", "Prrrr+\\.\\.\\.", "Processing\\.\\.\\.", "Thinking\\.\\.\\.", "press again to cancel"),
             listOf("Ready[.!?]", "Ready for instructions")),
-        AgentProgram.Kilo to r(
-            listOf("Permission required", "Allow once", "Allow always"),
-            listOf("esc\\s+(again to )?interrupt"), listOf("Ask anything")),
         AgentProgram.OpenHands to r(
             listOf("Confirm \\d+ action\\(?s?\\)?\\?"),
             listOf("Working \\(\\d+s"), emptyList()),
         AgentProgram.MistralVibe to r(
             listOf("Waiting for approval", "Allow for remainder of this session"),
             listOf("Send a message to steer"), emptyList()),
-        AgentProgram.Grok to r(
-            listOf("Yes, proceed", "No, reject \\(type to add feedback\\)"),
-            listOf("(Thinking|Running|Waiting for response|Waiting for subagent)\u2026", "send a message to interrupt"), listOf("Type a message\\.\\.\\.")),
-        AgentProgram.Antigravity to r(
-            listOf("Do you trust the contents of this project\\?", "Yes, I trust this folder"),
-            emptyList(), emptyList()),
         AgentProgram.Continue to r(
             listOf("Allow this tool call\\?"),
             listOf("esc to interrupt"), listOf("Ask anything, (@ for context, )?/ for slash commands")),
@@ -93,17 +48,38 @@ object ScreenInference {
         Triple(c(v.blocked), c(v.working), c(v.idle))
     }
 
+    /** Programs whose rules are Herdr's detection manifests, with the manifest id of each. */
+    private val manifestIds: Map<AgentProgram, String> = mapOf(
+        AgentProgram.Claude to "claude", AgentProgram.Codex to "codex", AgentProgram.Gemini to "gemini", AgentProgram.OpenCode to "opencode",
+        AgentProgram.Pi to "pi", AgentProgram.Cursor to "cursor", AgentProgram.Amp to "amp", AgentProgram.Qwen to "qwen",
+        AgentProgram.Kimi to "kimi", AgentProgram.Hermes to "hermes", AgentProgram.Copilot to "copilot", AgentProgram.Droid to "droid",
+        AgentProgram.Cline to "cline", AgentProgram.Kiro to "kiro", AgentProgram.Kilo to "kilo", AgentProgram.Grok to "grok",
+        AgentProgram.Antigravity to "agy", AgentProgram.Devin to "devin", AgentProgram.Qoder to "qodercli", AgentProgram.Letta to "letta",
+        AgentProgram.Maki to "maki", AgentProgram.Muse to "muse",
+    )
+
     /** The programs this can read. */
-    val supported: Set<AgentProgram> get() = rules.keys
+    val supported: Set<AgentProgram> get() = rules.keys + manifestIds.filterValues { AgentManifests[it] != null }.keys
+
+    /** Whether [program] is read with Herdr's manifest (as opposed to Herdroid's own patterns). */
+    fun usesManifest(program: AgentProgram?): Boolean = program != null && manifestIds[program]?.let { AgentManifests[it] } != null
 
     /** How many lines from the bottom count: a prompt that scrolled away is not a prompt. */
     private const val TAIL_LINES = 30
 
+    /** The screen the manifests see: its last [MANIFEST_LINES] lines. Rules narrow it further by region. */
+    private const val MANIFEST_LINES = 40
+
     private fun tail(screen: String): String = screen.lines().filter { it.isNotBlank() }.takeLast(TAIL_LINES).joinToString("\n")
 
-    /** The state of [program] as its [screen] shows it, or null when nothing on it is recognised. */
-    fun infer(program: AgentProgram?, screen: String): Inferred? {
-        val (blocked, working, idle) = compiled[program ?: return null] ?: return null
+    /**
+     * The state of [program] as its [screen] and terminal [title] show it, or null when nothing on them is recognised. A title alone
+     * is enough for the agents that put their state in it (an empty [screen] is fine).
+     */
+    fun infer(program: AgentProgram?, screen: String, title: String = ""): Inferred? {
+        program ?: return null
+        manifestIds[program]?.let { id -> AgentManifests[id] }?.let { return inferWithManifest(it, screen, title) }
+        val (blocked, working, idle) = compiled[program] ?: return null
         val t = tail(screen)
         if (t.isBlank()) return null
         blocked.firstNotNullOfOrNull { it.find(t) }?.let { m ->
@@ -113,6 +89,30 @@ object ScreenInference {
         if (working.any { it.containsMatchIn(t) }) return Inferred(AgentState.Working)
         if (idle.any { it.containsMatchIn(t) }) return Inferred(AgentState.Idle)
         return null
+    }
+
+    private fun inferWithManifest(m: DetectionManifest, screen: String, title: String): Inferred? {
+        // A terminal read gives every row of its window, the empty ones under the text too: cut those first, then keep the bottom.
+        val lines = ScreenRegions.lines(screen.replace("\r\n", "\n")).dropLastWhile { it.isBlank() }.takeLast(MANIFEST_LINES)
+        val hit = m.evaluate(ScreenRegions.Input(lines.joinToString("\n"), title.trim()))
+        // Herdr's rule for a known agent: a screen with something on it and no working or blocked sign is idle (several manifests have no
+        // idle rule at all). A title alone, or a blank screen, says nothing.
+            ?: return if (lines.any { it.isNotBlank() }) Inferred(AgentState.Idle) else null
+        if (hit.skipped) return null
+        return when (hit.state) {
+            DetectionManifest.State.Working -> Inferred(AgentState.Working)
+            DetectionManifest.State.Idle -> Inferred(AgentState.Idle)
+            DetectionManifest.State.Blocked -> Inferred(AgentState.Blocked, question(lines, m.literals(hit.rule), hit.rule.id))
+            DetectionManifest.State.Unknown -> null
+        }
+    }
+
+    /** What a blocked agent asks, in its own words: the last line on the screen that is a question, else one that holds the rule's wording. */
+    private fun question(lines: List<String>, literals: List<String>, ruleId: String): String {
+        val shown = lines.map { it.trim() }.filter { it.isNotEmpty() }.takeLast(TAIL_LINES)
+        shown.lastOrNull { it.endsWith("?") && it.length <= 200 }?.let { return it }
+        shown.lastOrNull { l -> literals.any { it.isNotEmpty() && l.lowercase().contains(it) } && l.length <= 200 }?.let { return it }
+        return ruleId.replace('_', ' ')
     }
 
     /**
@@ -142,17 +142,29 @@ object InferredStatus {
         return if (p == null || p == AgentProgram.Node || p == AgentProgram.Python || p == AgentProgram.Shell) ScreenInference.detect(screen) ?: p?.takeIf { it in ScreenInference.supported } else p
     }
 
-    /** One reading: the program and its state, or null when the screen showed nothing. */
+    /** One reading: the program and its state, or null when the screen showed nothing. The terminal's title counts too (see [fromTitle]). */
     fun read(a: Agent, screen: String): Pair<AgentProgram, ScreenInference.Inferred>? {
         val p = programFor(a, screen) ?: return null
-        val i = ScreenInference.infer(p, screen) ?: return null
+        val i = ScreenInference.infer(p, screen, titleOf(a)) ?: return null
         return p to i
     }
 
+    /** The terminal title as the program set it, for a terminal with no status. */
+    private fun titleOf(a: Agent) = if (a.state == AgentState.None) a.title else ""
+
+    /**
+     * A reading from the title alone, no screen needed: Claude's spinner and idle star, Codex's "Action Required", Hermes' hourglass.
+     * Only for a program the terminal names itself; null for a title that says nothing about state.
+     */
+    fun fromTitle(a: Agent): Pair<AgentProgram, ScreenInference.Inferred>? {
+        val p = a.programKind?.takeIf { ScreenInference.usesManifest(it) } ?: return null
+        val t = titleOf(a).takeIf { it.isNotBlank() } ?: return null
+        return ScreenInference.infer(p, "", t)?.let { p to it }
+    }
+
     fun overlay(rows: List<AgentRow>, readings: Map<AgentRef, Pair<AgentProgram, ScreenInference.Inferred>>): List<AgentRow> {
-        if (readings.isEmpty()) return rows
         return rows.map { r ->
-            val x = readings[r.ref]
+            val x = readings[r.ref] ?: if (wantsScreen(r)) fromTitle(r.agent) else null
             if (x == null || !wantsScreen(r)) r
             else r.copy(agent = r.agent.copy(
                 state = x.second.state, message = x.second.message.ifEmpty { r.agent.message },

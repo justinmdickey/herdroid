@@ -1,0 +1,4 @@
+ ● I'll check the build output first.
+
+❯ 
+ ⠋ [BUILD] claude-sonnet · 12s

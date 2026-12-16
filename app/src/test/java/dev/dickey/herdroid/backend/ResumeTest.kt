@@ -85,4 +85,43 @@ class ResumeTest {
         assertEquals("Resume", ResumeCommands.verb(ResumeMode.Session("x")))
         assertEquals("Start", ResumeCommands.verb(ResumeMode.New))
     }
+
+    @Test fun `resuming by id follows Herdr's table for every agent it lists`() {
+        fun a(p: AgentProgram, id: String) = ResumeCommands.args(p, ResumeMode.Session(id))
+        assertEquals(listOf("--resume", "x1"), a(AgentProgram.Claude, "x1"))
+        assertEquals(listOf("resume", "x1"), a(AgentProgram.Codex, "x1"))
+        assertEquals(listOf("--resume=x1"), a(AgentProgram.Copilot, "x1"))
+        assertEquals(listOf("--resume", "x1"), a(AgentProgram.Devin, "x1"))
+        assertEquals(listOf("--resume", "x1"), a(AgentProgram.Droid, "x1"))
+        assertEquals(listOf("--session", "x1"), a(AgentProgram.Kimi, "x1"))
+        assertEquals(listOf("--thread", "x1"), a(AgentProgram.Mastra, "x1"))
+        assertEquals(listOf("--session", "/home/me/s.jsonl"), a(AgentProgram.Pi, "/home/me/s.jsonl"))
+        assertEquals(listOf("--resume=x1"), a(AgentProgram.Omp, "x1"))
+        assertEquals(listOf("--resume", "x1"), a(AgentProgram.Hermes, "x1"))
+        assertEquals(listOf("--session", "x1"), a(AgentProgram.OpenCode, "x1"))
+        assertEquals(listOf("--resume", "x1"), a(AgentProgram.Qoder, "x1"))
+        assertEquals(listOf("--resume", "x1"), a(AgentProgram.Qwen, "x1"))
+        assertEquals(listOf("--session", "x1"), a(AgentProgram.Kilo, "x1"))
+        assertEquals(listOf("--resume", "x1"), a(AgentProgram.Cursor, "x1"))
+        assertEquals(listOf("--conversation", "x1"), a(AgentProgram.Antigravity, "x1"))
+        assertEquals(listOf("--resume", "x1"), a(AgentProgram.Grok, "x1"))
+        assertEquals(listOf("--conversation", "conv-1"), a(AgentProgram.Letta, "conv-1"))
+        assertEquals(listOf("--conversation", "default", "--agent", "agent-9"), a(AgentProgram.Letta, "default:agent-9"))
+        assertEquals(emptyList<String>(), a(AgentProgram.Letta, "default:"))
+    }
+
+    @Test fun `an id that is empty, too long or holds a control character never reaches a command`() {
+        for (bad in listOf("", "x".repeat(513), "a\nb", "a\u0000b")) assertEquals(bad, emptyList<String>(), ResumeCommands.args(AgentProgram.Claude, ResumeMode.Session(bad)))
+        assertEquals(listOf("--resume", "x".repeat(512)), ResumeCommands.args(AgentProgram.Claude, ResumeMode.Session("x".repeat(512))))
+    }
+
+    @Test fun `id-only agents get no resume row in the launcher`() {
+        for (p in listOf(AgentProgram.Copilot, AgentProgram.Devin, AgentProgram.Droid, AgentProgram.Kimi, AgentProgram.Qwen, AgentProgram.Cursor, AgentProgram.Letta)) assertFalse("$p", ResumeCommands.any(p))
+    }
+
+    @Test fun `a new Codex session starts the way Herdr starts it, a resumed one does not add the flag`() {
+        fun argv(m: ResumeMode) = (NewSessionForm(text = "codex", resume = m).spec(probe).what as StartWhat.Program).argv
+        assertEquals(listOf("codex", "--no-daemon"), argv(ResumeMode.New))
+        assertEquals(listOf("codex", "resume", "--last"), argv(ResumeMode.Last))
+    }
 }

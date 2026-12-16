@@ -1,4 +1,6 @@
-  Do you trust the contents of this project?
+ Do you trust the contents of this project?
 
-  > Yes, I trust this folder
-    No, exit
+   ❯ Yes, I trust this folder
+     No, exit
+
+ ↑↓ navigate · enter confirm

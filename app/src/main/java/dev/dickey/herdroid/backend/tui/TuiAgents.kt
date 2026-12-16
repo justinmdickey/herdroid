@@ -2,6 +2,7 @@ package dev.dickey.herdroid.backend.tui
 
 import dev.dickey.herdroid.backend.Agent
 import dev.dickey.herdroid.backend.AgentState
+import dev.dickey.herdroid.backend.TitleText
 import dev.dickey.herdroid.backend.BlockedKind
 
 /**
@@ -32,7 +33,7 @@ internal class TuiAgents(private val machineId: String, private val nowMs: () ->
                 machineId = machineId,
                 id = a.paneId,
                 name = paneLabels[a.paneId]?.takeIf { it.isNotBlank() } ?: a.name?.takeIf { it.isNotBlank() } ?: labels[a.workspaceId]?.takeIf { it.isNotBlank() } ?: a.agent ?: a.paneId,
-                task = a.title ?: a.stateLabels[a.agentStatus] ?: a.terminalTitleStripped ?: a.terminalTitle.orEmpty(),
+                task = a.title ?: a.stateLabels[a.agentStatus] ?: a.terminalTitleStripped ?: TitleText.clean(a.terminalTitle.orEmpty()),
                 app = a.agent ?: a.displayAgent.orEmpty(),
                 cwd = a.foregroundCwd ?: a.cwd.orEmpty(),
                 state = state,

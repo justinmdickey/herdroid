@@ -1,6 +1,9 @@
-  line 0 of the conversation
-  line 1 of the conversation
-  line 2 of the conversation
+ Do you want to run this command?
 
-Do you want to run this command?
-  1. Yes   2. No
+   git push origin main
+
+ ❯ 1. Yes
+   2. Yes, and approve for the rest of the session
+   3. No, and tell Copilot what to do differently (Esc)
+
+ ↑↓ to navigate · enter to select · esc to cancel

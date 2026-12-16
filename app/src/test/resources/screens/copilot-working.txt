@@ -1,5 +1,7 @@
-  line 0 of the conversation
-  line 1 of the conversation
-  line 2 of the conversation
+ ● Read src/login.ts
 
-  ◉ Thinking   Esc to cancel
+ ◎ Thinking (Esc to cancel · 4.1 KiB)
+
+ ───────────────────────────────────────────
+ > 
+ ───────────────────────────────────────────

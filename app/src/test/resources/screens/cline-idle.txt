@@ -1,5 +1,6 @@
-  line 0 of the conversation
-  line 1 of the conversation
-  line 2 of the conversation
+ Done. The tests pass.
 
-  Type a message
+ ────────────────────────────────────────────
+ ❯ 
+ ────────────────────────────────────────────
+ Act mode (Tab) · Shift+Tab to cycle · / commands

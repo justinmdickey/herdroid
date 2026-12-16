@@ -1,5 +1,5 @@
-  line 0 of the conversation
-  line 1 of the conversation
-  line 2 of the conversation
+  ⬡ Reading src/main.rs
+  ⬢ Planning next moves
 
-  ⬡ Generating   ctrl+c to stop
+ → Add a follow-up
+ ctrl+c to stop

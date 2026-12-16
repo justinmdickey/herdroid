@@ -33,7 +33,7 @@ object ResumeCommands {
     private val table: Map<AgentProgram, Flags> = mapOf(
         AgentProgram.Claude to Flags(last = listOf("--continue"), pick = listOf("--resume"), id = { listOf("--resume", it) }),
         AgentProgram.Codex to Flags(last = listOf("resume", "--last"), pick = listOf("resume"), id = { listOf("resume", it) }),
-        AgentProgram.Pi to Flags(last = listOf("--continue"), pick = listOf("--resume")),
+        AgentProgram.Pi to Flags(last = listOf("--continue"), pick = listOf("--resume"), id = { listOf("--session", it) }),
         AgentProgram.OpenCode to Flags(last = listOf("--continue"), id = { listOf("--session", it) }),
         AgentProgram.Gemini to Flags(last = listOf("--resume")),
         AgentProgram.Hermes to Flags(last = listOf("--continue"), id = { listOf("--resume", it) }),
@@ -44,7 +44,26 @@ object ResumeCommands {
         AgentProgram.Grok to Flags(last = listOf("--continue"), pick = listOf("--resume"), id = { listOf("--resume", it) }),
         AgentProgram.Antigravity to Flags(last = listOf("--continue"), id = { listOf("--conversation", it) }),
         AgentProgram.Continue to Flags(last = listOf("--resume")),
+        // By id only, from Herdr's own resume table (herdr `src/agent_resume.rs`, Apache-2.0, see NOTICE). No "last" or picker flag
+        // is known for these, so the launcher shows no resume row for them; [args] still builds the command for a known id.
+        AgentProgram.Copilot to Flags(id = { listOf("--resume=$it") }),
+        AgentProgram.Devin to Flags(id = { listOf("--resume", it) }),
+        AgentProgram.Droid to Flags(id = { listOf("--resume", it) }),
+        AgentProgram.Kimi to Flags(id = { listOf("--session", it) }),
+        AgentProgram.Mastra to Flags(id = { listOf("--thread", it) }),
+        AgentProgram.Omp to Flags(id = { listOf("--resume=$it") }),
+        AgentProgram.Qoder to Flags(id = { listOf("--resume", it) }),
+        AgentProgram.Qwen to Flags(id = { listOf("--resume", it) }),
+        AgentProgram.Cursor to Flags(id = { listOf("--resume", it) }),
+        // Letta: "default:<agent id>" is the default conversation of one agent.
+        AgentProgram.Letta to Flags(id = { id ->
+            if (id.startsWith("default:")) id.removePrefix("default:").takeIf { it.isNotEmpty() }?.let { listOf("--conversation", "default", "--agent", it) }.orEmpty()
+            else listOf("--conversation", id)
+        }),
     )
+
+    /** An id worth putting on a command line: not empty, at most 512 characters, no control characters (Herdr's `valid_session_id`). */
+    fun validId(id: String) = id.isNotEmpty() && id.length <= 512 && id.none { it.isISOControl() }
 
     fun supportsLast(p: AgentProgram?): Boolean = table[p]?.last != null
     fun supportsPicker(p: AgentProgram?): Boolean = table[p]?.pick != null
@@ -61,7 +80,7 @@ object ResumeCommands {
         return when (mode) {
             ResumeMode.Last -> f.last.orEmpty()
             ResumeMode.Picker -> f.pick.orEmpty()
-            is ResumeMode.Session -> f.id?.invoke(mode.id).orEmpty()
+            is ResumeMode.Session -> if (validId(mode.id)) f.id?.invoke(mode.id).orEmpty() else emptyList()
             ResumeMode.New, ResumeMode.Browse -> emptyList()
         }
     }

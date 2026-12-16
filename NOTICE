@@ -1,0 +1,20 @@
+Herdroid
+
+This product includes data and logic derived from the Herdr projects (https://github.com/herdrdev), licensed under the Apache License,
+Version 2.0 (https://www.apache.org/licenses/LICENSE-2.0):
+
+  herdrdev/herdr (agent detection)
+    - app/src/main/resources/agent-detection/*.toml are Herdr's agent detection manifests (distribution/agent-detection), bundled
+      unchanged.
+    - app/src/main/java/dev/dickey/herdroid/backend/detect/ re-implements, in Kotlin, the matching half of src/detect/manifest.rs
+      (rule gates, priorities, screen regions). Changed: written for Kotlin and Java regular expressions, without remote updates,
+      override files or the Rust explain output.
+    - The resume argument table in backend/Resume.kt follows src/agent_resume.rs.
+
+  herdrdev/herdr-app (desktop app)
+    - app/src/main/resources/programs.json is defaults/programs.json, bundled unchanged.
+    - backend/TitleText.kt follows clean() in defaults/mods/agents/main.js.
+    - The agent logos are described in docs/ICONS.md and licenses/THIRD-PARTY-NOTICES-icons.md.
+
+Copyright the Herdr authors. Herdroid is itself Apache-2.0 and the licence text is in LICENSE. Files carrying changes are marked in their
+header comments.

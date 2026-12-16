@@ -1,0 +1,11 @@
+● I'll look at the failing test first.
+
+  Read(src/login.test.ts)
+  ⎿  Read 84 lines
+
+✻ Pondering… (12s · ↓ 1.2k tokens · esc to interrupt)
+
+────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────
+  ? for shortcuts

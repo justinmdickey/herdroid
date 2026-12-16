@@ -1,5 +1,4 @@
-  line 0 of the conversation
-  line 1 of the conversation
-  line 2 of the conversation
+ ┊ 💻 terminal  pytest -x  1.2s
 
-  ⚕ thinking...  esc to interrupt
+ ⚕ claude-sonnet │ 42K/200K │ [██░░░░] 21% │ ctrl+c to interrupt
+ ❯ 

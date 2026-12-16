@@ -1,0 +1,6 @@
+ Run this command?  git push origin main
+
+ ❯ Approve once
+   Reject
+
+ ↑↓ select · enter confirm · esc cancel

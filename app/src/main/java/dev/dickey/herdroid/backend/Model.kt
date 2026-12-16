@@ -48,6 +48,8 @@ data class Agent(
     val parentId: String? = null,
     /** The name of the process in the foreground ("node", "vim"), where the server says (herdr-core). Only used to pick a logo. */
     val program: String = "",
+    /** The terminal title exactly as the program set it, status glyph and all ([task] is its cleaned form when it has no status title). */
+    val title: String = "",
     /** How far along the program says it is, 0-100 (herdr-core `status.progress`). Null when it did not say. */
     val progress: Int? = null,
 ) {

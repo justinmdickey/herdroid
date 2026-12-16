@@ -21,7 +21,7 @@ data class StatusDto(
 )
 
 @Serializable
-data class ForegroundDto(val name: String = "", val cwd: String = "")
+data class ForegroundDto(val name: String = "", val cwd: String = "", val argv: List<String> = emptyList())
 
 @Serializable
 data class TerminalDto(

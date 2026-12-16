@@ -1,0 +1,8 @@
+● Launched 2 agents in the background.
+
+✻ Waiting for 2 background agents to finish
+
+────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────
+  ? for shortcuts
