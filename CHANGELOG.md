@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.18.0
 
 - The paperclip opens a small sheet: Photos (the system photo picker, up to five, no permission needed), Files, Camera, and Paste image when you have copied one. Several picks upload one after another and all their paths land in the draft. Fixes #78.
 - Pictures a program draws in the terminal now show inline (Kitty graphics, as Claude Code uses). Settings > Terminal > Show images turns it off. Images drawn before you opened the terminal, or replayed after a reconnect, do not show. Fixes #77.
