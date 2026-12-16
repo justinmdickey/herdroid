@@ -52,7 +52,7 @@ data class Agent(
     val progress: Int? = null,
 ) {
     /** Which program this is, for its logo; null when unknown. */
-    val programKind: AgentProgram? get() = AgentProgram.of(app, program)
+    val programKind: AgentProgram? get() = AgentProgram.of(app, program, name)
 
     val ref: AgentRef get() = AgentRef(machineId, id)
 

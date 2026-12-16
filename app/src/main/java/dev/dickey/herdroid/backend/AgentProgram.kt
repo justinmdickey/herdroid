@@ -73,6 +73,11 @@ enum class AgentProgram(val label: String, val monogram: String) {
          * The program behind an agent: its own name for itself first, then the foreground process. Null = unknown (the app shows a
          * terminal glyph). A foreground "node" (what many agent CLIs run as) is no evidence of Node when the program named itself.
          */
-        fun of(app: String, program: String = ""): AgentProgram? = fromName(app) ?: fromName(program)
+        fun of(app: String, program: String = "", name: String = ""): AgentProgram? {
+            val p = fromName(app) ?: fromName(program)
+            // qwen-code is a gemini-cli fork and may call itself "gemini": the process or the terminal's own name says Qwen.
+            if (p == Gemini && (fromName(program) == Qwen || fromName(name) == Qwen)) return Qwen
+            return p
+        }
     }
 }

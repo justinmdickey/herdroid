@@ -19,10 +19,10 @@ object BrandColors {
         AgentProgram.Kiro to 0xFF9046FF.toInt(), AgentProgram.Kilo to 0xFFFAF74F.toInt(), AgentProgram.Antigravity to 0xFF3186FF.toInt(),
         AgentProgram.MistralVibe to 0xFFFA520F.toInt(), AgentProgram.Continue to 0xFF6C707E.toInt(),
         // Chosen by Herdroid for monograms (and, for Goose and Amp, whose files carry no single flat colour, the tile behind the mark).
-        AgentProgram.Codex to 0xFF10A37F.toInt(), AgentProgram.Omp to 0xFF9B5CF6.toInt(),
-        AgentProgram.Hermes to 0xFFC2773A.toInt(), AgentProgram.Aider to 0xFF2E9E4F.toInt(),
+        AgentProgram.Codex to 0xFF10A37F.toInt(), AgentProgram.Omp to 0xFFF97316.toInt(),
+        AgentProgram.Hermes to 0xFFCD7F32.toInt(), AgentProgram.Aider to 0xFF2E9E4F.toInt(),
         AgentProgram.Crush to 0xFFE0457B.toInt(), AgentProgram.Goose to 0xFF3D7EAA.toInt(), AgentProgram.Amp to 0xFFD9467A.toInt(),
-        AgentProgram.Grok to 0xFF5B6770.toInt(), 
+        AgentProgram.Grok to 0xFF000000.toInt(), 
         AgentProgram.Devin to 0xFF1F8F8A.toInt(), AgentProgram.Mastra to 0xFF2F8F5B.toInt(),
         AgentProgram.Qoder to 0xFF2563EB.toInt(), AgentProgram.Letta to 0xFF7A8C2A.toInt(), AgentProgram.Maki to 0xFFC24E4E.toInt(),
         AgentProgram.Muse to 0xFFB04BA0.toInt(), AgentProgram.Neovim to 0xFF57A143.toInt(),
@@ -47,6 +47,7 @@ object BrandColors {
     }
 
     private val MARKED = setOf(
+        AgentProgram.Hermes, AgentProgram.Grok, AgentProgram.Aider, AgentProgram.Codex, AgentProgram.Omp, AgentProgram.Crush,
         AgentProgram.Claude, AgentProgram.Gemini, AgentProgram.Cursor, AgentProgram.Ollama, AgentProgram.OpenCode, AgentProgram.Cline,
         AgentProgram.Qwen, AgentProgram.Kimi, AgentProgram.Windsurf, AgentProgram.DeepSeek, AgentProgram.Vim, AgentProgram.Helix,
         AgentProgram.Python, AgentProgram.Node, AgentProgram.Tmux,

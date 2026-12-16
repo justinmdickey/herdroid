@@ -50,6 +50,19 @@ Not in Simple Icons. Each was downloaded from the URL below on 2026-12-16 and co
 | Mistral Vibe | https://github.com/mistralai/mistral-vibe `distribution/zed/icons/mistral_vibe.svg` | Apache-2.0 (repo) | the pixel-block mark; tile is Mistral's orange FA520F (Simple Icons `mistralai`) |
 | Auggie | https://www.augmentcode.com/favicon.svg | none stated | the Augment mark (the company's; no Auggie-specific one) |
 
+## Traced from official artwork (2026-12-16)
+
+These have no usable vector mark, so the owner's own artwork was thresholded to one colour and traced with potrace (the one exception to "nothing was traced"). Small specks dropped; each fitted to 24 x 24.
+
+| Program | Source | Terms |
+|---|---|---|
+| Hermes | NousResearch/hermes-agent `assets/icon-master.svg`, the illustration (white tile dropped) | repo LICENSE is MIT (Copyright 2025 Nous Research; the OAuth-credentials notice does not concern artwork); trademark stays Nous's. Tile bronze CD7F32 from its TUI theme |
+| Grok | xAI / SpaceXAI symbol, `media.x.ai/v1/website/spacexai-symbol-black-transparent-*.png` | terms unstated, identification only; neutral tile |
+| Aider | aider.chat `assets/icons/android-chrome-192x192.png`, the pixel "a" | Apache-2.0 (Aider-AI/aider site assets) |
+| Crush | Charm `charm-crush.png` banner: the pixel heart only (the wordmark does not reduce to a mark) | terms unstated (code is FSL-1.1-MIT); identification only |
+| Codex | the OpenAI blossom, Wikimedia Commons `ChatGPT-Logo.svg` (Codex has no mark of its own) | OpenAI trademark; identification only |
+| oh-my-pi | can1357/oh-my-pi `assets/icon.svg` (pi with plug) as one silhouette; tile orange F97316 from the file | MIT repo |
+
 "None stated": the page grants no licence either way, so the mark is used only to identify the tool and nobody's endorsement is implied. If an owner objects it comes out for a monogram.
 
 ## Monograms
@@ -57,7 +70,7 @@ Not in Simple Icons. Each was downloaded from the URL below on 2026-12-16 and co
 No usable SVG exists for these, or it cannot be reduced to a clean mark, so they get one or two letters on a tile. **The colours are picked by Herdroid, not the brands' own.** Nothing here claims an official colour.
 
 - Codex: OpenAI publishes its logos only as PNG/WebP and asks for permission to use them. Crush (Charm) and Grok Build (SpaceXAI): PNG only. Aider: its logo is a text wordmark with an embedded font, no standalone mark.
-- Hermes: the only candidate is the app icon, an illustration (a portrait, about 48 KB of path) with unconfirmed licence terms, which is not a mark that reads at 40 dp. Simple Icons' `hermes` is a different company and is never used.
+- Hermes was a monogram until 2026-12-16; see the traced marks below. Simple Icons' `hermes` is a different company (a parcel service) and is never used.
 - oh-my-pi, Devin, Mastra Code, Qoder, Letta, Maki, Muse, Neovim: no mark looked for or none free to use.
 
 ## Shells and unknown programs
