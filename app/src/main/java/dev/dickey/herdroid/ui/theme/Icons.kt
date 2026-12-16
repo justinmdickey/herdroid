@@ -66,6 +66,8 @@ object HerdroidIcons {
     val Keyboard = line("M3 6h18v12H3zM7 10h.01M11 10h.01M15 10h.01M7 14h10", strokeWidth = 2f)
     /** A microphone: dictate into the composer. */
     val Mic = line("M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM6 11a6 6 0 0 0 12 0M12 17v4")
+    /** A paperclip: attach a photo or file. */
+    val Attach = line("M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48")
     /** An eye: watching without controlling. */
     val Eye = line("M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z")
     val Sort = line("M4 7h16M7 12h10M10 17h4")

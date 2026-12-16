@@ -63,6 +63,9 @@ interface HerdrBackend {
     /** Ends the agent's terminal. */
     suspend fun kill(id: String)
 
+    /** Copies a file to the machine (SFTP) under [dir] and returns its absolute path there. Only SSH-backed machines can. */
+    suspend fun upload(dir: String, name: String, input: java.io.InputStream, onProgress: (Long) -> Unit = {}): String = throw Unsupported("This machine cannot take files from the app")
+
     /** Takes a finished terminal off the server's list (herdr-core keeps a killed terminal as "finished" until then). */
     suspend fun remove(id: String): Unit = throw Unsupported("Removing is not available on this server")
 

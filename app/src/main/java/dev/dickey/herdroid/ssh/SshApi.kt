@@ -45,6 +45,13 @@ interface SshSession {
     /** Runs [command] on a pseudo-terminal of [cols] x [rows] cells (TERM=xterm-256color); [dev.dickey.herdroid.backend.ByteLink.resize] sends window changes. */
     suspend fun execPty(command: String, cols: Int, rows: Int): dev.dickey.herdroid.backend.ByteLink = throw UnsupportedOperationException("execPty")
 
+    /**
+     * Copies [input] to [dir] (relative to the user's home when not absolute; created if missing) as [name] over SFTP and returns the
+     * absolute path it landed at. [onProgress] gets the bytes sent so far.
+     */
+    suspend fun upload(dir: String, name: String, input: java.io.InputStream, onProgress: (Long) -> Unit = {}): String =
+        throw dev.dickey.herdroid.backend.Unsupported("This connection cannot send files")
+
     fun close()
 }
 

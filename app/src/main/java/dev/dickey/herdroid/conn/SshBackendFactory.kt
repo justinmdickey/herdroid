@@ -84,6 +84,8 @@ private class SessionBackend(private val inner: HerdrBackend, private val sessio
         }
     }
 
+    override suspend fun upload(dir: String, name: String, input: java.io.InputStream, onProgress: (Long) -> Unit): String = session.upload(dir, name, input, onProgress)
+
     override fun close() {
         runCatching { inner.close() }
         session.close()

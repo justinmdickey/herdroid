@@ -67,6 +67,7 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)
     val reply = dev.dickey.herdroid.ui.agent.rememberReplyState(ref, actions, { row?.agent?.state == dev.dickey.herdroid.backend.AgentState.Blocked })
     var composing by rememberSaveable(ref) { mutableStateOf(false) }
     val voice = dev.dickey.herdroid.voice.rememberVoiceInput { t -> reply.onDraft(dev.dickey.herdroid.voice.insertDictation(reply.draft, t)) }
+    val attach = rememberAttach(ref.machineId) { path -> reply.onDraft(dev.dickey.herdroid.attach.Attachment.insertPath(reply.draft, path)) }
     var keysShown by rememberSaveable { mutableStateOf(true) }
     var typeInTerminal by rememberSaveable { mutableStateOf(false) }
     val pasteMode = remember { BracketedPaste.Mode() }
@@ -121,7 +122,7 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)
         TerminalUi(row?.agent?.name ?: "Terminal", row?.machineName, state, ctrl, fontSp, canCopy = true, viewOnly = canView && !control, canSwitch = canView, agent = row?.agent, showResizeNotice = control && !noticeSeen, scrolledUp = scrollHandle.scrolledUp, hasDraft = reply.draft.isNotBlank(),
             composer = ComposerUi(
                 draft = reply.draft, connected = state == TermState.Live, working = row?.agent?.state == dev.dickey.herdroid.backend.AgentState.Working,
-                sending = reply.sending, notice = reply.notice ?: voice.error, needsForce = reply.needsForce, keysShown = keysShown, typeInTerminal = typeInTerminal,
+                sending = reply.sending, notice = reply.notice ?: voice.error ?: attach.ui.error, needsForce = reply.needsForce, keysShown = keysShown, typeInTerminal = typeInTerminal,
                 chips = hopChips(rows), current = ref, focusOnOpen = focusComposer,
             ),
         ),
@@ -161,7 +162,7 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)
             onCompose = { composing = true },
             composer = ComposerCallbacks(
                 onDraft = reply::onDraft, onSend = { reply.send(false) }, onSendAnyway = { reply.send(true) }, onStop = reply::stop,
-                onDismissNotice = { reply.dismissNotice(); voice.dismissError() }, micSlot = { dev.dickey.herdroid.voice.MicButton(voice.ui, state == TermState.Live, voice.onTap) },
+                onDismissNotice = { reply.dismissNotice(); voice.dismissError(); attach.dismissError() }, attachSlot = { AttachButton(attach.ui, state == TermState.Live, attach.onTap) }, micSlot = { dev.dickey.herdroid.voice.MicButton(voice.ui, state == TermState.Live, voice.onTap) },
                 onToggleKeys = { keysShown = !keysShown }, onToggleTyping = { typeInTerminal = !typeInTerminal }, onHop = { hopping[0] = true; onHop(it, composerFocused) }, onFocusChange = { composerFocused = it },
             ),
         ),

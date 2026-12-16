@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Fixed: ending a session from the list or the session screen could crash the app when the machine answered "pane not found" or the end took long. A failed End now shows a message and the row comes back.
+- Hopping between agents with the chips keeps the keyboard up even when the next agent is still connecting.
+- Attach a photo or file: the paperclip under the message box uploads it to the machine over SFTP and puts its path into your message. Nothing is sent until you tap Send.
+
 ## 0.6.0
 
 - Voice input: the key you type or paste is no longer mangled by the keyboard. Every secret field (the voice key and the machine password) now asks for a password keyboard with no autocorrect, no capital letters and no suggestions, and the private-key box and the Model and Language fields are typed as is. A saved key loses stray spaces and a pasted "Bearer " prefix. The Voice input page has an explicit Save for the address, model, keywords and language (no more silent saving per keystroke) and a Test connection button that sends one second of silence with the saved settings and tells you in plain words: it works, the service refused the key, it does not know the model, nothing answers at that address, or it can't be reached.

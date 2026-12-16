@@ -15,6 +15,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import java.io.BufferedReader
 import java.io.InputStreamReader
@@ -188,6 +189,36 @@ private class JschSession(private val s: Session, private val jump: Session? = n
         } catch (e: JSchException) {
             runCatching { ch.disconnect() }
             throw LinkLost(friendlyLinkMessage(e.message), e)
+        }
+    }
+
+    override suspend fun upload(dir: String, name: String, input: java.io.InputStream, onProgress: (Long) -> Unit): String = withContext(Dispatchers.IO) {
+        val ch = try { s.openChannel("sftp") as com.jcraft.jsch.ChannelSftp } catch (e: JSchException) { throw LinkLost(friendlyLinkMessage(e.message), e) }
+        try {
+            ch.connect(15_000)
+            val home = ch.home
+            val abs = if (dir.startsWith("/")) dir else home.trimEnd('/') + "/" + dir
+            // mkdir -p: every missing level, ignoring the ones that exist.
+            var cur = ""
+            for (part in abs.split('/').filter { it.isNotEmpty() }) {
+                cur += "/$part"
+                try { ch.stat(cur) } catch (e: com.jcraft.jsch.SftpException) { ch.mkdir(cur) }
+            }
+            val target = "$abs/$name"
+            var sent = 0L
+            ch.put(input, target, object : com.jcraft.jsch.SftpProgressMonitor {
+                override fun init(op: Int, src: String?, dest: String?, max: Long) {}
+                override fun count(count: Long): Boolean { sent += count; onProgress(sent); return this@withContext.isActive }
+                override fun end() {}
+            }, com.jcraft.jsch.ChannelSftp.OVERWRITE)
+            target
+        } catch (e: JSchException) {
+            throw LinkLost(friendlyLinkMessage(e.message), e)
+        } catch (e: com.jcraft.jsch.SftpException) {
+            throw dev.dickey.herdroid.backend.RpcFailure("sftp", e.message ?: "SFTP failed")
+        } finally {
+            runCatching { ch.disconnect() }
+            runCatching { input.close() }
         }
     }
 
