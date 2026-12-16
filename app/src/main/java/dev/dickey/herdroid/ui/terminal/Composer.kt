@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -94,6 +95,8 @@ data class ComposerUi(
     val current: AgentRef? = null,
     /** Take focus when the composer first shows (and so bring the keyboard up): set when the user hopped here with the keyboard open. */
     val focusOnOpen: Boolean = false,
+    /** The slash commands matching what is typed ("/co"), best first; empty = no picker. */
+    val slash: List<dev.dickey.herdroid.backend.SlashCommand> = emptyList(),
 )
 
 class ComposerCallbacks(
@@ -107,6 +110,8 @@ class ComposerCallbacks(
     val onHop: (AgentRef) -> Unit = {},
     /** The text field gained or lost focus (the keyboard is up while it has it). */
     val onFocusChange: (Boolean) -> Unit = {},
+    /** A command was tapped in the slash picker: put "/name " in the field, send nothing. */
+    val onPickSlash: (dev.dickey.herdroid.backend.SlashCommand) -> Unit = {},
     /** An extra button inside the field row (the microphone), null = none. */
     val micSlot: (@Composable () -> Unit)? = null,
     /** The paperclip in the row under the field (attach a photo or file), null = none. */
@@ -137,6 +142,7 @@ fun Composer(ui: ComposerUi, cb: ComposerCallbacks, keys: (@Composable () -> Uni
     }
     Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp).padding(top = 4.dp, bottom = 4.dp)) {
         if (ui.notice != null) dev.dickey.herdroid.ui.components.NoticeStrip(ui.notice, ui.needsForce, cb.onSendAnyway, cb.onDismissNotice, Modifier.padding(bottom = 2.dp))
+        if (ui.slash.isNotEmpty() && !ui.typeInTerminal) SlashPicker(ui.slash, cb.onPickSlash, Modifier.padding(bottom = 6.dp))
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Raised).border(1.dp, Track, RoundedCornerShape(22.dp))) {
             if (ui.typeInTerminal) TypingBar(cb.onToggleTyping) else {
             Row(Modifier.fillMaxWidth().padding(start = if (cb.attachSlot != null) 4.dp else 16.dp, end = 6.dp, top = 6.dp), verticalAlignment = Alignment.Bottom) {
@@ -254,6 +260,29 @@ private fun AgentChip(row: AgentRow, current: Boolean, onHop: (AgentRef) -> Unit
             Box(Modifier.size(8.dp).clip(CircleShape).background(stateColor(a.state)))
             Spacer(Modifier.width(8.dp))
             Text(dev.dickey.herdroid.ui.Format.displayName(a), color = if (current) TextPrimary else TextSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 140.dp))
+        }
+    }
+}
+
+/** The list that opens above the field while a "/command" is being typed: name and one description line, 52 dp rows, about four and a half visible. */
+@Composable
+internal fun SlashPicker(items: List<dev.dickey.herdroid.backend.SlashCommand>, onPick: (dev.dickey.herdroid.backend.SlashCommand) -> Unit, modifier: Modifier = Modifier) {
+    Column(
+        modifier.fillMaxWidth().heightIn(max = 236.dp).clip(RoundedCornerShape(16.dp)).background(Raised).border(1.dp, Track, RoundedCornerShape(16.dp))
+            .verticalScroll(rememberScrollState()).semantics { contentDescription = "Slash commands" },
+    ) {
+        items.take(60).forEach { c ->
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable { onPick(c) }.padding(horizontal = 16.dp, vertical = 6.dp).semantics { role = Role.Button },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("/" + c.name, color = AccentText, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (c.description.isNotEmpty()) Text(c.description, color = TextSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                val tag = when (c.source) { dev.dickey.herdroid.backend.SlashSource.Project -> "project"; dev.dickey.herdroid.backend.SlashSource.User -> "yours"; else -> null }
+                if (tag != null) Text(tag, color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(start = 8.dp))
+            }
         }
     }
 }

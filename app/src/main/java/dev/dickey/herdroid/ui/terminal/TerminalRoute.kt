@@ -67,6 +67,13 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)
     // The reply is shared with the agent screen: one draft per agent, one send path (terminal.send / pane.send_input) and its guard.
     val reply = dev.dickey.herdroid.ui.agent.rememberReplyState(ref, actions, { row?.agent?.state == dev.dickey.herdroid.backend.AgentState.Blocked }, afterSend = { c.next.after(ref) })
     var composing by rememberSaveable(ref) { mutableStateOf(false) }
+    // The slash picker: only for programs that take slash commands, and only while "/word" is being typed.
+    val slashProgram = row?.agent?.programKind
+    val slashCwd = row?.agent?.cwd.orEmpty()
+    val slashQuery = if (dev.dickey.herdroid.backend.SlashCommands.supports(slashProgram)) dev.dickey.herdroid.backend.SlashCommands.query(reply.draft) else null
+    var slashTick by remember { mutableStateOf(0) }
+    LaunchedEffect(slashQuery != null, ref, slashProgram, slashCwd) { if (slashQuery != null && c.slash.load(ref.machineId, slashProgram, slashCwd)) slashTick++ }
+    val slashItems = remember(slashQuery, slashTick, slashProgram, slashCwd) { slashQuery?.let { dev.dickey.herdroid.backend.SlashCommands.filter(c.slash.now(ref.machineId, slashProgram, slashCwd), it) }.orEmpty() }
     val voice = dev.dickey.herdroid.voice.rememberVoiceInput { t -> reply.onDraft(dev.dickey.herdroid.voice.insertDictation(reply.draft, t)) }
     val attach = rememberAttach(ref.machineId) { path -> reply.onDraft(dev.dickey.herdroid.attach.Attachment.insertPath(reply.draft, path)) }
     var keysShown by rememberSaveable { mutableStateOf(true) }
@@ -125,7 +132,7 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)
             composer = ComposerUi(
                 draft = reply.draft, connected = state == TermState.Live, working = row?.agent?.state == dev.dickey.herdroid.backend.AgentState.Working,
                 sending = reply.sending, notice = reply.notice ?: voice.error ?: attach.ui.error, needsForce = reply.needsForce, keysShown = keysShown, typeInTerminal = typeInTerminal,
-                chips = if (inPager) emptyList() else hopChips(rows), current = ref, focusOnOpen = focusComposer,
+                chips = if (inPager) emptyList() else hopChips(rows), current = ref, focusOnOpen = focusComposer, slash = slashItems,
             ),
         ),
         TerminalCallbacks(
@@ -166,6 +173,7 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)
                 onDraft = reply::onDraft, onSend = { reply.send(false) }, onSendAnyway = { reply.send(true) }, onStop = reply::stop,
                 onDismissNotice = { reply.dismissNotice(); voice.dismissError(); attach.dismissError() }, attachSlot = { AttachButton(attach.ui, state == TermState.Live, attach.onTap) }, micSlot = { dev.dickey.herdroid.voice.MicButton(voice.ui, state == TermState.Live, voice.onTap) },
                 onToggleKeys = { keysShown = !keysShown }, onToggleTyping = { typeInTerminal = !typeInTerminal }, onHop = { hopping[0] = true; onHop(it, composerFocused) }, onFocusChange = { composerFocused = it },
+                onPickSlash = { reply.onDraft(dev.dickey.herdroid.backend.SlashCommands.insert(it)) },
             ),
         ),
         pill = { dev.dickey.herdroid.ui.agent.NextPill(c.next, onNext, onAllClear = onAllClear) },

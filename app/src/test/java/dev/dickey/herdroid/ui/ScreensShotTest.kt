@@ -353,6 +353,20 @@ class ScreensShotTest {
         onNodeWithContentDescription("Send").assertExists(); Unit
     }
 
+    @Test fun terminalSlashPicker() = with(rule) {
+        val rows = demoRows().take(3)
+        val all = dev.dickey.herdroid.backend.SlashCommands.merge(dev.dickey.herdroid.backend.AgentProgram.Claude, listOf(dev.dickey.herdroid.backend.SlashCommand("review-pr", "Review the open pull request", dev.dickey.herdroid.backend.SlashSource.Project)))
+        val picked = mutableListOf<String>()
+        val ui = dev.dickey.herdroid.ui.terminal.TerminalUi(
+            "build", "Laptop", dev.dickey.herdroid.ui.terminal.TermState.Live, agent = rows[0].agent,
+            composer = dev.dickey.herdroid.ui.terminal.ComposerUi(draft = "/re", chips = rows, current = rows[0].ref, keysShown = false, slash = dev.dickey.herdroid.backend.SlashCommands.filter(all, "re")),
+        )
+        val cbs = dev.dickey.herdroid.ui.terminal.TerminalCallbacks(composer = dev.dickey.herdroid.ui.terminal.ComposerCallbacks(onPickSlash = { picked += it.name }))
+        shot("terminal-slash-picker") { dev.dickey.herdroid.ui.terminal.TerminalContent(ui, cbs) { } }
+        onNodeWithText("/review-pr").performClick()
+        org.junit.Assert.assertEquals(listOf("review-pr"), picked); Unit
+    }
+
     @Test fun terminalComposerStop() = with(rule) {
         val rows = demoRows().take(3)
         val ui = dev.dickey.herdroid.ui.terminal.TerminalUi(

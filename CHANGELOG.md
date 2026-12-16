@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Slash commands in the reply box: type `/` as the first character and a list of that agent's commands opens above the field (Claude Code, Codex, Pi, Gemini, OpenCode, Hermes, Cursor, Aider and the other harnesses that have them), filtered as you type. Besides the built-ins it shows the custom commands and skills found on the machine, in your home folder and in the session's folder, with their first description line and a "project" or "yours" tag. Tap one to put `/name ` in the field without sending it. A plain shell or an editor gets no list. Fixes #51.
+
 ## 0.13.0
 
 - Peek and act: long-press a card and a half-height sheet lifts with the last 12 lines of that terminal (live, every second and a half), the question with Approve and Deny (or Reply for a question), and Mark unread, Pin, Rename and End as an icon row. It replaces the old long-press menu and keeps all of its actions. Pull the sheet all the way up and it opens the full terminal. Most approvals never leave the list. Fixes #69.

@@ -66,6 +66,9 @@ interface HerdrBackend {
     /** What git says about [dir] on the machine (branch, changed files, +N -N); null when it is not a repository, or this connection cannot run commands. */
     suspend fun gitInfo(dir: String): GitInfo? = null
 
+    /** The custom slash commands and skills [program] has on the machine (user folder and [cwd]'s project folder); read-only. Empty where they cannot be read. */
+    suspend fun slashCommands(program: AgentProgram, cwd: String): List<SlashCommand> = emptyList()
+
     /** Ends the agent's terminal. */
     suspend fun kill(id: String)
 

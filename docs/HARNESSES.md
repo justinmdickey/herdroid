@@ -28,3 +28,19 @@ The fixtures in `app/src/test/resources/screens/` are representative screens wri
 | Kiro | Kiro | `Thinking...` | `Allow this action? [y/n/t]` | `ask a question or describe a task` | `kiro-working/blocked/idle.txt` |
 
 Crush is recognised (name and logo) and reports through the server where Herdr supports it; it has no screen patterns yet. Harnesses that Herdr itself integrates are covered by the server path whether or not they are listed here.
+
+## Slash commands and resuming
+
+Both are per harness and live in code (`SlashCommands.kt`, `Resume.kt`), listed here so a new harness knows what to add.
+
+**Slash picker (the reply box).** Typing `/` as the first character of the reply box offers the harness's own commands (Claude Code, Codex, Pi, Oh-my-pi, Gemini, Qwen, OpenCode, Hermes, Cursor, Aider, Goose, Copilot, Amp, Kimi, Droid, Cline, Kiro, Crush). A shell, an editor or an unknown program gets no picker. Custom commands and skills are read over the machine's existing SSH link, read-only, at most 200 entries per folder and one description line each, cached five minutes:
+
+| Harness | Read from (user folder, then the session's folder) |
+|---|---|
+| Claude Code | `~/.claude/commands/**/*.md`, `~/.claude/skills/*/SKILL.md`, `<cwd>/.claude/{commands,skills}` |
+| Codex | `~/.codex/prompts/*.md` (shown as `prompts:name`) |
+| Pi | `~/.pi/agent/{prompts,skills}`, `<cwd>/.pi/{prompts,skills}` (skills as `skill:name`) |
+| Gemini, Qwen | `~/.gemini/commands/*.toml` / `~/.qwen/commands/*.toml`, `<cwd>/.gemini/commands` / `<cwd>/.qwen/commands` |
+| OpenCode | `~/.config/opencode/command(s)`, `<cwd>/.opencode/command(s)` |
+| Cursor | `~/.cursor/commands`, `<cwd>/.cursor/commands` |
+| Hermes | `~/.hermes/skills/*/SKILL.md` |
