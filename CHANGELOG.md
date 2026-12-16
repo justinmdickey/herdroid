@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.15.0
 
 - Sending a message no longer drops you back to the list. Send never raises the "Next" pill (only Approve and Deny do), and "All clear" is just the pill and a soft tick: it never leaves the screen you are on. A session is also no longer treated as ended just because the list had not refilled after a reconnect: a missing session counts as ended only once the machine's fresh snapshot has arrived and it is still absent for a moment, and a missing one is never remembered as gone. Fixes #71.
 - Machine vitals on the Machines card: "CPU 12% · RAM 41% · Disk 63% · Load 0.42" under the address, and a percentage above 85 turns amber. One short command (two reads of /proc/stat a second apart, /proc/meminfo, `df -P /`, /proc/loadavg) runs on the SSH login the app already holds, so it opens no extra login and installs nothing. It runs every 30 seconds for connected machines only while the Machines screen is up, once more when you pull down, and never in the background. A machine that is not Linux shows no line. Fixes #53.
