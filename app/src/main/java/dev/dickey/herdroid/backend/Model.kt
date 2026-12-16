@@ -155,8 +155,6 @@ data class StartTemplate(val name: String, val description: String = "")
 /** Backend failures the UI tells apart. */
 open class BackendException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
-/** The link dropped or went silent: the supervisor reconnects. */
-class LinkLost(message: String, cause: Throwable? = null) : BackendException(message, cause)
 /**
  * A program the probe offered died at once with 127 (not found, or its interpreter is missing) or 126 (not executable).
  * [tried] is what was run (the absolute path from the probe, else the PATH searched); [output] the first lines it printed.
@@ -164,6 +162,8 @@ class LinkLost(message: String, cause: Throwable? = null) : BackendException(mes
 class NotRunnable(val program: String, val tried: String, val code: Int, val output: String = "") :
     BackendException("$program could not be started (exit code $code)")
 
+/** The link dropped or went silent: the supervisor reconnects. */
+class LinkLost(message: String, cause: Throwable? = null) : BackendException(message, cause)
 
 /** A request got no answer in time. The link may be fine and the request may still run on the server: never retry blindly. */
 class CallTimeout(message: String) : BackendException(message)

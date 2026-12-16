@@ -173,8 +173,9 @@ class CoreBackendTest {
     @Test fun `terminals of machines this core added are not listed as its own`() = runTest {
         val r = Rig(this)
         r.server.add(CoreJson.parseToJsonElement("""{"address":"rohan/t7","name":"far","state":"live","reported":true,"status":{"state":"idle"}}""") as JsonObject)
+        r.server.add(Fixtures.working("t1"))
         r.start()
-        assertEquals("rohan/t7", r.backend.agents.value.single().id)
+        assertEquals(listOf("t1"), r.backend.agents.value.map { it.id })
     }
 
     @Test fun `a send the core holds does not block polling, pings or the screen`() = runTest {
