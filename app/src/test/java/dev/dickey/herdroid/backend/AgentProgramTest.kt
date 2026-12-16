@@ -64,6 +64,10 @@ class AgentProgramTest {
         }
         assertTrue(BrandColors.hasMark(AgentProgram.Claude))
         assertFalse(BrandColors.hasMark(AgentProgram.Codex))
+        for (p in listOf(AgentProgram.Pi, AgentProgram.Copilot, AgentProgram.Kilo, AgentProgram.Goose, AgentProgram.Amp, AgentProgram.Droid, AgentProgram.Kiro, AgentProgram.Antigravity))
+            assertTrue("${p.name} has a real mark", BrandColors.hasMark(p))
+        for (p in listOf(AgentProgram.Codex, AgentProgram.Aider, AgentProgram.Crush, AgentProgram.Grok, AgentProgram.Hermes))
+            assertFalse("${p.name} keeps its monogram", BrandColors.hasMark(p))
         // A near-black brand (Cursor, Ollama) would vanish on the black theme: neutral tile instead.
         assertNull(BrandColors.tile(AgentProgram.Cursor))
         assertNotNull(BrandColors.tile(AgentProgram.Claude))
@@ -80,5 +84,18 @@ class AgentProgramTest {
         assertEquals(LogoBadge.Dot.Unread, LogoBadge.of(agent(AgentState.Done, seenSync = true)).dot)
         assertEquals(LogoBadge(null, false, null), LogoBadge.of(agent(AgentState.Idle)))
         assertEquals(LogoBadge(null, false, null), LogoBadge.of(agent(AgentState.Blocked, live = false)))
+    }
+
+    @Test fun `every program the launcher probes for is recognised, with its aliases`() {
+        for (c in HostProbe.KNOWN) assertNotNull("$c is not a known program", AgentProgram.fromName(c))
+        assertEquals(AgentProgram.MistralVibe, AgentProgram.fromName("vibe-rs"))
+        assertEquals(AgentProgram.Kilo, AgentProgram.fromName("kilocode"))
+        assertEquals(AgentProgram.Antigravity, AgentProgram.fromName("agy"))
+        assertEquals(AgentProgram.Continue, AgentProgram.fromName("cn"))
+        assertEquals(AgentProgram.OpenHands, AgentProgram.fromName("openhands"))
+        assertEquals(AgentProgram.Auggie, AgentProgram.fromName("auggie"))
+        assertEquals(AgentProgram.Omp, AgentProgram.fromName("omp"))
+        assertEquals(AgentProgram.Gemini, AgentProgram.fromName("gemini"))   // retired in favour of agy, still installed widely
+        assertNull(AgentProgram.fromName("cnn"))
     }
 }

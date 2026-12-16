@@ -114,10 +114,14 @@ private fun markPath(p: AgentProgram): String? = when (p) {
     AgentProgram.Droid -> MarkPaths.Droid
     AgentProgram.Kiro -> MarkPaths.Kiro
     AgentProgram.Antigravity -> MarkPaths.Antigravity
+    AgentProgram.OpenHands -> MarkPaths.OpenHands
+    AgentProgram.Continue -> MarkPaths.Continue
+    AgentProgram.MistralVibe -> MarkPaths.MistralVibe
+    AgentProgram.Auggie -> MarkPaths.Auggie
     else -> null
 }
 
-/** Marks whose holes (the Kiro ghost's eyes) are cut with the even-odd rule. */
+/** Marks whose holes (Kiro's eyes) are cut with the even-odd rule. */
 private val evenOddMarks = setOf(AgentProgram.Kiro)
 
 /** The mark inside the tile: a published outline, a monogram, or the terminal glyph for a shell or an unknown program. */

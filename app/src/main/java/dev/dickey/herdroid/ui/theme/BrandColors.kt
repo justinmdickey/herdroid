@@ -17,6 +17,7 @@ object BrandColors {
         AgentProgram.Python to 0xFF3776AB.toInt(), AgentProgram.Node to 0xFF5FA04E.toInt(), AgentProgram.Tmux to 0xFF1BB91F.toInt(),
         // Published brand colours of marks outside Simple Icons (the colour in the source file); Pi, Copilot, Droid and Auggie ship black or white only, so they take the neutral tile.
         AgentProgram.Kiro to 0xFF9046FF.toInt(), AgentProgram.Kilo to 0xFFFAF74F.toInt(), AgentProgram.Antigravity to 0xFF3186FF.toInt(),
+        AgentProgram.MistralVibe to 0xFFFA520F.toInt(), AgentProgram.Continue to 0xFF6C707E.toInt(),
         // Chosen by Herdroid for monograms (and, for Goose and Amp, whose files carry no single flat colour, the tile behind the mark).
         AgentProgram.Codex to 0xFF10A37F.toInt(), AgentProgram.Omp to 0xFF9B5CF6.toInt(),
         AgentProgram.Hermes to 0xFFC2773A.toInt(), AgentProgram.Aider to 0xFF2E9E4F.toInt(),
@@ -50,5 +51,6 @@ object BrandColors {
         AgentProgram.Qwen, AgentProgram.Kimi, AgentProgram.Windsurf, AgentProgram.DeepSeek, AgentProgram.Vim, AgentProgram.Helix,
         AgentProgram.Python, AgentProgram.Node, AgentProgram.Tmux,
         AgentProgram.Pi, AgentProgram.Copilot, AgentProgram.Kilo, AgentProgram.Goose, AgentProgram.Amp, AgentProgram.Droid, AgentProgram.Kiro, AgentProgram.Antigravity,
+        AgentProgram.OpenHands, AgentProgram.Continue, AgentProgram.MistralVibe, AgentProgram.Auggie,
     )
 }

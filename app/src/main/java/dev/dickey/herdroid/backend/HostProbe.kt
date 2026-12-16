@@ -16,8 +16,15 @@ data class HostProbe(
     fun quickPicks(): List<String> = KNOWN.filter { it in commands }
 
     companion object {
-        /** The agent CLIs the probe looks for. */
-        val KNOWN = listOf("claude", "codex", "pi", "hermes", "opencode", "gemini")
+        /**
+         * The agent CLIs the probe looks for, in the order the New session tiles show them: the ones Herdr integrates first, then the
+         * other well-known coding agents (each found on the machine's PATH only; nothing is started or installed).
+         */
+        val KNOWN = listOf(
+            "claude", "codex", "pi", "hermes", "opencode", "gemini",
+            "agy", "copilot", "cursor-agent", "aider", "goose", "amp", "droid", "cline", "qwen", "kimi", "crush", "kilo", "kilocode",
+            "grok", "vibe", "auggie", "omp", "openhands", "cn", "kiro-cli",
+        )
 
         /**
          * One remote command for any login shell. An SSH exec runs a non-login shell whose PATH lacks the user's own directories

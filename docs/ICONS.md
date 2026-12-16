@@ -43,11 +43,11 @@ Not in Simple Icons. Each was downloaded from the URL below on 2026-12-16 and co
 | goose | https://github.com/block/goose `ui/desktop/src/images/icon.svg` | Apache-2.0 (repo) | the goose, without its white tile |
 | Amp | https://ampcode.com/press-kit `/logo-light.svg` | none stated | the "amp" wordmark path (wide, so small in its tile) |
 | Droid | https://factory.ai/favicon.svg | none stated | the Factory mark (no Droid-specific mark exists), without its dark square |
-| Kiro | https://kiro.dev/icon.svg | none stated | the ghost, eyes cut out (even-odd); tile is its purple 9046FF |
+| Kiro | https://kiro.dev/icon.svg | none stated | the mascot, eyes cut out (even-odd); tile is its purple 9046FF |
 | Antigravity | https://antigravity.google/favicon.svg | none stated | the arch of its mask, not the multi-colour glow; tile 3186FF from the file |
 | OpenHands | https://github.com/OpenHands/OpenHands `src/assets/branding/openhands-logo.svg` | MIT (repo) | the two hands and rays; the two invisible `transparent` paths dropped |
-| Continue | https://github.com/continuedev/continue `extensions/intellij/.../icons/continue.svg` | Apache-2.0 (repo) | the hexagon mark |
-| Mistral Vibe | https://github.com/mistralai/mistral-vibe `distribution/zed/icons/mistral_vibe.svg` | Apache-2.0 (repo) | the pixel-block mark; tile is Mistral's FA520F (Simple Icons `mistralai`) |
+| Continue | https://github.com/continuedev/continue `extensions/intellij/.../icons/continue.svg` | Apache-2.0 (repo) | the hexagon mark; tile is its grey 6C707E from the file |
+| Mistral Vibe | https://github.com/mistralai/mistral-vibe `distribution/zed/icons/mistral_vibe.svg` | Apache-2.0 (repo) | the pixel-block mark; tile is Mistral's orange FA520F (Simple Icons `mistralai`) |
 | Auggie | https://www.augmentcode.com/favicon.svg | none stated | the Augment mark (the company's; no Auggie-specific one) |
 
 "None stated": the page grants no licence either way, so the mark is used only to identify the tool and nobody's endorsement is implied. If an owner objects it comes out for a monogram.

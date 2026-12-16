@@ -12,6 +12,7 @@ enum class AgentProgram(val label: String, val monogram: String) {
     Grok("Grok", "Gr"), Kiro("Kiro", "Ki"), Kilo("Kilo", "Kl"), Windsurf("Windsurf", "W"), DeepSeek("DeepSeek", "Ds"),
     Devin("Devin", "Dv"), Antigravity("Antigravity", "Ag"), Mastra("Mastra Code", "M"), Qoder("Qoder", "Qd"),
     Letta("Letta", "L"), Maki("Maki", "Mk"), Muse("Muse", "Mu"), Ollama("Ollama", "Ol"), Crush("Crush", "Cr"),
+    OpenHands("OpenHands", "Oh"), Continue("Continue", "Cn"), MistralVibe("Mistral Vibe", "Mv"), Auggie("Auggie", "Au"),
     Vim("Vim", "V"), Neovim("Neovim", "N"), Helix("Helix", "Hx"), Python("Python", "Py"), Node("Node", "Nd"), Tmux("tmux", "T"),
     /** A plain shell: drawn with the terminal glyph. */
     Shell("Shell", ">_");
@@ -49,6 +50,10 @@ enum class AgentProgram(val label: String, val monogram: String) {
             add(Muse, "muse")
             add(Ollama, "ollama")
             add(Crush, "crush")
+            add(OpenHands, "openhands", "openhands-cli")
+            add(Continue, "cn", "continue")
+            add(MistralVibe, "vibe", "vibe-rs", "mistral-vibe")
+            add(Auggie, "auggie", "augment")
             add(Vim, "vim", "vi", "view")
             add(Neovim, "nvim", "neovim")
             add(Helix, "hx", "helix")
