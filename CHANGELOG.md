@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.14.0
 
 - Resume a past conversation from New session: once you pick an agent, a "Conversation" row offers New (the default), Continue last, Past sessions and Pick in terminal, wherever that agent has them. Continue last starts the agent with its own flag (claude --continue, codex resume --last, pi --continue, opencode --continue, gemini --resume, hermes --continue), Pick in terminal opens the agent's own picker (claude --resume, codex resume, pi --resume), and for Claude Code the app lists that folder's earlier conversations itself (first words and how long ago) and resumes the one you tap by its id. The Start button says what will happen ("Continue claude in ~/work/billing"). A shell, a template or a custom command shows no such row. Fixes #54.
 - One roll-up notification for everything that needs you: when agents wait, a single summary sits above their alerts ("3 need you", one line per agent with its machine and question, and "3 need you · 1 working · 2 done" in the header). Each agent's own alert stays its child with Approve, Deny and Reply as before, and tapping the summary opens the app. The summary is silent (the per-agent alerts make the sound), updates as agents come and go, and disappears when nobody needs you. Fixes #52.
