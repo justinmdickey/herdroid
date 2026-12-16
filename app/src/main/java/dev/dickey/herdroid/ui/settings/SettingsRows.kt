@@ -319,6 +319,19 @@ fun ConfirmDialog(title: String, text: String, confirm: String, onConfirm: () ->
     )
 }
 
+/** What a secret (password, API key) field asks the keyboard for: no autocorrect, no capital letters, no suggestions. A mangled key looks right behind the dots. */
+fun secretKeyboard(base: androidx.compose.foundation.text.KeyboardOptions = androidx.compose.foundation.text.KeyboardOptions.Default) =
+    base.copy(
+        keyboardType = androidx.compose.ui.text.input.KeyboardType.Password, autoCorrectEnabled = false,
+        capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.None,
+    )
+
+/** For fields that hold exact text (a model name, a language code): typed as is. */
+fun exactKeyboard(type: androidx.compose.ui.text.input.KeyboardType = androidx.compose.ui.text.input.KeyboardType.Ascii) =
+    androidx.compose.foundation.text.KeyboardOptions(
+        keyboardType = type, autoCorrectEnabled = false, capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.None,
+    )
+
 /** The same field with a [TextFieldValue], for callers that control the selection. */
 @Composable
 fun SettingsField(
@@ -329,7 +342,7 @@ fun SettingsField(
         value = value, onValueChange = onChange, singleLine = true, label = { Text(label) },
         placeholder = placeholder?.let { { Text(it, color = TextMuted) } },
         visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
-        keyboardOptions = keyboard, shape = RoundedCornerShape(10.dp), colors = settingsFieldColors(),
+        keyboardOptions = if (secret) secretKeyboard(keyboard) else keyboard, shape = RoundedCornerShape(10.dp), colors = settingsFieldColors(),
         modifier = modifier.fillMaxWidth().heightIn(min = 56.dp),
     )
 }
@@ -350,7 +363,7 @@ fun SettingsField(
         value = value, onValueChange = onChange, singleLine = true, label = { Text(label) },
         placeholder = placeholder?.let { { Text(it, color = TextMuted) } },
         visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
-        keyboardOptions = keyboard, shape = RoundedCornerShape(10.dp),
+        keyboardOptions = if (secret) secretKeyboard(keyboard) else keyboard, shape = RoundedCornerShape(10.dp),
         colors = settingsFieldColors(),
         modifier = modifier.fillMaxWidth().heightIn(min = 56.dp),
     )

@@ -360,6 +360,7 @@ fun ConnectStep(
                 placeholder = { Text(if (hasSavedSecret) "Saved. Paste to replace." else "-----BEGIN OPENSSH " + "PRIVATE KEY-----", color = TextMuted) },
                 textStyle = androidx.compose.ui.text.TextStyle(fontFamily = FontFamily.Monospace, fontSize = 11.sp), minLines = 4, maxLines = 6,
                 shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth(),
+                keyboardOptions = dev.dickey.herdroid.ui.settings.exactKeyboard(),
                 colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = Surface, unfocusedContainerColor = Surface, unfocusedBorderColor = Track, focusedBorderColor = AccentText, focusedLabelColor = AccentText, cursorColor = AccentText),
             )
             if (form.keyText.isNotBlank()) when (val k = ImportedKey.parse(form.keyText)) {

@@ -21,21 +21,25 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.dickey.herdroid.LocalContainer
 import dev.dickey.herdroid.ui.theme.TextMuted
+import dev.dickey.herdroid.voice.ConnectionResult
+import dev.dickey.herdroid.voice.Transcriber
 import dev.dickey.herdroid.voice.VoiceConfig
 import dev.dickey.herdroid.voice.VoiceService
 import kotlinx.coroutines.launch
 
+/** What Save stores: the four plain fields together. The key has its own Save and Remove. */
+data class VoiceDraft(val baseUrl: String, val model: String, val keywords: String, val language: String)
+
 class VoiceCallbacks(
     val onService: (VoiceService) -> Unit = {},
-    val onBaseUrl: (String) -> Unit = {},
-    val onModel: (String) -> Unit = {},
-    val onKeywords: (String) -> Unit = {},
-    val onLanguage: (String) -> Unit = {},
+    val onSave: (VoiceDraft) -> Unit = {},
     val onSaveKey: (String) -> Unit = {},
     val onRemoveKey: () -> Unit = {},
+    /** Sends one second of silence with the SAVED settings and key; the answer is plain words. */
+    val onTest: suspend () -> ConnectionResult = { ConnectionResult(true, "") },
 )
 
-/** Settings > Voice input: where dictation turns into text. Saves at once; the key has its own Save and Remove. */
+/** Settings > Voice input: where dictation turns into text. The fields save together on Save; the key has its own Save and Remove. */
 @Composable
 fun VoiceSettingsRoute(onBack: () -> Unit) {
     val c = LocalContainer.current
@@ -44,18 +48,16 @@ fun VoiceSettingsRoute(onBack: () -> Unit) {
     val loaded by c.voice.config.collectAsState(initial = null)
     Column(Modifier.fillMaxSize()) {
         SettingsHeader("Voice input", onBack = onBack)
-        // The fields keep their own text while typing (saving on every key would otherwise echo back and jump the cursor), so wait for the saved values first.
+        // The fields keep their own text while typing, so wait for the saved values first.
         val cfg = loaded ?: return@Column
         VoiceSettingsContent(
             cfg,
             VoiceCallbacks(
                 onService = { scope.launch { c.voice.setService(it) } },
-                onBaseUrl = { scope.launch { c.voice.setBaseUrl(it) } },
-                onModel = { scope.launch { c.voice.setModel(it) } },
-                onKeywords = { scope.launch { c.voice.setKeywords(it) } },
-                onLanguage = { scope.launch { c.voice.setLanguage(it) } },
+                onSave = { d -> scope.launch { c.voice.setBaseUrl(d.baseUrl); c.voice.setModel(d.model); c.voice.setKeywords(d.keywords); c.voice.setLanguage(d.language) } },
                 onSaveKey = { scope.launch { c.voice.saveKey(it) } },
                 onRemoveKey = { scope.launch { c.voice.removeKey() } },
+                onTest = { Transcriber(c.http).test(c.voice.current(), c.voice.key()) },
             ),
         )
     }
@@ -69,6 +71,10 @@ fun VoiceSettingsContent(cfg: VoiceConfig, cb: VoiceCallbacks) {
     var words by remember { mutableStateOf(cfg.keywords) }
     var lang by remember { mutableStateOf(cfg.language) }
     var key by remember { mutableStateOf("") }
+    var testing by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf<ConnectionResult?>(null) }
+    val scope = rememberCoroutineScope()
+    val dirty = url.trim() != cfg.baseUrl || model.trim() != cfg.model || words.trim() != cfg.keywords || lang.trim() != cfg.language
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
         SettingsSection("Service") {
             ChoiceRow(
@@ -80,11 +86,13 @@ fun VoiceSettingsContent(cfg: VoiceConfig, cb: VoiceCallbacks) {
         if (cfg.service == VoiceService.Custom) {
             SettingsSection("Custom service") {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
-                    SettingsField(url, { url = it; cb.onBaseUrl(it) }, "Base URL", placeholder = "https://stt.example.com/v1", keyboard = KeyboardOptions(keyboardType = KeyboardType.Uri))
-                    SettingsField(model, { model = it; cb.onModel(it) }, "Model", placeholder = "whisper-1")
-                    SettingsField(words, { words = it; cb.onKeywords(it) }, "Keywords", placeholder = "Herdr, Claude, Kubernetes")
-                    SettingsField(lang, { lang = it; cb.onLanguage(it) }, "Language", placeholder = "en (empty = automatic)")
+                    SettingsField(url, { url = it; result = null }, "Base URL", placeholder = "https://stt.example.com/v1", keyboard = exactKeyboard(KeyboardType.Uri))
+                    SettingsField(model, { model = it; result = null }, "Model", placeholder = "whisper-1", keyboard = exactKeyboard())
+                    SettingsField(words, { words = it }, "Keywords", placeholder = "Herdr, Claude, Kubernetes")
+                    SettingsField(lang, { lang = it; result = null }, "Language", placeholder = "en (empty = automatic)", keyboard = exactKeyboard())
                     Text("Keywords are sent as the request's prompt so names are spelled right. Needs an https address.", color = TextMuted, fontSize = 13.sp, lineHeight = 18.sp)
+                    PillButton("Save", enabled = dirty) { cb.onSave(VoiceDraft(url.trim(), model.trim(), words.trim(), lang.trim())); result = null }
+                    if (dirty) Text("Not saved yet.", color = TextMuted, fontSize = 13.sp)
                 }
             }
             SettingsSection("API key") {
@@ -94,6 +102,17 @@ fun VoiceSettingsContent(cfg: VoiceConfig, cb: VoiceCallbacks) {
                     PillButton(if (cfg.hasKey) "Replace key" else "Save key", enabled = key.isNotBlank()) { cb.onSaveKey(key); key = "" }
                 }
                 if (cfg.hasKey) ActionRow("Remove key", destructive = true, onClick = cb.onRemoveKey)
+            }
+            SettingsSection("Test") {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
+                    Text("Sends one second of silence with the saved address, model and key, and shows what the service answers.", color = TextMuted, fontSize = 13.sp, lineHeight = 18.sp)
+                    PillButton(if (testing) "Testing..." else "Test connection", enabled = !dirty && !testing && cfg.customReady) {
+                        testing = true; result = null
+                        scope.launch { result = cb.onTest(); testing = false }
+                    }
+                    if (dirty) Text("Save first: the test uses what is saved.", color = TextMuted, fontSize = 13.sp)
+                    result?.let { Text(it.message, color = if (it.ok) dev.dickey.herdroid.ui.theme.Success else dev.dickey.herdroid.ui.theme.Error, fontSize = 14.sp, lineHeight = 19.sp) }
+                }
             }
         }
     }

@@ -40,15 +40,18 @@ class VoiceStore(private val kv: KeyValueStore, private val cipher: SecretCipher
     suspend fun setKeywords(v: String) = kv.put(KEYWORDS, v.trim().ifEmpty { null })
     suspend fun setLanguage(v: String) = kv.put(LANG, v.trim().ifEmpty { null })
 
-    suspend fun saveKey(plain: String) = kv.put(KEY, plain.trim().takeIf { it.isNotEmpty() }?.let(cipher::encrypt))
+    suspend fun saveKey(plain: String) = kv.put(KEY, cleanKey(plain).takeIf { it.isNotEmpty() }?.let(cipher::encrypt))
     suspend fun removeKey() = kv.put(KEY, null)
 
     /** The key in the clear, for the request only; null when none is saved or it cannot be read back. */
     suspend fun key(): String? = kv.get(KEY)?.takeIf { it.isNotEmpty() }?.let(cipher::decrypt)
 
-    private companion object {
-        const val SERVICE = "voice_service"; const val URL = "voice_url"; const val MODEL = "voice_model"
-        const val KEYWORDS = "voice_keywords"; const val LANG = "voice_lang"; const val KEY = "voice_key"
+    companion object {
+        /** A key as pasted: without surrounding whitespace or a "Bearer " prefix (the request adds its own). */
+        fun cleanKey(raw: String): String = raw.trim().replace(Regex("^bearer\\s+", RegexOption.IGNORE_CASE), "").trim()
+
+        private const val SERVICE = "voice_service"; private const val URL = "voice_url"; private const val MODEL = "voice_model"
+        private const val KEYWORDS = "voice_keywords"; private const val LANG = "voice_lang"; private const val KEY = "voice_key"
     }
 }
 

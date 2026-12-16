@@ -67,6 +67,36 @@ class TranscriberTest {
         try { t.transcribe(cfg(), "x", byteArrayOf(1)); fail() } catch (e: TranscribeFailure) { assertEquals("The speech service refused the key: bad key", e.message) }
     }
 
+    @Test fun `test connection sends one second of silence with the saved key and model and says it works`() = runBlocking {
+        server.enqueue(MockResponse.Builder().body("""{"text":""}""").build())
+        val r = t.test(cfg(), "sk-secret")
+        assertTrue(r.message, r.ok)
+        val req = server.takeRequest()
+        assertEquals("Bearer sk-secret", req.headers["Authorization"])
+        val body = req.body!!.utf8()
+        assertTrue(body, body.contains("name=\"model\"\r\n\r\nwhisper-1"))
+        assertTrue(body, body.contains("filename=\"silence.wav\""))
+        val wav = Transcriber.silenceWav()
+        assertEquals(44 + 32_000, wav.size); assertEquals("RIFF", String(wav, 0, 4)); assertEquals("WAVE", String(wav, 8, 4))
+        assertTrue("all samples are silence", wav.drop(44).all { it == 0.toByte() })
+    }
+
+    @Test fun `test connection - a 401 says the service refused the key`() = runBlocking {
+        server.enqueue(MockResponse.Builder().code(401).body("""{"error":{"message":"Invalid API key"}}""").build())
+        val r = t.test(cfg(), "wrong")
+        assertFalse(r.ok); assertTrue(r.message, r.message.startsWith("The service refused the key"))
+    }
+
+    @Test fun `test connection - an unknown model, a wrong path and an unreachable host each get their own words`() = runBlocking {
+        server.enqueue(MockResponse.Builder().code(404).body("""{"error":{"message":"The model 'x' does not exist"}}""").build())
+        assertEquals("The service does not know the model \"whisper-1\".", t.test(cfg(), "k").message)
+        server.enqueue(MockResponse.Builder().code(404).body("not found").build())
+        assertTrue(t.test(cfg(), "k").message.contains("no /audio/transcriptions"))
+        val dead = cfg { copy(baseUrl = "http://127.0.0.1:1/v1") }
+        val r = t.test(dead, "k")
+        assertFalse(r.ok); assertTrue(r.message, r.message.startsWith("Can't reach the service"))
+    }
+
     @Test fun `endpoint accepts a base with or without the path and rejects junk`() {
         assertEquals("https://h.example/v1/audio/transcriptions", Transcriber.endpoint("https://h.example/v1/")?.toString())
         assertEquals("https://h.example/v1/audio/transcriptions", Transcriber.endpoint("https://h.example/v1/audio/transcriptions")?.toString())
@@ -94,6 +124,13 @@ class VoiceStoreTest {
         assertNotNull(kv.get("voice_key")); assertFalse("never stored in the clear", kv.get("voice_key")!!.contains("sk-123"))
         s.removeKey()
         assertFalse(s.current().hasKey); assertNull(s.key())
+    }
+
+    @Test fun `a pasted key loses spaces, newlines and a Bearer prefix`() = runBlocking {
+        assertEquals("sk-abc", VoiceStore.cleanKey("  Bearer sk-abc \n"))
+        assertEquals("sk-abc", VoiceStore.cleanKey("bearer   sk-abc"))
+        assertEquals("sk-Bearer", VoiceStore.cleanKey("sk-Bearer"))
+        val s = VoiceStore(MemoryKv(), Rot()); s.saveKey("Bearer sk-1\n"); assertEquals("sk-1", s.key())
     }
 
     @Test fun `dictation lands after the draft and is never sent`() {
