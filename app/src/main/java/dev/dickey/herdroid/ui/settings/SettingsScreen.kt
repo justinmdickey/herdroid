@@ -35,6 +35,7 @@ data class SettingsUi(
     val showAll: Boolean,
     val alerts: Boolean = true,
     val alertsDone: Boolean = false,
+    val alertsDetails: Boolean = true,
     val terminalViewOnly: Boolean = false,
     val theme: ThemeMode,
     val version: String,
@@ -45,6 +46,7 @@ class SettingsCallbacks(
     val onShowAll: (Boolean) -> Unit = {},
     val onAlerts: (Boolean) -> Unit = {},
     val onAlertsDone: (Boolean) -> Unit = {},
+    val onAlertsDetails: (Boolean) -> Unit = {},
     val onTerminalViewOnly: (Boolean) -> Unit = {},
     val onBattery: () -> Unit = {},
     val onTheme: (ThemeMode) -> Unit = {},
@@ -75,6 +77,7 @@ fun SettingsRoute(onShowKey: () -> Unit, onDiagnostics: () -> Unit = {}, onSubPa
     val update by c.updates.state.collectAsState()
     val alerts by c.settings.alerts.collectAsState(initial = true)
     val alertsDone by c.settings.alertsDone.collectAsState(initial = false)
+    val alertsDetails by c.settings.alertsDetails.collectAsState(initial = true)
     val viewOnly by c.settings.terminalViewOnly.collectAsState(initial = false)
     val askNotifications = rememberNotificationAsker(context)
     when (page) {
@@ -82,11 +85,12 @@ fun SettingsRoute(onShowKey: () -> Unit, onDiagnostics: () -> Unit = {}, onSubPa
         Page.Voice -> VoiceSettingsRoute { page = Page.Root }
         Page.Fonts -> dev.dickey.herdroid.ui.terminal.font.TerminalFontScreen { page = Page.Root }
         Page.Root -> SettingsContent(
-            SettingsUi(showAll, alerts, alertsDone, viewOnly, ThemeState.mode, BuildConfig.VERSION_NAME, update),
+            SettingsUi(showAll, alerts, alertsDone, alertsDetails, viewOnly, ThemeState.mode, BuildConfig.VERSION_NAME, update),
             SettingsCallbacks(
                 onShowAll = { v -> scope.launch { c.settings.setShowAll(v) } },
                 onAlerts = { v -> scope.launch { c.settings.setAlerts(v) }; if (v) askNotifications() },
                 onAlertsDone = { v -> scope.launch { c.settings.setAlertsDone(v) } },
+                onAlertsDetails = { v -> scope.launch { c.settings.setAlertsDetails(v) } },
                 onTerminalViewOnly = { v -> scope.launch { c.settings.setTerminalViewOnly(v) } },
                 onBattery = { runCatching { context.startActivity(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } },
                 onTheme = { m -> scope.launch { c.settings.saveTheme(m) } },
@@ -121,6 +125,7 @@ fun SettingsContent(ui: SettingsUi, cb: SettingsCallbacks) {
                 ToggleRow("Alerts", ui.alerts, second = "Notifies you when an agent is blocked.", onChange = cb.onAlerts)
                 if (ui.alerts) {
                     ToggleRow("Also when done", ui.alertsDone, onChange = cb.onAlertsDone)
+                    ToggleRow("Show details on lock screen", ui.alertsDetails, second = "Off: a locked phone only says an agent needs you.", onChange = cb.onAlertsDetails)
                     OpenRow("Battery", onClick = cb.onBattery)
                 }
             }

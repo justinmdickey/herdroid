@@ -53,7 +53,7 @@ object AlertIds {
 }
 
 /** The notification manager end of [AlertSink]: builds the alert, its Approve / Deny / Reply buttons and the tap. */
-class AlertNotifier(private val context: Context) : AlertSink {
+class AlertNotifier(private val context: Context, private val showDetails: () -> Boolean = { true }) : AlertSink {
     private val nm = context.getSystemService(NotificationManager::class.java)
 
     private fun allowed(): Boolean = Build.VERSION.SDK_INT < 33 ||
@@ -68,7 +68,18 @@ class AlertNotifier(private val context: Context) : AlertSink {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-    private fun base(ref: AgentRef, id: Int, title: String, text: String): NotificationCompat.Builder =
+    /**
+     * The lock-screen privacy setting: with details off the notification is private and its public version says only [generic], so
+     * nothing of the agent's name, machine, question or output shows on a locked phone. The full text appears after unlock.
+     */
+    private fun NotificationCompat.Builder.privacy(generic: String): NotificationCompat.Builder {
+        if (showDetails()) return setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+        val pub = NotificationCompat.Builder(context, AlertIds.CHANNEL_ALERTS)
+            .setSmallIcon(R.drawable.ic_notify).setContentTitle("Herdroid").setContentText(generic).build()
+        return setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(pub)
+    }
+
+    private fun base(ref: AgentRef, id: Int, title: String, text: String, generic: String = AlertText.PUBLIC_NEEDS_YOU): NotificationCompat.Builder =
         NotificationCompat.Builder(context, AlertIds.CHANNEL_ALERTS)
             .setSmallIcon(R.drawable.ic_notify)
             .setContentTitle(title)
@@ -80,6 +91,7 @@ class AlertNotifier(private val context: Context) : AlertSink {
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .privacy(generic)
 
     private fun receiver(action: String, ref: AgentRef, token: BlockToken, title: String, code: Int, mutable: Boolean): PendingIntent =
         PendingIntent.getBroadcast(
@@ -114,7 +126,7 @@ class AlertNotifier(private val context: Context) : AlertSink {
 
     override fun finished(row: AgentRow) {
         val id = AlertIds.notificationId(row.ref)
-        post(id, base(row.ref, id, AlertText.title(row), AlertText.finishedBody(row)).setPriority(NotificationCompat.PRIORITY_DEFAULT).build())
+        post(id, base(row.ref, id, AlertText.title(row), AlertText.finishedBody(row), AlertText.PUBLIC_DONE).setPriority(NotificationCompat.PRIORITY_DEFAULT).build())
     }
 
     override fun cleared(ref: AgentRef) = nm.cancel(AlertIds.notificationId(ref))
@@ -152,6 +164,7 @@ class AlertNotifier(private val context: Context) : AlertSink {
                 .setContentIntent(open)
                 .setOnlyAlertOnce(true).setSilent(true)
                 .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+                .privacy(summary.title)
                 .build(),
         )
     }
@@ -159,6 +172,6 @@ class AlertNotifier(private val context: Context) : AlertSink {
     /** Replaces the alert with a one-line outcome and no buttons (what a tap on Approve or a Reply did, or why it did nothing). */
     fun result(ref: AgentRef, title: String, text: String) {
         val id = AlertIds.notificationId(ref)
-        post(id, base(ref, id, title, text).setTimeoutAfter(20_000).setPriority(NotificationCompat.PRIORITY_LOW).build())
+        post(id, base(ref, id, title, text, AlertText.PUBLIC_UPDATED).setTimeoutAfter(20_000).setPriority(NotificationCompat.PRIORITY_LOW).build())
     }
 }

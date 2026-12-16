@@ -27,6 +27,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import java.io.File
@@ -55,7 +57,8 @@ class AppContainer(private val context: Context, val scope: CoroutineScope) {
     /** The "Next waiting" pill: after you answer an agent, the next one that needs you. */
     val next by lazy { dev.dickey.herdroid.ui.agent.NextWaitingState(scope, { connections.rows.value }) }
 
-    val notifier by lazy { AlertNotifier(context) }
+    private val alertDetails by lazy { settings.alertsDetails.stateIn(scope, SharingStarted.Eagerly, false) }   // private until the saved choice is read: never leak on a cold start
+    val notifier by lazy { AlertNotifier(context) { alertDetails.value } }
 
     /** Demo machines never alert: their agents are fake. */
     private val realRows by lazy {

@@ -21,6 +21,11 @@ object AlertText {
     /** Approve and Deny only make sense for a permission prompt; a question or a sign-in is answered with Reply. */
     fun canApprove(row: AgentRow): Boolean = row.agent.kind == BlockedKind.Permission
 
+    /** What a locked phone shows when "Show details on lock screen" is off: no name, machine, question or output. */
+    const val PUBLIC_NEEDS_YOU = "An agent needs you"
+    const val PUBLIC_DONE = "An agent finished"
+    const val PUBLIC_UPDATED = "An alert was answered"
+
     const val CHANGED = "Changed. Open the agent to see where it is."
     const val NOT_CONNECTED = "Not connected right now. Open the app to check."
 

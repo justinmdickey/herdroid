@@ -10,6 +10,7 @@ import dev.dickey.herdroid.backend.AgentState
 import dev.dickey.herdroid.backend.BlockedKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -54,5 +55,32 @@ class AlertNotifierTest {
         assertEquals(3, n.actions.size)
         assertTrue(n.extras.getCharSequence(Notification.EXTRA_TEXT)!!.contains("Not connected"))
         assertNotNull(n.contentIntent)
+    }
+
+    @Test fun `with details off the alert is private and its public version says only that an agent needs you`() {
+        AlertNotifier(context, showDetails = { false }).blocked(row, BlockToken(7, 1))
+        val n = posted()
+        assertEquals(Notification.VISIBILITY_PRIVATE, n.visibility)
+        val pub = n.publicVersion!!
+        val text = listOf(Notification.EXTRA_TITLE, Notification.EXTRA_TEXT).map { pub.extras.getCharSequence(it).toString() }
+        assertEquals(listOf("Herdroid", "An agent needs you"), text)
+        assertEquals(0, pub.actions?.size ?: 0)
+        assertTrue(n.extras.getCharSequence(Notification.EXTRA_TEXT)!!.contains("Overwrite?"))   // the full text stays for after unlock
+    }
+
+    @Test fun `with details on the alert is public and has no separate public version`() {
+        AlertNotifier(context).blocked(row, BlockToken(7, 1))
+        val n = posted()
+        assertEquals(Notification.VISIBILITY_PUBLIC, n.visibility)
+        assertNull(n.publicVersion)
+    }
+
+    @Test fun `the done alert and the roll-up are private too when details are off`() {
+        val nm = AlertNotifier(context, showDetails = { false })
+        nm.finished(row)
+        assertEquals("An agent finished", posted().publicVersion!!.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+        nm.rollUp(RollUp(listOf(row), 1, 0))
+        val r = shadowOf(context.getSystemService(NotificationManager::class.java)).getNotification(AlertIds.ROLLUP_NOTIFICATION)
+        assertEquals("1 needs you", r.publicVersion!!.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
     }
 }

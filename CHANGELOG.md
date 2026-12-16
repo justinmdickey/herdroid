@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Notification privacy: Settings > Alerts > "Show details on lock screen". Turn it off and a locked phone shows only "An agent needs you" (or "An agent finished"); the agent's name, machine, question and Approve / Deny / Reply appear after you unlock. It covers the per-agent alerts, the "N need you" roll-up and the one-line results. The app stays private until it has read your choice, so a cold start never leaks. Fixes #55.
 - An agent that failed now shows why: its last error line ("Error: connect ECONNREFUSED ...", "npm ERR! ...") in the error colour on its card and in the strip on the agent and terminal screens. When the server gives no message the app reads the agent's screen once per failure and takes the last line that reads like an error; if there is none, the card just says "Error". Fixes #57.
 
 ## 0.14.0

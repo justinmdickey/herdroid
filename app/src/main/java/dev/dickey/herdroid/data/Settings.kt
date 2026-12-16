@@ -52,6 +52,11 @@ class Settings(private val kv: KeyValueStore) {
 
     suspend fun setAlertsDone(on: Boolean) = kv.put(ALERTS_DONE, if (on) "1" else null)
 
+    /** Show the agent's name, machine and question on the lock screen. On unless switched off; off = notifications say only "An agent needs you" until unlock. */
+    val alertsDetails: Flow<Boolean> = kv.flow(ALERTS_DETAILS).map { it != "0" }
+
+    suspend fun setAlertsDetails(on: Boolean) = kv.put(ALERTS_DETAILS, if (on) null else "0")
+
     /** True once the notification permission has been asked for, so the app asks once on its own and then only on the user's tap. */
     suspend fun notificationsAsked(): Boolean = kv.get(NOTIF_ASKED) == "1"
 
@@ -96,6 +101,7 @@ class Settings(private val kv: KeyValueStore) {
         const val SHOW_ALL = "show_all"
         const val ALERTS = "alerts"
         const val ALERTS_DONE = "alerts_done"
+        const val ALERTS_DETAILS = "alerts_details"
         const val NOTIF_ASKED = "notif_asked"
         const val TERM_FONT = "terminal_font_sp"
         const val TERM_FONT_ID = "terminal_font_id"
