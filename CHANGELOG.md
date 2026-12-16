@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.22.0
 
 - Chat now also works for Pi and Hermes sessions, read from their own session files (Pi) and database (Hermes, needs python3 on the machine). Both were written from the agents' public source rather than a captured session, so Settings > Diagnostics marks them as unverified; if a file can't be read you get the screen text as before.
 - Going back to the Agents list from a session now shows which one you just left: the list scrolls to it if it's off screen, pulses it once (not with animations turned off), and keeps a thin accent bar and a faint tint on it until you open another session or leave the list. Order and swipe actions are unchanged.
