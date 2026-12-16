@@ -20,14 +20,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.util.VelocityTracker
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -189,57 +183,14 @@ fun SessionPager(
             hopped = true; delay(900); hopped = false
         }
     }
-    val hop = PageHop(pages.getOrNull(state.settledPage) ?: pages.first(), hopped && keyboardWasUp, { switching && keyboardWasUp }, Modifier.swipeOverChildren(state, scope))
+    val hop = PageHop(pages.getOrNull(state.settledPage) ?: pages.first(), hopped && keyboardWasUp, { switching && keyboardWasUp }, Modifier)
     val goTo: (AgentRef) -> Boolean = { r -> val i = pages.indexOf(r); if (i >= 0) { scope.launch { state.animateScrollToPage(i) }; true } else false }
 
     Column(Modifier.fillMaxWidth().background(Background)) {
-        HorizontalPager(state, Modifier.weight(1f), key = { pages.getOrNull(it)?.encode() ?: it }, beyondViewportPageCount = 0) { i ->
+        HorizontalPager(state, Modifier.weight(1f), key = { pages.getOrNull(it)?.encode() ?: it }, beyondViewportPageCount = 0, userScrollEnabled = false) { i ->
             pages.getOrNull(i)?.let { r -> page(r, hop, goTo) }
         }
         if (showChips && pages.size > 1 && !imeUp) PagerChips(pages.map { r -> rows.firstOrNull { it.ref == r } }, state.currentPage, state.currentPageOffsetFraction) { i -> scope.launch { state.animateScrollToPage(i) } }
-    }
-}
-
-/**
- * A sideways swipe that starts on the terminal: the terminal's own gesture handling would take it, so this looks at the touch before
- * the children do. It claims the gesture only once it is clearly horizontal (and not a long-press selection), moves the pager with the
- * finger and settles on the nearest page, or the next one for a flick.
- */
-private fun Modifier.swipeOverChildren(state: PagerState, scope: kotlinx.coroutines.CoroutineScope): Modifier = pointerInput(state) {
-    awaitEachGesture {
-        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-        val slop = viewConfiguration.touchSlop
-        val tracker = VelocityTracker()
-        tracker.addPosition(down.uptimeMillis, down.position)
-        var total = Offset.Zero
-        var dragging = false
-        while (true) {
-            val event = awaitPointerEvent(PointerEventPass.Initial)
-            val ch = event.changes.firstOrNull { it.id == down.id } ?: break
-            if (!ch.pressed) break
-            if (event.changes.size > 1 && !dragging) break
-            val d = ch.positionChange()
-            tracker.addPosition(ch.uptimeMillis, ch.position)
-            if (!dragging) {
-                total += d
-                if (ch.uptimeMillis - down.uptimeMillis > 450 && total.getDistance() < slop) break
-                if (abs(total.y) > slop && abs(total.y) >= abs(total.x)) break
-                if (abs(total.x) > slop && abs(total.x) > 2 * abs(total.y)) dragging = true
-            }
-            if (dragging) { ch.consume(); state.dispatchRawDelta(-d.x) }
-        }
-        if (dragging) {
-            val v = tracker.calculateVelocity().x
-            val page = state.currentPage
-            val target = when {
-                v < -900f -> page + 1
-                v > 900f -> page - 1
-                state.currentPageOffsetFraction > 0.5f -> page + 1
-                state.currentPageOffsetFraction < -0.5f -> page - 1
-                else -> page
-            }.coerceIn(0, (state.pageCount - 1).coerceAtLeast(0))
-            scope.launch { state.animateScrollToPage(target) }
-        }
     }
 }
 
