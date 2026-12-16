@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.23.0
 
 - Chat now also works for Qwen Code, Gemini CLI, Kimi, Aider, Crush and goose. Qwen, Gemini and Kimi read their session files, Aider its chat history file (found in the folder it was started in), Crush and goose their databases (needs python3 on the machine, like Hermes). All six were written from the programs' public source rather than a captured session, so Settings > Diagnostics marks them "verified from source, no real capture"; if a file can't be read, or its format has moved, you get the screen text as before. OpenCode, OpenHands and the closed-source programs stay on screen text.
 - Machines: when two saved machines lead to the same Herdr (same host and port, or one is the other's jump host), both rows now show a quiet note saying so, since the same session would be listed under both.
