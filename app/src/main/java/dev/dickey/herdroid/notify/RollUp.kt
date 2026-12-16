@@ -16,8 +16,8 @@ data class RollUp(val blocked: List<AgentRow>, val working: Int, val done: Int) 
 
     val more: Int get() = (blocked.size - MAX_LINES).coerceAtLeast(0)
 
-    /** "1 working · 3 done", leaving out what is zero; empty when both are. */
-    val subText: String get() = listOfNotNull(working.takeIf { it > 0 }?.let { "$it working" }, done.takeIf { it > 0 }?.let { "$it done" }).joinToString(" · ")
+    /** "2 need you · 1 working · 3 done", leaving out what is zero. This is the line the system keeps in the collapsed group header, where the title is not shown. */
+    val subText: String get() = listOfNotNull(title, working.takeIf { it > 0 }?.let { "$it working" }, done.takeIf { it > 0 }?.let { "$it done" }).joinToString(" · ")
 
     /** One line for the collapsed summary: the names, "infra, build, +2". */
     val names: String get() = blocked.take(3).joinToString(", ") { AlertText.title(it) } + if (blocked.size > 3) ", +${blocked.size - 3}" else ""

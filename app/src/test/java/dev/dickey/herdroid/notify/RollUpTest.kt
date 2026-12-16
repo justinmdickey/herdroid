@@ -25,10 +25,10 @@ class RollUpTest {
     @Test fun `words for one, many and the rest`() {
         val one = RollUp.of(listOf(r("infra", AgentState.Blocked, "Run rm?"), r("b", AgentState.Working)))!!
         assertEquals("1 needs you", one.title)
-        assertEquals("1 working", one.subText)
+        assertEquals("1 needs you · 1 working", one.subText)
         val many = RollUp.of(listOf(r("infra", AgentState.Blocked, "Run rm?"), r("build", AgentState.Blocked), r("w", AgentState.Working), r("d1", AgentState.Done), r("d2", AgentState.Done)))!!
         assertEquals("2 need you", many.title)
-        assertEquals("1 working · 2 done", many.subText)
+        assertEquals("2 need you · 1 working · 2 done", many.subText)
         assertEquals("infra, build", many.names)
         assertEquals("infra · Laptop · Run rm?", many.lines[0])
     }

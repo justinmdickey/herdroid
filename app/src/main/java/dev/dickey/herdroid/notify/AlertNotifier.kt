@@ -134,7 +134,7 @@ class AlertNotifier(private val context: Context) : AlertSink {
         val style = NotificationCompat.InboxStyle().setBigContentTitle(summary.title)
         summary.lines.forEach { style.addLine(it) }
         if (summary.more > 0) style.addLine("+${summary.more} more")
-        summary.subText.takeIf { it.isNotEmpty() }?.let { style.setSummaryText(it) }
+        style.setSummaryText(summary.subText)
         val open = PendingIntent.getActivity(
             context, 7,
             Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
@@ -146,7 +146,7 @@ class AlertNotifier(private val context: Context) : AlertSink {
                 .setSmallIcon(R.drawable.ic_notify)
                 .setContentTitle(summary.title)
                 .setContentText(summary.names)
-                .setSubText(summary.subText.takeIf { it.isNotEmpty() })
+                .setSubText(summary.subText)
                 .setStyle(style)
                 .setGroup(AlertIds.GROUP).setGroupSummary(true).setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
                 .setContentIntent(open)
