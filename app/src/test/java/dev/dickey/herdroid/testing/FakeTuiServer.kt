@@ -30,6 +30,8 @@ class FakePane(
     var label: String? = null,
     var terminalTitle: String? = null,
     var workspace: String = "w1",
+    /** Keys sent to the pane answer its prompt: the screen is replaced by this (null = the screen never changes). */
+    var afterKeys: String? = null,
 ) {
     /** `session.snapshot.panes[]` entry (schema/panes.rs PaneInfo): every pane is here, agent or not. */
     fun paneInfo(): JsonElement = raw ?: buildJsonObject {
@@ -138,7 +140,7 @@ class FakeTuiServer(private val scope: CoroutineScope) {
                     put("format", "text"); put("text", p.screen); put("revision", p.seq); put("truncated", false)
                 }) })
             } ?: error(id, "not_found", "pane not found")
-            "pane.send_input", "pane.send_keys" -> pane()?.let { ok(id, buildJsonObject { put("type", "ok") }) } ?: error(id, "not_found", "pane not found")
+            "pane.send_input", "pane.send_keys" -> pane()?.let { if (method == "pane.send_keys") it.afterKeys?.let { n -> it.screen = n }; ok(id, buildJsonObject { put("type", "ok") }) } ?: error(id, "not_found", "pane not found")
             "pane.close" -> if (panes.remove(params["pane_id"]!!.jsonPrimitive.content) != null) ok(id, buildJsonObject { put("type", "ok") }) else error(id, "not_found", "pane not found")
             "workspace.create" -> {
                 val w = "w${nextWorkspace++}"

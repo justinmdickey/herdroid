@@ -64,6 +64,8 @@ class FakeCoreServer(private val scope: CoroutineScope) {
     val pipes = mutableListOf<MemoryPipe>()
     private val subscribers = mutableListOf<MemoryPipe>()
     var screen = "screen text"
+    /** When set, `terminal.keys` answers the prompt: the screen becomes this. */
+    var afterKeys: String? = null
     /** `templates.list` answers with these ({name, description, command}). */
     val templates = mutableListOf<JsonObject>()
     /** When set, `terminal.run` answers with this error kind. */
@@ -181,7 +183,7 @@ class FakeCoreServer(private val scope: CoroutineScope) {
                 val force = params["force"]?.jsonPrimitive?.boolean == true
                 if (blocked && !force) err("blocked", "terminal is blocked on a prompt") else ok(buildJsonObject { put("turn", 1) })
             }
-            "terminal.keys" -> ok(buildJsonObject { put("turn", 1) })
+            "terminal.keys" -> { afterKeys?.let { screen = it }; ok(buildJsonObject { put("turn", 1) }) }
             "terminal.interrupt" -> ok(buildJsonObject { put("key", "ctrl+c"); put("outcome", "sent") })
             "terminal.run" -> {
                 val addr = "t${nextAddress++}"

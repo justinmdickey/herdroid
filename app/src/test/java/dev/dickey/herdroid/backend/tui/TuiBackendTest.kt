@@ -117,22 +117,55 @@ class TuiBackendTest {
 
     @Test fun `yes-no prompt is a permission and approve sends y`() = runTest {
         val r = Rig(this)
-        r.pane(FakePane("w1:p1", "blocked", screen = "Edit file?\nOverwrite config.toml (y/n)"))
+        r.pane(FakePane("w1:p1", "blocked", screen = "Edit file?\nOverwrite config.toml (y/n)", afterKeys = "done"))
         r.settle()
         val a = r.backend.agents.value.single()
         assertEquals(AgentState.Blocked, a.state); assertEquals(BlockedKind.Permission, a.kind); assertTrue(a.message.contains("Overwrite"))
-        r.backend.approve("w1:p1"); r.backend.deny("w1:p1")
+        r.backend.approve("w1:p1"); r.server.panes["w1:p1"]!!.screen = "Edit file?\nOverwrite config.toml (y/n)"; r.backend.deny("w1:p1")
         val keys = r.server.sent("pane.send_keys").map { it["keys"]!!.jsonArray.single().jsonPrimitive.content }
         assertEquals(listOf("y", "n"), keys)
     }
 
     @Test fun `numbered prompt approves with 1 and denies with esc`() = runTest {
         val r = Rig(this)
-        r.pane(FakePane("w1:p1", "blocked", screen = "Do you want to proceed?\n  1. Yes\n  2. Yes, and don't ask again\n  3. No\n"))
+        r.pane(FakePane("w1:p1", "blocked", screen = "Do you want to proceed?\n  1. Yes\n  2. Yes, and don't ask again\n  3. No\n", afterKeys = "done"))
         r.settle()
         assertEquals(BlockedKind.Permission, r.backend.agents.value.single().kind)
-        r.backend.approve("w1:p1"); r.backend.deny("w1:p1")
+        r.backend.approve("w1:p1"); r.server.panes["w1:p1"]!!.screen = "Do you want to proceed?\n  1. Yes\n  2. Yes, and don't ask again\n  3. No\n"; r.backend.deny("w1:p1")
         assertEquals(listOf("1", "esc"), r.server.sent("pane.send_keys").map { it["keys"]!!.jsonArray.single().jsonPrimitive.content })
+    }
+
+    private fun fixture(n: String) = javaClass.classLoader!!.getResource("screens/$n.txt")!!.readText()
+    private fun sentKeys(r: Rig) = r.server.sent("pane.send_keys").map { it["keys"]!!.jsonArray.map { k -> k.jsonPrimitive.content } }
+
+    @Test fun `Claude's folder-trust screen is a permission and is answered by walking the menu`() = runTest {
+        val r = Rig(this)
+        val trust = fixture("claude-trust")
+        r.pane(FakePane("w1:p1", "blocked", screen = trust, afterKeys = "done"))
+        r.settle()
+        assertEquals(BlockedKind.Permission, r.backend.agents.value.single().kind)
+        r.backend.approve("w1:p1")                       // cursor is on "No, exit": one down, Enter
+        r.server.panes["w1:p1"]!!.screen = trust
+        r.backend.deny("w1:p1")                          // already on "No, exit": Enter alone
+        assertEquals(listOf(listOf("down", "enter"), listOf("enter")), sentKeys(r))
+    }
+
+    @Test fun `a menu with a cursor is walked from where the cursor is`() = runTest {
+        val r = Rig(this)
+        val menu = fixture("claude-permission-menu")      // cursor on option 2 of 3
+        r.pane(FakePane("w1:p1", "blocked", screen = menu, afterKeys = "done"))
+        r.settle()
+        r.backend.approve("w1:p1")
+        r.server.panes["w1:p1"]!!.screen = menu
+        r.backend.deny("w1:p1")
+        assertEquals(listOf(listOf("up", "enter"), listOf("down", "enter")), sentKeys(r))
+    }
+
+    @Test fun `a prompt that ignores the answer is an error, not a silent nothing`() = runTest {
+        val r = Rig(this)
+        r.pane(FakePane("w1:p1", "blocked", screen = fixture("claude-trust")))   // the screen never changes
+        r.settle()
+        try { r.backend.approve("w1:p1"); fail("expected PromptChanged") } catch (e: dev.dickey.herdroid.backend.PromptChanged) { }
     }
 
     @Test fun `approve and deny send nothing when the screen no longer shows a prompt`() = runTest {

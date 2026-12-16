@@ -1,5 +1,7 @@
 package dev.dickey.herdroid.backend.tui
 
+import dev.dickey.herdroid.backend.PromptMenu
+
 /** What the tail of a blocked agent's screen asks for. The TUI reports no reason for "blocked", so this is read off the text. */
 sealed interface PromptShape {
     /** "(y/n)", "[Y/n]": answer with y or n. */
@@ -40,6 +42,11 @@ sealed interface PromptShape {
                     val permission = YES_WORDS.containsMatchIn(first) && texts.any { it.first != 1 && NO_WORDS.containsMatchIn(it.second) }
                     return if (permission) Numbered(clean(question)) else Menu(clean(question))
                 }
+            }
+            // Unnumbered select menu with a cursor (Claude Code's folder-trust screen): answerable by walking the arrows.
+            PromptMenu.read(screen)?.takeIf { it.yes != null && it.no != null }?.let { m ->
+                val q = tail.take(tail.indexOfFirst { l -> m.options.first().text.let { l.contains(it) } }.coerceAtLeast(0))
+                return Numbered(clean(q.lastOrNull { it.contains('?') } ?: q.lastOrNull().orEmpty()))
             }
             return Free
         }

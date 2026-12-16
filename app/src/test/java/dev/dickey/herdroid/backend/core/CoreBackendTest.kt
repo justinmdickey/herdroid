@@ -134,6 +134,25 @@ class CoreBackendTest {
         assertEquals(null, sends[0].second["force"]); assertEquals(true, sends[1].second["force"]!!.jsonPrimitive.boolean)
     }
 
+    private fun keysSent(r: Rig) = r.server.calls.filter { it.first == "terminal.keys" }.map { c -> c.second["keys"]!!.jsonArray.map { it.jsonPrimitive.content } }
+
+    @Test fun `approve on Claude's folder-trust screen walks the menu, deny presses Enter on No`() = runTest {
+        val r = Rig(this); r.server.add(Fixtures.blocked("t2")); r.start()
+        val trust = javaClass.classLoader!!.getResource("screens/claude-trust.txt")!!.readText()
+        r.server.screen = trust; r.server.afterKeys = "ready"
+        val a = async { r.backend.approve("t2") }; runCurrent(); a.await()
+        r.server.screen = trust
+        val d = async { r.backend.deny("t2") }; runCurrent(); d.await()
+        assertEquals(listOf(listOf("down", "enter"), listOf("enter")), keysSent(r))
+    }
+
+    @Test fun `a prompt that does not change after the keys is an error`() = runTest {
+        val r = Rig(this); r.server.add(Fixtures.blocked("t2")); r.start()
+        r.server.screen = javaClass.classLoader!!.getResource("screens/claude-trust.txt")!!.readText()
+        val a = async { runCatching { r.backend.approve("t2") } }; runCurrent()
+        assertTrue(a.await().exceptionOrNull() is dev.dickey.herdroid.backend.PromptChanged)
+    }
+
     @Test fun `keys interrupt kill and run go to the request connection`() = runTest {
         val r = Rig(this); r.server.add(Fixtures.working("t1")); r.start()
         val d = async {

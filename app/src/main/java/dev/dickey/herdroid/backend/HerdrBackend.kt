@@ -49,10 +49,10 @@ interface HerdrBackend {
     suspend fun interrupt(id: String)
 
     /** The Approve button: answers the agent's permission prompt with a yes. Backends with other prompt shapes override. */
-    suspend fun approve(id: String) = sendKeys(id, listOf("1"))
+    suspend fun approve(id: String) = answerPrompt(id, yes = true)
 
     /** The Deny button. */
-    suspend fun deny(id: String) = sendKeys(id, listOf("esc"))
+    suspend fun deny(id: String) = answerPrompt(id, yes = false)
 
     /** Starts a session (a shell, a program, a template) and returns its id. */
     suspend fun startAgent(spec: StartSpec): String

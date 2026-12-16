@@ -7,6 +7,7 @@ import dev.dickey.herdroid.backend.CallTimeout
 import dev.dickey.herdroid.backend.HerdrBackend
 import dev.dickey.herdroid.backend.LinkLost
 import dev.dickey.herdroid.backend.PromptChanged
+import dev.dickey.herdroid.backend.answerPrompt
 import dev.dickey.herdroid.backend.RpcFailure
 import dev.dickey.herdroid.backend.ScreenText
 import dev.dickey.herdroid.backend.SendResult
@@ -255,21 +256,10 @@ class TuiBackend(
         sendKeys(id, listOf(if (reports) "esc" else "ctrl+c"))
     }
 
-    /** Reads the screen again at the moment of the tap, so the key matches the prompt that is there now. */
-    override suspend fun approve(id: String) {
-        sendKeys(id, listOf(when (answerableShape(id)) { is PromptShape.YesNo -> "y"; else -> "1" }))
-    }
+    /** Reads the screen again at the moment of the tap, so the keys match the prompt that is there now (menus are walked with arrows, see [answerPrompt]). */
+    override suspend fun approve(id: String) = answerPrompt(id, yes = true, strict = true)
 
-    override suspend fun deny(id: String) {
-        sendKeys(id, listOf(when (answerableShape(id)) { is PromptShape.YesNo -> "n"; else -> "esc" }))
-    }
-
-    /** The prompt on screen right now, read fresh. Throws unless it is one a key answers: a stale cache or a free-form screen must never get a "1" or an Esc. */
-    private suspend fun answerableShape(id: String): PromptShape {
-        val shape = PromptShape.classify(read(id, "recent", 30).text)
-        if (shape is PromptShape.YesNo || shape is PromptShape.Numbered) return shape
-        throw PromptChanged("The agent is no longer asking a yes or no question")
-    }
+    override suspend fun deny(id: String) = answerPrompt(id, yes = false, strict = true)
 
     /**
      * A new workspace (not focused) makes the pane. Then: a supported agent CLI goes through `agent.start` (args as a JSON list),
