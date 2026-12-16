@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0
 
 - Helpers now sit under the terminal that started them. A parent shows how many helpers it has, a fold arrow opens them, and a helper that needs you moves its parent up the list and is named on the parent's card. Helpers start folded. Not shown on the Herdr terminal app, which has no such link.
 
