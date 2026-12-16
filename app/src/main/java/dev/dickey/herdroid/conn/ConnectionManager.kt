@@ -1,6 +1,7 @@
 package dev.dickey.herdroid.conn
 
 import dev.dickey.herdroid.backend.Agent
+import dev.dickey.herdroid.backend.AgentRef
 import dev.dickey.herdroid.backend.AgentRow
 import dev.dickey.herdroid.backend.BackendFactory
 import dev.dickey.herdroid.backend.BackendKind
@@ -61,10 +62,30 @@ class ConnectionManager(
 
     val machines: StateFlow<List<Machine>> = store.machines.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
+    private val _hidden = MutableStateFlow<Set<AgentRef>>(emptySet())
+    private val hidden: StateFlow<Set<AgentRef>> = _hidden.asStateFlow()
+
     /** Every agent on every machine, tagged with the machine name. Unsorted: [dev.dickey.herdroid.backend.AgentSort] orders it. */
-    val rows: StateFlow<List<AgentRow>> = combine(machines, status) { ms, st ->
-        ms.flatMap { m -> st[m.id]?.agents.orEmpty().map { AgentRow(it, m.name) } }
+    val rows: StateFlow<List<AgentRow>> = combine(machines, status, hidden) { ms, st, gone ->
+        ms.flatMap { m -> st[m.id]?.agents.orEmpty().map { AgentRow(it, m.name) } }.filter { it.ref !in gone }
     }.stateIn(scope, SharingStarted.Eagerly, emptyList())
+
+    /** Takes a row off the list at once, before the server has said it is gone (End was confirmed). Undo with [restoreRow] if it refuses. */
+    fun hideRow(ref: AgentRef) { _hidden.update { it + ref } }
+
+    /** Brings back a row [hideRow] took off. */
+    fun restoreRow(ref: AgentRef) { _hidden.update { it - ref } }
+
+    /** True while [ref] is hidden by [hideRow]. */
+    fun isHidden(ref: AgentRef) = ref in _hidden.value
+
+    init {
+        // A hidden row the server has since dropped needs no hiding any more; once its machine is connected and no longer lists it, forget it.
+        scope.launch {
+            combine(machines, status) { ms, st -> ms.filter { st[it.id]?.state == LinkState.Connected }.flatMap { m -> st[m.id]?.agents.orEmpty().map { AgentRef(m.id, it.id) } }.toSet() to ms.filter { st[it.id]?.state == LinkState.Connected }.map { it.id }.toSet() }
+                .collect { (present, connected) -> _hidden.update { h -> h.filter { it in present || it.machineId !in connected }.toSet() } }
+        }
+    }
 
     private val jobs = HashMap<String, Pair<Machine, Job>>()
     private val live = HashMap<String, HerdrBackend>()

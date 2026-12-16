@@ -80,6 +80,13 @@ class TerminalTableTest {
         assertFalse(t.agents("m").single().live)
     }
 
+    @Test fun `a finished event carries the exit code`() {
+        val t = table(10, Fixtures.working("t1"))
+        assertNull(t.agents("m").single().exitCode)
+        t.apply(ev(11, "finished", "t1", buildJsonObject { put("reason", "exited"); put("exit_code", 3) }))
+        assertEquals(3, t.agents("m").single().exitCode)
+    }
+
     @Test fun `events at or below the snapshot seq are dropped`() {
         val t = table(10, Fixtures.working("t1"))
         assertFalse(t.apply(ev(10, "removed", "t1", JsonObject(emptyMap()))))

@@ -9,6 +9,7 @@ import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
 
 /**
@@ -69,7 +70,7 @@ class TerminalTable {
             } }
             "turn" -> id?.let { a -> map[a]?.let { t -> (data["turn"] as? JsonPrimitive)?.longOrNull?.let { map[a] = t.copy(turn = it) } } }
             "title" -> id?.let { a -> map[a]?.let { t -> (data["title"] as? JsonPrimitive)?.contentOrNull?.let { map[a] = t.copy(title = it) } } }
-            "finished" -> id?.let { a -> map[a]?.let { map[a] = it.copy(state = "finished", foreground = null) } }
+            "finished" -> id?.let { a -> map[a]?.let { map[a] = it.copy(state = "finished", foreground = null, exitCode = (data["exit_code"] as? JsonPrimitive)?.intOrNull ?: it.exitCode) } }
             "lost" -> id?.let { a -> map[a]?.let { map[a] = it.copy(foreground = null) } }
             "foreground" -> id?.let { a -> map[a]?.let { t ->
                 map[a] = t.copy(foreground = data.takeIf { it.isNotEmpty() }?.let { runCatching { CoreJson.decodeFromJsonElement(ForegroundDto.serializer(), it) }.getOrNull() })
@@ -143,6 +144,7 @@ class TerminalTable {
                 sinceMs = t.statusMs,
                 turn = t.turn,
                 live = t.state == "live",
+                exitCode = if (t.state == "live") null else t.exitCode,
                 promptKey = if (state == AgentState.Blocked) "${t.statusMs}|${s?.msg.orEmpty()}" else "",
                 seen = seen,
                 seenSync = state != AgentState.None,

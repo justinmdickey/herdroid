@@ -41,7 +41,8 @@ private const val CTRL = 4 // libvterm's VTERM_MOD_CTRL
 
 /** The full-screen live terminal of one agent: attaches at the view's cell size and keeps it in step. */
 @Composable
-fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)? = null, onHop: (AgentRef, Boolean) -> Unit = { _, _ -> }, focusComposer: Boolean = false) {
+fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)? = null, onHop: (AgentRef, Boolean) -> Unit = { _, _ -> }, focusComposer: Boolean = false, onEnded: (String) -> Unit = {}) {
+    dev.dickey.herdroid.ui.agent.LeaveWhenSessionEnds(ref, onEnded)
     val c = LocalContainer.current
     val hopping = remember { booleanArrayOf(false) }
     var composerFocused by remember { mutableStateOf(false) }

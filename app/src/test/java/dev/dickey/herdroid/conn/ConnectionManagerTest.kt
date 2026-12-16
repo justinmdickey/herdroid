@@ -67,6 +67,29 @@ class ConnectionManagerTest {
         assertNotNull(cm.backend("m1"))
     }
 
+    @Test fun `a hidden row is off the list at once and comes back when restored`() = runTest {
+        val st = store()
+        val cm = ConnectionManager(backgroundScope, st, { ScriptedBackend("m1", listOf(agent), null) })
+        cm.start(); runCurrent()
+        cm.hideRow(agent.ref); runCurrent()
+        assertEquals(emptyList<Agent>(), cm.rows.value.map { it.agent })
+        assertEquals(true, cm.isHidden(agent.ref))
+        cm.restoreRow(agent.ref); runCurrent()
+        assertEquals(listOf(agent), cm.rows.value.map { it.agent })
+    }
+
+    @Test fun `a hidden row the server has dropped is forgotten, so a reused id shows again`() = runTest {
+        val st = store()
+        val list = MutableStateFlow(listOf(agent))
+        val cm = ConnectionManager(backgroundScope, st, { object : HerdrBackend by ScriptedBackend("m1", emptyList(), null) { override val agents = list } })
+        cm.start(); runCurrent()
+        cm.hideRow(agent.ref); runCurrent()
+        list.value = emptyList(); runCurrent()
+        assertEquals(false, cm.isHidden(agent.ref))
+        list.value = listOf(agent); runCurrent()
+        assertEquals(listOf(agent), cm.rows.value.map { it.agent })
+    }
+
     @Test fun `a drop reconnects with backoff and keeps the last agents meanwhile`() = runTest {
         val st = store()
         var attempts = 0

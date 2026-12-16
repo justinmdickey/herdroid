@@ -23,8 +23,9 @@ const val SCREEN_HISTORY_LINES = 400
 
 /** The live Agent screen: reads the agent and its screen from the connection, keeps the draft, runs the actions. */
 @Composable
-fun AgentRoute(ref: AgentRef, onBack: () -> Unit, onTerminal: () -> Unit = {}) {
+fun AgentRoute(ref: AgentRef, onBack: () -> Unit, onTerminal: () -> Unit = {}, onEnded: (String) -> Unit = {}) {
     val c = LocalContainer.current
+    LeaveWhenSessionEnds(ref, onEnded)
     dev.dickey.herdroid.ui.components.HideKeyboardOnLeave()
     val scope = rememberCoroutineScope()
     val rows by c.connections.rows.collectAsState()

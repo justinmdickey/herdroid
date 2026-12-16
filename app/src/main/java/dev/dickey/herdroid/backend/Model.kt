@@ -26,6 +26,8 @@ data class Agent(
     /** Goes up every time a turn ends. */
     val turn: Long = 0,
     val live: Boolean = true,
+    /** The exit code of a finished program, where the server says (herdr-core `exit_code`). Null while running or unknown. */
+    val exitCode: Int? = null,
     /**
      * Identifies WHICH prompt a blocked agent is on, so a different prompt is told apart from the same one seen again after a reconnect.
      * herdr-core: the status time plus the message. Herdr TUI: its state-change counter plus the question read off the screen.

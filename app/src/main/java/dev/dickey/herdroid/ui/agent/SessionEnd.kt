@@ -1,0 +1,48 @@
+package dev.dickey.herdroid.ui.agent
+
+import android.widget.Toast
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import dev.dickey.herdroid.LocalContainer
+import dev.dickey.herdroid.backend.Agent
+import dev.dickey.herdroid.backend.AgentRef
+import dev.dickey.herdroid.conn.LinkState
+
+/** What the list shows after a session you had open ended: "build ended", with the exit code when the server gave one and it was not 0. */
+fun endedMessage(name: String, exitCode: Int?): String = if (exitCode != null && exitCode != 0) "$name ended (exit code $exitCode)" else "$name ended"
+
+/**
+ * Whether a session that was running while its screen was open has ended: its terminal is finished (herdr-core's `finished` event),
+ * or it is gone from a machine that is connected (herdr-core `removed`; Herdr TUI `pane_closed` / `pane_exited`, after which the list is
+ * re-read). A row missing only because the link is down is not an end. [byUser] = the user just ended it from here: say nothing.
+ */
+fun sessionEnded(agent: Agent?, wasLive: Boolean, machineConnected: Boolean, byUser: Boolean): Boolean =
+    wasLive && !byUser && ((agent != null && !agent.live) || (agent == null && machineConnected))
+
+/**
+ * Leaves the session's screen when its program exits (typing `exit`, the agent quitting, End from elsewhere): [onEnded] gets the
+ * message to show on the list. Only fires for a session seen running while this screen was open, so opening a finished one still works.
+ */
+@Composable
+fun LeaveWhenSessionEnds(ref: AgentRef, onEnded: (String) -> Unit) {
+    val c = LocalContainer.current
+    val rows by c.connections.rows.collectAsState()
+    val status by c.connections.status.collectAsState()
+    val agent = rows.firstOrNull { it.ref == ref }?.agent
+    var seen by remember(ref) { mutableStateOf<Agent?>(null) }
+    if (agent != null && agent.live) seen = agent
+    val connected = status[ref.machineId]?.state == LinkState.Connected
+    val ended = sessionEnded(agent, seen != null, connected, c.connections.isHidden(ref))
+    LaunchedEffect(ref, ended) {
+        if (ended) onEnded(endedMessage((agent ?: seen)?.name ?: "Session", agent?.exitCode))
+    }
+}
+
+/** Shows [text] briefly; the list is already on screen. */
+fun sayOnList(context: android.content.Context, text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()

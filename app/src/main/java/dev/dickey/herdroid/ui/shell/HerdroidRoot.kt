@@ -117,10 +117,12 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
         else { if (cur != null) formState.removeState(cur); pushed = null }
     }
 
+    // The session on screen ended: back to the list, saying so.
+    val endedToList = { m: String -> pushed = null; liveFromNew = null; dev.dickey.herdroid.ui.agent.sayOnList(context, m) }
     val p = pushed
     if (p != null) {
         when {
-            p.startsWith("agent:") -> AgentRef.decode(p.removePrefix("agent:"))?.let { r -> AgentRoute(r, onBack = { pushed = null }, onTerminal = { pushed = "terminal:" + r.encode() }) } ?: run { pushed = null }
+            p.startsWith("agent:") -> AgentRef.decode(p.removePrefix("agent:"))?.let { r -> AgentRoute(r, onBack = { pushed = null }, onTerminal = { pushed = "terminal:" + r.encode() }, onEnded = { m -> endedToList(m) }) } ?: run { pushed = null }
             p == "new" -> NewSessionRoute(
                 initialMachineId = null, onBack = { pushed = null },
                 onStarted = { r -> liveFromNew = r.encode(); pushed = "terminal:" + r.encode() },
@@ -130,7 +132,7 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
                 val back = { if (liveFromNew == r.encode()) { liveFromNew = null; pushed = null } else pushed = "agent:" + r.encode() }
                 BackHandler { back() }
                 androidx.compose.runtime.key(r.encode()) {
-                    dev.dickey.herdroid.ui.terminal.TerminalRoute(r, onBack = { back() }, onAgentScreen = { liveFromNew = null; pushed = "agent:" + r.encode() }, onHop = { h, kb -> liveFromNew = null; hopFocus = if (kb) h.encode() else null; pushed = "terminal:" + h.encode() }, focusComposer = hopFocus == r.encode())
+                    dev.dickey.herdroid.ui.terminal.TerminalRoute(r, onBack = { back() }, onAgentScreen = { liveFromNew = null; pushed = "agent:" + r.encode() }, onHop = { h, kb -> liveFromNew = null; hopFocus = if (kb) h.encode() else null; pushed = "terminal:" + h.encode() }, focusComposer = hopFocus == r.encode(), onEnded = { m -> endedToList(m) })
                 }
             } ?: run { pushed = null }
             p.startsWith("machine:") -> KeptForm(formState, p) {

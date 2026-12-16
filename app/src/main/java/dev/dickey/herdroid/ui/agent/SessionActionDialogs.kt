@@ -88,9 +88,12 @@ fun SessionActionDialogs(row: AgentRow, stage: SessionStage?, onStage: (SessionS
             text = if (finished) "It has already finished. This only takes it off the list." else "This stops what is running in it and closes the terminal. Anything not saved there is lost.",
             confirm = if (finished) "Remove" else "End session",
             onConfirm = {
-                scope.launch {
+                // Off the list at once; back on it, with the reason, if the server refuses. Runs in the app scope: the row (and this
+                // dialog with it) leaves the screen while the call is still going.
+                c.connections.hideRow(ref)
+                c.scope.launch {
                     val res = actions.end(finished)
-                    if (res.ok) onEnded() else say(res.notice ?: "Could not end it")
+                    if (res.ok) onEnded() else { c.connections.restoreRow(ref); say(res.notice ?: "Could not end it") }
                 }
             },
             onDismiss = dismiss,
