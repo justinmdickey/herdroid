@@ -5,6 +5,10 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Android 17 blocks LAN hosts (SSH to a machine on the home network) without it. -->
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+    <!-- Voice input in the reply box: records speech for Android's recogniser or for the speech service the user sets. Only while the mic button is on. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Voice input in the reply box: records speech for Android's recogniser or for the speech service the user sets. Only while the mic button is on. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- Alerts: the notifications themselves, and a foreground service that keeps the SSH connections alive in the background.
          remoteMessaging: a long-lived link to other machines that relays messages; no time limit, no store declaration. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />

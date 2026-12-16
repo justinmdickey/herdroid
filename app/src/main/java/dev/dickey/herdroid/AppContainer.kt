@@ -37,6 +37,7 @@ class AppContainer(private val context: Context, val scope: CoroutineScope) {
     private val cipher: SecretCipher by lazy { KeystoreCipher() }
 
     val settings by lazy { Settings(kv) }
+    val voice by lazy { dev.dickey.herdroid.voice.VoiceStore(kv, cipher) }
     val machines by lazy { MachineStore(kv, cipher) }
     val drafts by lazy { DraftStore(kv) }
     val identity by lazy { Identity(kv, cipher) }

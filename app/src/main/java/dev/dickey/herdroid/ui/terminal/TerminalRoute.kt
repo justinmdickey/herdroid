@@ -62,6 +62,7 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)
     // The reply is shared with the agent screen: one draft per agent, one send path (terminal.send / pane.send_input) and its guard.
     val reply = dev.dickey.herdroid.ui.agent.rememberReplyState(ref, actions, { row?.agent?.state == dev.dickey.herdroid.backend.AgentState.Blocked })
     var composing by rememberSaveable(ref) { mutableStateOf(false) }
+    val voice = dev.dickey.herdroid.voice.rememberVoiceInput { t -> reply.onDraft(dev.dickey.herdroid.voice.insertDictation(reply.draft, t)) }
     var keysShown by rememberSaveable { mutableStateOf(true) }
     var typeInTerminal by rememberSaveable { mutableStateOf(false) }
     val pasteMode = remember { BracketedPaste.Mode() }
@@ -116,7 +117,7 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)
         TerminalUi(row?.agent?.name ?: "Terminal", row?.machineName, state, ctrl, fontSp, canCopy = true, viewOnly = canView && !control, canSwitch = canView, agent = row?.agent, showResizeNotice = control && !noticeSeen, scrolledUp = scrollHandle.scrolledUp, hasDraft = reply.draft.isNotBlank(),
             composer = ComposerUi(
                 draft = reply.draft, connected = state == TermState.Live, working = row?.agent?.state == dev.dickey.herdroid.backend.AgentState.Working,
-                sending = reply.sending, notice = reply.notice, needsForce = reply.needsForce, keysShown = keysShown, typeInTerminal = typeInTerminal,
+                sending = reply.sending, notice = reply.notice ?: voice.error, needsForce = reply.needsForce, keysShown = keysShown, typeInTerminal = typeInTerminal,
                 chips = hopChips(rows), current = ref,
             ),
         ),
@@ -156,7 +157,7 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)
             onCompose = { composing = true },
             composer = ComposerCallbacks(
                 onDraft = reply::onDraft, onSend = { reply.send(false) }, onSendAnyway = { reply.send(true) }, onStop = reply::stop,
-                onDismissNotice = reply::dismissNotice, onExpand = { composing = true },
+                onDismissNotice = { reply.dismissNotice(); voice.dismissError() }, micSlot = { dev.dickey.herdroid.voice.MicButton(voice.ui, state == TermState.Live, voice.onTap) }, onExpand = { composing = true },
                 onToggleKeys = { keysShown = !keysShown }, onToggleTyping = { typeInTerminal = !typeInTerminal }, onHop = onHop,
             ),
         ),

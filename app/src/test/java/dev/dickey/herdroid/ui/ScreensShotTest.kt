@@ -244,6 +244,22 @@ class ScreensShotTest {
         onNodeWithContentDescription("Stop the agent").assertExists(); Unit
     }
 
+    @Test fun voiceSettings() = with(rule) {
+        val cfg = dev.dickey.herdroid.voice.VoiceConfig(dev.dickey.herdroid.voice.VoiceService.Custom, "https://stt.example.com/v1", "whisper-1", "Herdr, Claude", "en", hasKey = true)
+        shot("voice-settings") { dev.dickey.herdroid.ui.settings.VoiceSettingsContent(cfg, dev.dickey.herdroid.ui.settings.VoiceCallbacks()) }
+    }
+
+    @Test fun composerListening() = with(rule) {
+        val rows = demoRows().take(2)
+        val ui = dev.dickey.herdroid.ui.terminal.TerminalUi(
+            "build", "Laptop", dev.dickey.herdroid.ui.terminal.TermState.Live, agent = rows[0].agent,
+            composer = dev.dickey.herdroid.ui.terminal.ComposerUi(draft = "Open the", chips = rows, current = rows[0].ref, keysShown = false),
+        )
+        val cbs = dev.dickey.herdroid.ui.terminal.TerminalCallbacks(composer = dev.dickey.herdroid.ui.terminal.ComposerCallbacks(micSlot = { dev.dickey.herdroid.voice.MicButton(dev.dickey.herdroid.voice.MicUi(dev.dickey.herdroid.voice.MicPhase.Listening, 0.7f), true) {} }))
+        shot("composer-listening") { dev.dickey.herdroid.ui.terminal.TerminalContent(ui, cbs) { } }
+        onNodeWithContentDescription("Stop dictating").assertExists(); Unit
+    }
+
     @Test fun machinesEmpty() = with(rule) {
         shot("machines-empty") { MachinesContent(emptyList(), emptyMap(), onOpen = {}, onAdd = {}, onExitDemo = null) }
     }

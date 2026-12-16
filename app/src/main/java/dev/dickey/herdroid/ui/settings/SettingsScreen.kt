@@ -53,9 +53,10 @@ class SettingsCallbacks(
     val onSource: () -> Unit = {},
     val onKey: () -> Unit = {},
     val onLicences: () -> Unit = {},
+    val onVoice: () -> Unit = {},
 )
 
-private enum class Page { Root, Licences }
+private enum class Page { Root, Licences, Voice }
 
 /** Settings, to the suite standard: Agents, Access, Appearance, About. Everything saves at once. */
 @Composable
@@ -73,6 +74,7 @@ fun SettingsRoute(onShowKey: () -> Unit) {
     val askNotifications = rememberNotificationAsker(context)
     when (page) {
         Page.Licences -> LicencesScreen { page = Page.Root }
+        Page.Voice -> VoiceSettingsRoute { page = Page.Root }
         Page.Root -> SettingsContent(
             SettingsUi(showAll, alerts, alertsDone, viewOnly, ThemeState.mode, BuildConfig.VERSION_NAME, update),
             SettingsCallbacks(
@@ -87,6 +89,7 @@ fun SettingsRoute(onShowKey: () -> Unit) {
                 onSource = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, SOURCE_URL.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } },
                 onKey = onShowKey,
                 onLicences = { page = Page.Licences },
+                onVoice = { page = Page.Voice },
             ),
         )
     }
@@ -112,6 +115,9 @@ fun SettingsContent(ui: SettingsUi, cb: SettingsCallbacks) {
             }
             SettingsSection("Access") {
                 OpenRow("SSH key", onClick = cb.onKey)
+            }
+            SettingsSection("Voice") {
+                OpenRow("Voice input", onClick = cb.onVoice)
             }
             SettingsSection("Appearance") {
                 ChoiceRow("Theme", ui.theme.label) { pickingTheme = true }
