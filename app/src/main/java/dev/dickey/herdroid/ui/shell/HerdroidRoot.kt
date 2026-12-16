@@ -209,6 +209,7 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
                     onAdd = { pushed = "machine:new" },
                     onRetry = { m -> c.connections.reconnect(m.id) },
                     onCopyAuthorize = { scope.launch { val key = c.identity.publicKey(); (context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Authorize command", dev.dickey.herdroid.ssh.Identity.authorizeCommand(key))) } },
+                    onCopyText = { t -> (context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Command", t)) },
                     onExitDemo = if (machines.any { it.demo }) ({ scope.launch { machines.filter { it.demo }.forEach { c.machines.remove(it.id) } } }) else null,
                 )
                 Tab.Settings -> SettingsRoute(onShowKey = { pushed = "key" })

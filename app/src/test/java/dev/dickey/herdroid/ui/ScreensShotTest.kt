@@ -216,7 +216,7 @@ class ScreensShotTest {
             Machine("d", "Old NAS", "nas.example", username = "admin"),
         )
         val st = mapOf(
-            "a" to MachineStatus(LinkState.Connected, latencyMs = 14),
+            "a" to MachineStatus(LinkState.Connected, latencyMs = 14, logoutFix = "sudo loginctl enable-linger -- tester"),
             "b" to MachineStatus(LinkState.Reconnecting, detail = "connection closed"),
             "c" to MachineStatus(LinkState.NeedsTrust),
             "d" to MachineStatus(LinkState.AuthFailed),

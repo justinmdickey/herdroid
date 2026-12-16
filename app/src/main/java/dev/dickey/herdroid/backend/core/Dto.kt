@@ -47,6 +47,8 @@ data class HelloResult(
     val version: String = "",
     val features: List<String> = emptyList(),
     val core: CoreInfoDto? = null,
+    @SerialName("keeps_running_after_logout") val keepsRunningAfterLogout: Boolean? = null,
+    @SerialName("logout_linger_user") val lingerUser: String? = null,
 )
 
 @Serializable

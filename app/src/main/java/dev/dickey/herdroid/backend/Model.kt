@@ -82,7 +82,27 @@ sealed interface SendResult {
 }
 
 /** Server facts shown on the Machines screen. */
-data class ServerInfo(val version: String, val name: String = "", val features: Set<String> = emptySet())
+data class ServerInfo(
+    val version: String,
+    val name: String = "",
+    val features: Set<String> = emptySet(),
+    /** herdr-core `hello.keeps_running_after_logout`: false = programs stop at the last logout; null = unknown or not applicable. */
+    val keepsRunningAfterLogout: Boolean? = null,
+    /** herdr-core `hello.logout_linger_user`: the account for `loginctl enable-linger`. */
+    val lingerUser: String? = null,
+) {
+    /** The command that fixes "stops at logout", or null when the server did not say it does (true, null or unknown). */
+    val logoutFix: String? get() {
+        if (keepsRunningAfterLogout != false) return null
+        val u = lingerUser?.takeIf { it.isNotBlank() }
+        val who = when {
+            u == null -> "\"\$USER\""
+            u.all { it.isLetterOrDigit() || it in "_.-" } -> u
+            else -> "'" + u.replace("'", "'\\''") + "'"
+        }
+        return "sudo loginctl enable-linger -- $who"
+    }
+}
 
 /**
  * Which kind of Herdr server a machine runs. [Auto] is only ever a machine's setting ("find out when connecting"); a live

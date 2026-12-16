@@ -96,7 +96,7 @@ class CoreBackend(
                 val req = CoreClient(rc, timing.callTimeoutMs)
                 launch { req.pump() }
                 val hello = handshake(req)
-                _info.value = ServerInfo(hello.version, hello.core?.name.orEmpty(), hello.features.toSet())
+                _info.value = ServerInfo(hello.version, hello.core?.name.orEmpty(), hello.features.toSet(), hello.keepsRunningAfterLogout, hello.lingerUser)
 
                 val ec = opener.open().also { evChannel = it }
                 val ev = CoreClient(ec, timing.callTimeoutMs)

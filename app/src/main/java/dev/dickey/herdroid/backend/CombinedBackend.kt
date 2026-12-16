@@ -30,7 +30,7 @@ class CombinedBackend(private val core: HerdrBackend, private val tui: HerdrBack
 
     override val serverInfo: StateFlow<ServerInfo?> =
         combine(core.serverInfo, tui.serverInfo) { c, t ->
-            if (c == null || t == null) null else ServerInfo("${c.version} + ${t.version}", c.name, c.features)
+            if (c == null || t == null) null else ServerInfo("${c.version} + ${t.version}", c.name, c.features, c.keepsRunningAfterLogout, c.lingerUser)
         }.stateIn(scope, SharingStarted.Eagerly, null)
 
     override val latencyMs: StateFlow<Long?> get() = core.latencyMs

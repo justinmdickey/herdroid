@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- A machine whose sessions would stop when the last login ends now says so on the Machines screen, with the one command that fixes it (`sudo loginctl enable-linger`) and a Copy command button. Shown only when herdr-core says lingering is off; nothing is shown when it is on or unknown. Not shown on the Herdr terminal app, which does not report this.
+
 ## 0.4.0
 
 - Helpers now sit under the terminal that started them. A parent shows how many helpers it has, a fold arrow opens them, and a helper that needs you moves its parent up the list and is named on the parent's card. Helpers start folded. Not shown on the Herdr terminal app, which has no such link.

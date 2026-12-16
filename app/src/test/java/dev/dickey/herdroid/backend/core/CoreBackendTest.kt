@@ -22,6 +22,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import dev.dickey.herdroid.backend.ServerInfo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -46,6 +47,26 @@ class CoreBackendTest {
         val hello = r.server.calls.first { it.first == "hello" }.second
         assertEquals(1, hello["generation"]!!.jsonPrimitive.content.toInt())
         assertEquals(false, hello["framed"]!!.jsonPrimitive.boolean)
+    }
+
+    @Test fun `a core that stops at logout gives the linger command`() = runTest {
+        val r = Rig(this); r.server.keepsRunning = false; r.server.lingerUser = "tester"; r.start()
+        val i = r.backend.serverInfo.value!!
+        assertEquals(false, i.keepsRunningAfterLogout)
+        assertEquals("sudo loginctl enable-linger -- tester", i.logoutFix)
+    }
+
+    @Test fun `no warning when lingering is on or unknown`() = runTest {
+        val on = Rig(this); on.server.keepsRunning = true; on.server.lingerUser = "tester"; on.start()
+        assertEquals(null, on.backend.serverInfo.value!!.logoutFix)
+        val unknown = Rig(this); unknown.start()
+        assertEquals(null, unknown.backend.serverInfo.value!!.keepsRunningAfterLogout)
+        assertEquals(null, unknown.backend.serverInfo.value!!.logoutFix)
+    }
+
+    @Test fun `the linger user is quoted and a missing one falls back to the shell variable`() {
+        assertEquals("sudo loginctl enable-linger -- 'a b'", ServerInfo("1", keepsRunningAfterLogout = false, lingerUser = "a b").logoutFix)
+        assertEquals("sudo loginctl enable-linger -- \"\$USER\"", ServerInfo("1", keepsRunningAfterLogout = false).logoutFix)
     }
 
     @Test fun `events update the agents`() = runTest {

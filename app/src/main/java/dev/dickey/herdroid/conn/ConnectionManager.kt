@@ -36,6 +36,8 @@ data class MachineStatus(
     val detail: String = "",
     val latencyMs: Long? = null,
     val version: String = "",
+    /** The command to fix "stops at logout" (herdr-core only); null when nothing is wrong or unknown. */
+    val logoutFix: String? = null,
     /** Which Herdr the machine turned out to run (detected or chosen); null until first connected. */
     val kind: BackendKind? = null,
     val agents: List<Agent> = emptyList(),
@@ -126,7 +128,7 @@ class ConnectionManager(
                     launch(start = CoroutineStart.UNDISPATCHED) { b.latencyMs.collect { l -> set(m.id) { it.copy(latencyMs = l) } } }
                     // Actions (notification buttons, screens) may only use the backend once it holds a snapshot: before that its rows are stale.
                     launch(start = CoroutineStart.UNDISPATCHED) { combine(b.serverInfo, b.ready) { i, r -> i != null && r }.collect { ok -> if (ok) synchronized(live) { live[m.id] = b } } }
-                    launch(start = CoroutineStart.UNDISPATCHED) { b.serverInfo.collect { i -> if (i != null) { attempt = 0; set(m.id) { it.copy(state = LinkState.Connected, version = i.version, kind = b.kind, detail = "") } } } }
+                    launch(start = CoroutineStart.UNDISPATCHED) { b.serverInfo.collect { i -> if (i != null) { attempt = 0; set(m.id) { it.copy(state = LinkState.Connected, version = i.version, logoutFix = i.logoutFix, kind = b.kind, detail = "") } } } }
                 }
                 try { b.run() } finally { feeder.cancel() }
             } catch (e: CancellationException) {

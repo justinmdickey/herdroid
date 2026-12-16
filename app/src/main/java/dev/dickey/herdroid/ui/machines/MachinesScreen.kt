@@ -23,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -69,6 +70,16 @@ private fun KeyInstallStep(onCopy: () -> Unit, onRetry: () -> Unit) {
     }
 }
 
+/** Under a machine whose programs stop at the last logout: the one command that fixes it, copyable. */
+@Composable
+private fun LogoutWarning(command: String, onCopy: (String) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 6.dp)) {
+        Text("Sessions stop when the last login ends. Run this on the machine once to keep them running.", color = Warning, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 8.dp))
+        Text(command, color = TextPrimary, fontSize = 12.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.padding(top = 4.dp))
+        Text("Copy command", color = AccentText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { onCopy(command) }.defaultMinSize(minHeight = 44.dp).padding(vertical = 12.dp, horizontal = 4.dp))
+    }
+}
+
 /** The saved machines with their connection state. Tap one to edit it, or to answer a trust question. */
 @Composable
 fun MachinesContent(
@@ -81,6 +92,8 @@ fun MachinesContent(
     onRetry: (Machine) -> Unit = {},
     /** Copies the one line that installs this phone's key on a machine. */
     onCopyAuthorize: () -> Unit = {},
+    /** Copies a command shown on a machine card (the "stops at logout" fix). */
+    onCopyText: (String) -> Unit = {},
 ) {
     Column(Modifier.fillMaxSize()) {
         ScreenHeader("Machines") { IconAction(HerdroidIcons.Plus, "Add a machine", onClick = onAdd) }
@@ -112,6 +125,7 @@ fun MachinesContent(
                         androidx.compose.material3.Icon(HerdroidIcons.ChevronRight, null, tint = TextMuted, modifier = Modifier.size(20.dp))
                     }
                     if (needsKeyInstall(m, st)) KeyInstallStep({ onCopyAuthorize() }, { onRetry(m) })
+                    else if (st?.state == LinkState.Connected && st.logoutFix != null) LogoutWarning(st.logoutFix, onCopyText)
                     }
                 }
                 if (onExitDemo != null) item {

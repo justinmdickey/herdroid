@@ -51,6 +51,9 @@ class FakeCoreServer(private val scope: CoroutineScope) {
     var seq = 0L
     /** The real core refuses a hello for another generation with an error (kind unsupported_generation), it does not answer. */
     var refuseHello: String? = null
+    /** `hello.keeps_running_after_logout` / `logout_linger_user`; null = the fields are left out. */
+    var keepsRunning: Boolean? = null
+    var lingerUser: String? = null
     /** What the framed-mode hello answers for `framed`. */
     var helloFramed: Boolean = true
     /** When set, `terminal.send` is held until this completes, like a core waiting out a desk draft. */
@@ -163,6 +166,8 @@ class FakeCoreServer(private val scope: CoroutineScope) {
                 put("generation", 1); put("version", "0.4.0"); put("framed", false)
                 put("features", JsonArray(listOf(JsonPrimitive("size_control"))))
                 put("core", buildJsonObject { put("id", "core1"); put("name", "box") })
+                keepsRunning?.let { put("keeps_running_after_logout", it) }
+                lingerUser?.let { put("logout_linger_user", it) }
             })
             "events.subscribe" -> { subscribers += p; ok(buildJsonObject { put("seq", seq); put("terminals", JsonArray(terminals.values.toList())) }) }
             "terminal.list" -> ok(buildJsonObject { put("terminals", JsonArray(terminals.values.toList())); put("hidden_finished", 0) })
