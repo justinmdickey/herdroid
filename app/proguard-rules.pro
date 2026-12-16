@@ -36,3 +36,9 @@
 # Live terminal (ConnectBot termlib): its JNI layer finds Kotlin classes, fields and methods by name.
 -keep class org.connectbot.terminal.** { *; }
 -dontwarn org.connectbot.terminal.**
+
+# Glance updates widgets through WorkManager, whose Room database is created by reflection (WorkDatabase_Impl via its
+# no-arg constructor). R8 stripped it in 0.16.0 and the app crashed at launch in androidx.startup's InitializationProvider.
+-keep class * extends androidx.room.RoomDatabase { <init>(); }
+-keep class androidx.work.impl.WorkDatabase_Impl { *; }
+-keep class androidx.work.impl.** extends androidx.room.RoomDatabase { *; }

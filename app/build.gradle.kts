@@ -98,6 +98,7 @@ dependencies {
     implementation(libs.androidx.datastore.preferences)
 
     implementation(libs.glance.appwidget)
+    implementation(libs.work.runtime.ktx)   // pin Glance's WorkManager to the catalog version
     implementation(libs.okhttp)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.android)

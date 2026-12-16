@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.16.1
+
+- 0.16.0 crashed at launch. The home-screen widget brought in WorkManager, and the minified release build removed the database class WorkManager creates by name, so the app died before its first screen. The class is kept now and WorkManager is pinned to the version the app already uses.
+- Approve and Deny answer menus you move through with the arrow keys, such as Claude's "Do you trust the files in this folder?" on a new session: they read the options and the cursor, move to Yes or No, press Enter, and say so if the prompt did not react. Fixes #74.
+- No more sideways swiping between sessions: it was too easy to trigger and got in the way of selecting text. Tap a session pill to switch. Fixes #75.
+
 ## 0.16.0
 
 - Rename works again. Saving from the long-press sheet closed the dialog and with it the call that was sending the new name, so nothing happened and nothing was shown; the rename now runs to the end whatever closes the dialog, and the result ("Renamed" or the reason) is always shown. On the Herdr TUI the name you type (spaces, capitals, punctuation) is kept as the pane's label and is what the list shows, instead of being squeezed into the TUI's lowercase agent-name rule; the agent's own name there is still set in that form on the side. Fixes #73.
