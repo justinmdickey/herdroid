@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Agent cards are denser and say the state once: one line for the name and the time, one for the state in words ("Needs approval · Laptop"), one for the question or task, about 88 dp a card with a 40 dp logo. The status pill and the second dot are gone; amber now means "needs you" and nothing else (changed-file counts and helper links are plain grey), blue is working, green done, red error, and the accent dot on a logo means unread. Search is an icon next to Sort that turns the title into the search field; the chips scroll away with the list and "Needs you" shows its count. Pull down on the list to retry every machine now. Fixes #64.
+
 ## 0.11.0
 
 - Act from the list: a card that waits on a permission has Approve and Deny buttons right on it, and a card with a question has Reply, which opens the full-height editor over the list. Swipe a permission card right to approve it (green reveal, a tick at the threshold and a confirm buzz); swiping a question card right does nothing. Fixes #63. Swiping right keeps its drag anchor while the card changes state, so approving by swipe no longer crashes the app.

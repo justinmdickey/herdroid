@@ -38,6 +38,7 @@ class FilterBarTest {
             )
         }
         rule.onNodeWithText("api").assertExistsCompat(); rule.onNodeWithText("web").assertExistsCompat()
+        rule.onNode(hasContentDescription("Search agents")).performClick()   // the icon opens the field in the header
         rule.onNode(hasContentDescription("Search agents")).performTextInput("payments")
         assertEquals(listOf("1"), filter.apply(rows).map { it.agent.id })
         rule.onNodeWithText("web").assertMissing()

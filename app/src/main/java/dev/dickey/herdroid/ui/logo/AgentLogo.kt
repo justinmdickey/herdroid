@@ -110,7 +110,7 @@ private fun markPath(p: AgentProgram): String? = when (p) {
 
 /** The mark inside the tile: a published outline, a monogram, or the terminal glyph for a shell or an unknown program. */
 @Composable
-private fun Tile(p: AgentProgram?, tileSize: Dp) {
+internal fun ProgramTile(p: AgentProgram?, tileSize: Dp) {
     val brand = p?.let { BrandColors.tile(it) }
     val fill = brand?.let { Color(it) } ?: Track
     val ink = when {
@@ -131,12 +131,12 @@ private fun Tile(p: AgentProgram?, tileSize: Dp) {
 /**
  * The logo of the program an agent runs, in a rounded tile, with a ring around it while the agent works (filled to the program's
  * own progress when it reports one, else a short arc going round) and a dot in the corner when it needs you.
- * Unknown programs and shells get the terminal glyph. [size] is the whole box including the ring.
+ * Unknown programs and shells get the terminal glyph. [stateDot] false = the dot only ever means unread (a list card says the state in words). [size] is the whole box including the ring.
  */
 @Composable
-fun AgentLogo(agent: Agent, modifier: Modifier = Modifier, size: Dp = 44.dp) {
+fun AgentLogo(agent: Agent, modifier: Modifier = Modifier, size: Dp = 44.dp, stateDot: Boolean = true) {
     val p = agent.programKind
-    val badge = LogoBadge.of(agent)
+    val badge = LogoBadge.of(agent).let { b -> if (stateDot || b.dot == LogoBadge.Dot.Unread) b else b.copy(dot = null) }
     val desc = (p?.label ?: "Terminal") + (badge.dot?.let { ", " + it.description.lowercase() } ?: "")
     val ringW = size * 0.06f
     val gap = size * 0.07f
@@ -158,7 +158,7 @@ fun AgentLogo(agent: Agent, modifier: Modifier = Modifier, size: Dp = 44.dp) {
             if (badge.sweep != null) drawArc(ring, -90f, 360f * badge.sweep, false, tl, sz, style = Stroke(w, cap = StrokeCap.Round))
             else drawArc(ring, -90f + spin, 100f, false, tl, sz, style = Stroke(w, cap = StrokeCap.Round))
         }
-        Tile(p, size - (ringW + gap) * 2)
+        ProgramTile(p, size - (ringW + gap) * 2)
         badge.dot?.let { d ->
             val color = when (d) { LogoBadge.Dot.Blocked -> Warning; LogoBadge.Dot.Error -> Error; LogoBadge.Dot.Unread -> Accent }
             val dot = size * 0.27f

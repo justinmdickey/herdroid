@@ -135,6 +135,23 @@ class ScreensShotTest {
         assertEquals(1, approved)
     } }
 
+    @Test fun agentsWithChips() = with(rule) {
+        val rows = demoRows()
+        shot("agents-chips") {
+            AgentsContent(InboxView.of(rows, true, false), AgentSort.needsYou(rows), now, onOpen = {}, onAddMachine = {}, onDemo = {}, onNewSession = {},
+                canFilter = true, onFilter = {}, machines = listOf(dev.dickey.herdroid.ui.agents.MachineChip("demo-a", "Laptop"), dev.dickey.herdroid.ui.agents.MachineChip("demo-b", "Server")),
+                filter = dev.dickey.herdroid.ui.agents.AgentFilter(needsYouOnly = true), sort = dev.dickey.herdroid.backend.SortMode.Priority, onSort = {})
+        }
+    }
+
+    @Test fun agentsSearching() = with(rule) {
+        val rows = demoRows().filter { it.agent.name.contains("api") }
+        shot("agents-search") {
+            AgentsContent(InboxView.of(rows, true, false), 1, now, onOpen = {}, onAddMachine = {}, onDemo = {}, onNewSession = {},
+                canFilter = true, onFilter = {}, filter = dev.dickey.herdroid.ui.agents.AgentFilter(query = "api"))
+        }
+    }
+
     @Test fun agentsEmpty() = with(rule) {
         shot("agents-empty") { AgentsContent(InboxView.NoMachines, 0, now, onOpen = {}, onAddMachine = {}, onDemo = {}) }
     }

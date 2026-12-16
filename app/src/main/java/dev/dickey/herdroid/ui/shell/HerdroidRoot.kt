@@ -291,6 +291,7 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
                     onAddMachine = { tab = Tab.Machines; pushed = "machine:new" },
                     onDemo = { scope.launch { addDemo(c) } },
                     onNewSession = { pushed = "new" },
+                    onRefresh = { scope.launch { c.connections.retryNow() } },
                     onMore = { menuFor = it.ref.encode(); stage = SessionStage.Menu },
                     actions = rowActions,
                     onSwipeEnd = { r ->

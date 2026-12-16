@@ -29,6 +29,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import dev.dickey.herdroid.backend.SortMode
 import dev.dickey.herdroid.backend.GitInfo
 import dev.dickey.herdroid.backend.GitStatusCache
@@ -57,7 +58,6 @@ import dev.dickey.herdroid.ui.Format
 import dev.dickey.herdroid.ui.components.EmptyState
 import dev.dickey.herdroid.ui.logo.AgentLogo
 import dev.dickey.herdroid.ui.components.ScreenHeader
-import dev.dickey.herdroid.ui.components.StatePill
 import dev.dickey.herdroid.ui.components.stateColor
 import dev.dickey.herdroid.ui.settings.PillButton
 import dev.dickey.herdroid.ui.theme.AccentText
@@ -105,13 +105,20 @@ fun AgentsContent(
     /** Folder groups the user folded (keys from [FolderGroup.key]). */
     folded: Set<String> = emptySet(),
     onFold: ((String) -> Unit)? = null,
+    /** Pull down on the list = retry every machine now. Null = no pull-to-refresh. */
+    onRefresh: (() -> Unit)? = null,
 ) {
     // Helpers start folded (the desktop's default); the chevron on a parent unfolds it.
     var open by remember { mutableStateOf(emptySet<String>()) }
     val toggle: (String) -> Unit = { k -> open = if (k in open) open - k else open + k }
     Column(Modifier.fillMaxSize()) {
         var sortMenu by remember { mutableStateOf(false) }
-        ScreenHeader(if (needsYou > 0) "Agents · $needsYou waiting" else "Agents") {
+        var searching by rememberSaveable { mutableStateOf(false) }
+        val canSearch = onFilter != null && canFilter
+        if (canSearch && (searching || filter.query.isNotEmpty())) {
+            SearchHeader(filter.query, { onFilter!!(filter.copy(query = it)) }) { searching = false; onFilter!!(filter.copy(query = "")) }
+        } else ScreenHeader(if (needsYou > 0) "Agents · $needsYou waiting" else "Agents") {
+            if (canSearch && view is InboxView.Items) IconAction(HerdroidIcons.Search, "Search agents") { searching = true }
             if (onSort != null && view is InboxView.Items) Box {
                 IconAction(HerdroidIcons.Sort, "Sort") { sortMenu = true }
                 DropdownMenu(sortMenu, { sortMenu = false }, containerColor = Raised) {
@@ -119,18 +126,13 @@ fun AgentsContent(
                 }
             }
         }
-        if (onFilter != null && canFilter) FilterBar(filter, machines, onFilter)
         when (view) {
             InboxView.NoMachines -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 EmptyState("No machines yet", "Add a computer running Herdr to see its agents here.") {
                     Column(Modifier.width(240.dp)) {
                         PillButton("Add a machine", onClick = onAddMachine)
                         Spacer(Modifier.height(4.dp))
-                        Text(
-                            "Try the demo", color = AccentText, fontSize = 14.sp, fontWeight = FontWeight.Medium,
-                            modifier = Modifier.fillMaxWidth().clickable(onClick = onDemo).padding(vertical = 14.dp),
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                        )
+                        dev.dickey.herdroid.ui.components.TextAction("Try the demo", Modifier.fillMaxWidth(), onClick = onDemo)
                     }
                 }
             }
@@ -143,11 +145,12 @@ fun AgentsContent(
                     if (onNewSession != null) Column(Modifier.width(240.dp)) { PillButton("New session", onClick = onNewSession) }
                 }
             }
-            is InboxView.Items -> LazyColumn(
+            is InboxView.Items -> PullRefresh(onRefresh) { LazyColumn(
                 Modifier.fillMaxSize(),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = if (onNewSession != null) 88.dp else 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                if (canSearch) item(key = "chips") { FilterChips(filter, machines, needsYou, onFilter!!) }
                 if (sort == SortMode.Folder) {
                     FolderGroups.of(view.reporting + view.other).forEach { g ->
                         val closed = g.key in folded
@@ -174,9 +177,23 @@ fun AgentsContent(
                     }
                     view.other.forEach { r -> agentItems(r, 0, view, open, toggle, nowMs, previews, onMore, onOpen, onSwipeEnd, git, actions) }
                 }
-            }
+            } }
         }
     }
+}
+
+/** Pull-to-refresh around a list: shows the spinner for a moment (the retry itself is fire-and-forget). No-op without [onRefresh]. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+fun PullRefresh(onRefresh: (() -> Unit)?, content: @Composable () -> Unit) {
+    if (onRefresh == null) { content(); return }
+    var refreshing by remember { mutableStateOf(false) }
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    androidx.compose.runtime.LaunchedEffect(refreshing) { if (refreshing) { kotlinx.coroutines.delay(900); refreshing = false } }
+    androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+        isRefreshing = refreshing,
+        onRefresh = { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm); refreshing = true; onRefresh() },
+    ) { content() }
 }
 
 /** One row of the list and, when it is unfolded, its helpers below it, each one step further in. */
@@ -241,7 +258,7 @@ internal fun folderLine(g: FolderGroup, git: GitInfo?): androidx.compose.ui.text
     part(g.machineName)
     if (git == null) { if (g.path.isNotEmpty()) part(" · " + g.path); return@buildAnnotatedString }
     part(" · " + git.branch)
-    if (git.dirty > 0) { part(" · "); num(git.dirty.toString(), Warning); part(" changed") }
+    if (git.dirty > 0) { part(" · "); num(git.dirty.toString(), TextSecondary); part(" changed") }
     if (git.added > 0 || git.removed > 0) { part(" · "); num("+" + git.added, Success); part(" "); num("\u2212" + git.removed, Error) }
 }
 
@@ -253,12 +270,12 @@ private fun HelperToggle(h: HelperLine) {
     val p = h.promotion
     val rot by androidx.compose.animation.core.animateFloatAsState(if (h.expanded) 0f else -90f, label = "helperChevron")
     Row(
-        Modifier.padding(top = 4.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(onClick = h.onToggle).defaultMinSize(minHeight = 44.dp).padding(horizontal = 4.dp),
+        Modifier.padding(top = 4.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(onClick = h.onToggle).defaultMinSize(minHeight = 48.dp).padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        androidx.compose.material3.Icon(HerdroidIcons.ChevronDown, null, tint = AccentText, modifier = Modifier.size(18.dp).rotate(rot))
+        androidx.compose.material3.Icon(HerdroidIcons.ChevronDown, null, tint = TextSecondary, modifier = Modifier.size(18.dp).rotate(rot))
         Spacer(Modifier.width(6.dp))
-        Text(if (h.count == 1) "1 helper" else "${h.count} helpers", color = AccentText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Text(if (h.count == 1) "1 helper" else "${h.count} helpers", color = TextSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         if (p != null) {
             Text(" · ", color = TextMuted, fontSize = 13.sp)
             Text("${Format.displayName(p.helper.agent)}: ${Format.stateLabel(p.helper.agent)}", color = stateColor(p.state), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -274,7 +291,7 @@ fun OtherCard(row: AgentRow, lastLine: String?, onLongClick: (() -> Unit)? = nul
     val line = (lastLine?.takeIf { it.isNotBlank() } ?: a.task).let { Format.taskLine(it) }
     Column(
         Modifier.padding(start = (depth * 16).dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Surface)
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(14.dp),
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(12.dp),
     ) {
         Row(verticalAlignment = Alignment.Top) {
             AgentLogo(a, size = 40.dp)
@@ -292,7 +309,7 @@ fun OtherCard(row: AgentRow, lastLine: String?, onLongClick: (() -> Unit)? = nul
                     if (diff != null) { Spacer(Modifier.width(8.dp)); DiffStat(diff) }
                 }
                 if (line.isNotBlank()) {
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(4.dp))
                     Text(line, color = TextMuted, fontSize = 12.sp, lineHeight = 16.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
@@ -308,28 +325,32 @@ fun AgentCard(row: AgentRow, nowMs: Long, onLongClick: (() -> Unit)? = null, dep
     val color = stateColor(a.state)
     val loud = a.state == AgentState.Blocked || a.state == AgentState.Error
     Column(
-        Modifier.padding(start = (depth * 16).dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Surface).combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(14.dp),
+        Modifier.padding(start = (depth * 16).dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Surface).combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(12.dp),
     ) {
         Row(verticalAlignment = Alignment.Top) {
-            AgentLogo(a, size = 44.dp)
+            AgentLogo(a, size = 40.dp, stateDot = false)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
+                // Line 1: who and when. Line 2: the state once, in words, in its colour (amber only when it needs you), then the machine.
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(Format.displayName(a), color = TextPrimary, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     if (a.pinned) Text("Pinned", color = AccentText, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp))
                     Text(Format.ago(nowMs, a.sinceMs), color = TextMuted, fontSize = 12.sp, style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"), maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 8.dp))
                 }
-                Spacer(Modifier.height(6.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    StatePill(Format.stateLabel(a), color)
-                    Spacer(Modifier.width(8.dp))
-                    if (showMachine) Text(row.machineName, color = TextSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)) else Spacer(Modifier.weight(1f))
+                    Text(
+                        androidx.compose.ui.text.buildAnnotatedString {
+                            withStyle(androidx.compose.ui.text.SpanStyle(color = color, fontWeight = FontWeight.Medium)) { append(Format.stateLabel(a)) }
+                            if (showMachine) withStyle(androidx.compose.ui.text.SpanStyle(color = TextSecondary)) { append(" · " + row.machineName) }
+                        },
+                        fontSize = 13.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                    )
                     if (diff != null) { Spacer(Modifier.width(8.dp)); DiffStat(diff) }
                 }
                 val body = Format.taskLine(if (loud) a.message.ifBlank { a.task } else a.task)
                 if (body.isNotBlank()) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(body, color = if (loud) TextPrimary else TextSecondary, fontSize = 14.sp, lineHeight = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Spacer(Modifier.height(4.dp))
+                    Text(body, color = if (loud) TextPrimary else TextSecondary, fontSize = 14.sp, lineHeight = 20.sp, maxLines = if (loud) 2 else 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

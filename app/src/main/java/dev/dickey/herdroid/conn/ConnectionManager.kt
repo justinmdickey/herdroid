@@ -135,6 +135,21 @@ class ConnectionManager(
         }
     }
     @Volatile private var lastProbe = Long.MIN_VALUE / 2
+
+    /**
+     * Pull-to-refresh: the user asked, so try now. A machine that is down (waiting, failed, sign-in refused) starts a fresh attempt
+     * at once; a connected one gets one quick round trip and reconnects only if it does not answer. A host key that needs a decision is left for the user.
+     */
+    suspend fun retryNow(timeoutMs: Long = 4_000) {
+        val st = status.value
+        for ((id, s) in st) if (s.state == LinkState.Reconnecting || s.state == LinkState.Failed || s.state == LinkState.AuthFailed) reconnect(id)
+        kotlinx.coroutines.coroutineScope {
+            for ((id, s) in st) if (s.state == LinkState.Connected) launch {
+                val b = backend(id) ?: return@launch
+                if (!b.probe(timeoutMs)) { stats.dropped(id, "no answer to a pull-to-refresh"); reconnect(id) }
+            }
+        }
+    }
     private var watcher: Job? = null
 
     fun start() {
