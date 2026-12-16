@@ -74,7 +74,7 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)
     var slashTick by remember { mutableStateOf(0) }
     LaunchedEffect(slashQuery != null, ref, slashProgram, slashCwd) { if (slashQuery != null && c.slash.load(ref.machineId, slashProgram, slashCwd)) slashTick++ }
     val slashItems = remember(slashQuery, slashTick, slashProgram, slashCwd) { slashQuery?.let { dev.dickey.herdroid.backend.SlashCommands.filter(c.slash.now(ref.machineId, slashProgram, slashCwd), it) }.orEmpty() }
-    val voice = dev.dickey.herdroid.voice.rememberVoiceInput { t -> reply.onDraft(dev.dickey.herdroid.voice.insertDictation(reply.draft, t)) }
+    val voice = dev.dickey.herdroid.voice.rememberVoiceInput(onSend = { reply.send(false) }) { t -> reply.onDraft(dev.dickey.herdroid.voice.insertDictation(reply.draft, t)) }
     val attach = rememberAttach(ref.machineId) { path -> reply.onDraft(dev.dickey.herdroid.attach.Attachment.insertPath(reply.draft, path)) }
     var keysShown by rememberSaveable { mutableStateOf(true) }
     var typeInTerminal by rememberSaveable { mutableStateOf(false) }
@@ -171,7 +171,7 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)
             onCompose = { composing = true },
             composer = ComposerCallbacks(
                 onDraft = reply::onDraft, onSend = { reply.send(false) }, onSendAnyway = { reply.send(true) }, onStop = reply::stop,
-                onDismissNotice = { reply.dismissNotice(); voice.dismissError(); attach.dismissError() }, attachSlot = { AttachButton(attach.ui, state == TermState.Live, attach.onTap) }, micSlot = { dev.dickey.herdroid.voice.MicButton(voice.ui, state == TermState.Live, voice.onTap) },
+                onDismissNotice = { reply.dismissNotice(); voice.dismissError(); attach.dismissError() }, attachSlot = { AttachButton(attach.ui, state == TermState.Live, attach.onTap) }, micSlot = { dev.dickey.herdroid.voice.MicButton(voice.ui, state == TermState.Live, voice.onHoldStart, voice.onHoldEnd, voice.onTap) },
                 onToggleKeys = { keysShown = !keysShown }, onToggleTyping = { typeInTerminal = !typeInTerminal }, onHop = { hopping[0] = true; onHop(it, composerFocused) }, onFocusChange = { composerFocused = it },
                 onPickSlash = { reply.onDraft(dev.dickey.herdroid.backend.SlashCommands.insert(it)) },
             ),

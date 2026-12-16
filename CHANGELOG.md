@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Rename works again. Saving from the long-press sheet closed the dialog and with it the call that was sending the new name, so nothing happened and nothing was shown; the rename now runs to the end whatever closes the dialog, and the result ("Renamed" or the reason) is always shown. On the Herdr TUI the name you type (spaces, capitals, punctuation) is kept as the pane's label and is what the list shows, instead of being squeezed into the TUI's lowercase agent-name rule; the agent's own name there is still set in that form on the side. Fixes #73.
+- Small polish. Voice settings: the key field is always "New key", the button "Save key", and the helper text has room above it. Empty states show the app mark at 56 dp above the title. Hold the microphone to dictate and let go to put the text in the reply box; slide up before letting go to send it too. A quick tap still starts and stops as before. Fixes #70.
 - A plain shell's status row no longer shows its prompt ("user@host: /") as the task line.
 
 ## 0.15.0

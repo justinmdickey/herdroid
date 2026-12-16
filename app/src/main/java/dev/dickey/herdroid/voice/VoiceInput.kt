@@ -6,6 +6,14 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.composed
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.platform.LocalDensity
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.size
@@ -48,12 +56,12 @@ data class MicUi(val phase: MicPhase = MicPhase.Idle, val level: Float = 0f)
 
 /** The round microphone: tap to start, tap again to stop. While listening it is red and grows with the voice. */
 @Composable
-fun MicButton(ui: MicUi, enabled: Boolean, onTap: () -> Unit) {
+fun MicButton(ui: MicUi, enabled: Boolean, onHoldStart: () -> Unit = {}, onHoldEnd: (send: Boolean) -> Unit = {}, onTap: () -> Unit) {
     val desc = when (ui.phase) { MicPhase.Idle -> "Dictate"; MicPhase.Listening -> "Stop dictating"; MicPhase.Transcribing -> "Transcribing" }
     Box(
         Modifier.defaultMinSize(minWidth = 44.dp, minHeight = 44.dp).padding0().clip(CircleShape)
             .then(if (ui.phase == MicPhase.Listening) Modifier.background(Error.copy(alpha = 0.18f)) else Modifier)
-            .then(if (enabled && ui.phase != MicPhase.Transcribing) Modifier.clickable(onClick = onTap) else Modifier)
+            .then(if (enabled && ui.phase != MicPhase.Transcribing) Modifier.holdToTalk(onTap, onHoldStart, onHoldEnd) else Modifier)
             .semantics { contentDescription = desc; role = Role.Button },
         contentAlignment = Alignment.Center,
     ) {
@@ -71,15 +79,43 @@ fun MicButton(ui: MicUi, enabled: Boolean, onTap: () -> Unit) {
 
 private fun Modifier.padding0() = this
 
+/** How far up (dp) a held press must slide before letting go sends the dictation as well. */
+internal const val SLIDE_TO_SEND_DP = 72
+
+/** Tap = [onTap]. Press and hold = [onHoldStart], then [onHoldEnd] on release (`send` when it ended well above where it began). */
+private fun Modifier.holdToTalk(onTap: () -> Unit, onHoldStart: () -> Unit, onHoldEnd: (Boolean) -> Unit): Modifier = composed {
+    val tapNow by rememberUpdatedState(onTap); val startNow by rememberUpdatedState(onHoldStart); val endNow by rememberUpdatedState(onHoldEnd)
+    val slidePx = with(LocalDensity.current) { SLIDE_TO_SEND_DP.dp.toPx() }
+    pointerInput(Unit) {
+        awaitEachGesture {
+            val down = awaitFirstDown()
+            val up = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) { waitForUpOrCancellation() }
+            if (up != null) { tapNow(); return@awaitEachGesture }
+            // Timed out: still down (up == null can also mean cancelled early, which waitForUpOrCancellation reports as null too).
+            if (!currentEvent.changes.any { it.pressed }) return@awaitEachGesture
+            startNow()
+            var lastY = down.position.y
+            while (true) {
+                val ev = awaitPointerEvent()
+                val ch = ev.changes.firstOrNull() ?: break
+                lastY = ch.position.y
+                ch.consume()
+                if (!ch.pressed) break
+            }
+            endNow(down.position.y - lastY > slidePx)
+        }
+    }
+}
+
 /** Result of [rememberVoiceInput]: what to draw, and the tap handler. */
-class VoiceInput(val ui: MicUi, val error: String?, val onTap: () -> Unit, val dismissError: () -> Unit)
+class VoiceInput(val ui: MicUi, val error: String?, val onTap: () -> Unit, val dismissError: () -> Unit, val onHoldStart: () -> Unit = {}, val onHoldEnd: (Boolean) -> Unit = {})
 
 /**
  * Dictation into the composer. Tap starts, tap again stops. On device uses Android's recogniser; Custom records an m4a and posts it
  * to the configured service. The text goes to [onText] (the caller puts it in the field for editing; nothing is sent).
  */
 @Composable
-fun rememberVoiceInput(onText: (String) -> Unit): VoiceInput {
+fun rememberVoiceInput(onSend: () -> Unit = {}, onText: (String) -> Unit): VoiceInput {
     val c = LocalContainer.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -87,8 +123,9 @@ fun rememberVoiceInput(onText: (String) -> Unit): VoiceInput {
     var error by remember { mutableStateOf<String?>(null) }
     val level = remember { mutableFloatStateOf(0f) }
     val recorder = remember { Recorder(context) }
+    var sendAfter by remember { mutableStateOf(false) }
     var meter by remember { mutableStateOf<Job?>(null) }
-    val speech = remember { OnDeviceSpeech(context, { level.floatValue = it; ui = ui.copy(level = it) }, { t -> ui = MicUi(); onText(t) }, { m -> ui = MicUi(); error = m }) }
+    val speech = remember { OnDeviceSpeech(context, { level.floatValue = it; ui = ui.copy(level = it) }, { t -> ui = MicUi(); onText(t); if (sendAfter) { sendAfter = false; onSend() } }, { m -> ui = MicUi(); error = m }) }
     var customActive by remember { mutableStateOf(false) }
     DisposableEffect(Unit) { onDispose { meter?.cancel(); recorder.cancel(); speech.cancel() } }
 
@@ -119,14 +156,14 @@ fun rememberVoiceInput(onText: (String) -> Unit): VoiceInput {
             try {
                 val cfg = c.voice.current()
                 val text = Transcriber(c.http).transcribe(cfg, c.voice.key(), f.readBytes())
-                if (text.isBlank()) error = "Did not catch that." else onText(text)
+                if (text.isBlank()) error = "Did not catch that." else { onText(text); if (sendAfter) onSend() }
             } catch (e: TranscribeFailure) {
                 error = e.message
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
                 error = "Transcription failed."
-            } finally { f.delete(); ui = MicUi() }
+            } finally { f.delete(); ui = MicUi(); sendAfter = false }
         }
     }
 
@@ -139,5 +176,7 @@ fun rememberVoiceInput(onText: (String) -> Unit): VoiceInput {
                 if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) begin() else ask.launch(Manifest.permission.RECORD_AUDIO)
         }
     }
-    return VoiceInput(ui, error, tap) { error = null }
+    val holdStart = { if (ui.phase == MicPhase.Idle) { sendAfter = false; tap() } }
+    val holdEnd = { send: Boolean -> if (ui.phase == MicPhase.Listening) { sendAfter = send; finish() } }
+    return VoiceInput(ui, error, tap, { error = null }, holdStart, holdEnd)
 }

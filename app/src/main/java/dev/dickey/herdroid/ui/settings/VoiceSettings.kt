@@ -97,9 +97,9 @@ fun VoiceSettingsContent(cfg: VoiceConfig, cb: VoiceCallbacks) {
             }
             SettingsSection("API key") {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
-                    if (cfg.hasKey) Text("A key is saved on this phone, encrypted. It is sent only to the address above.", color = TextMuted, fontSize = 13.sp, lineHeight = 18.sp)
-                    SettingsField(key, { key = it }, if (cfg.hasKey) "Replace key" else "Key", secret = true)
-                    PillButton(if (cfg.hasKey) "Replace key" else "Save key", enabled = key.isNotBlank()) { cb.onSaveKey(key); key = "" }
+                    if (cfg.hasKey) Text("A key is saved on this phone, encrypted. It is sent only to the address above.", color = TextMuted, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 8.dp))
+                    SettingsField(key, { key = it }, "New key", secret = true)
+                    PillButton("Save key", enabled = key.isNotBlank()) { cb.onSaveKey(key); key = "" }
                 }
                 if (cfg.hasKey) ActionRow("Remove key", destructive = true, onClick = cb.onRemoveKey)
             }

@@ -23,6 +23,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
@@ -117,6 +119,12 @@ fun SolidButton(text: String, modifier: Modifier = Modifier, fill: Color, onFill
 @Composable
 fun EmptyState(title: String, line: String, modifier: Modifier = Modifier, content: @Composable () -> Unit = {}) {
     Column(modifier.fillMaxWidth().padding(horizontal = 32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        // The app mark, 56 dp: the launcher icon's own two layers.
+        Box(Modifier.size(56.dp).clip(RoundedCornerShape(14.dp))) {
+            androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(dev.dickey.herdroid.R.drawable.ic_launcher_background), null, Modifier.fillMaxSize())
+            androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(dev.dickey.herdroid.R.drawable.ic_launcher_foreground), null, Modifier.fillMaxSize().scale(1.5f))
+        }
+        Spacer(Modifier.height(16.dp))
         Text(title, color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(6.dp))
         Text(line, color = TextSecondary, fontSize = 14.sp, lineHeight = 20.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
