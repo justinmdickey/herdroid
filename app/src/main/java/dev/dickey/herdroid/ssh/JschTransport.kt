@@ -26,14 +26,28 @@ class JschTransport : SshTransport {
     init { configureOnce() }
 
     override suspend fun connect(target: SshTarget): SshSession = withContext(Dispatchers.IO) {
+        val jump = target.jump ?: return@withContext JschSession(open(target, target.host, target.port), null)
+        val first = openJump(jump)
+        try {
+            val (host, port) = forward(first, target.host, target.port)
+            JschSession(open(target, host, port, alias = target.host), first)
+        } catch (e: Throwable) {
+            first.disconnect()
+            throw e
+        }
+    }
+
+    /** Signs in to [t] ([host]:[port] is where to dial: the loopback end of a forward when going through a jump host). */
+    private fun open(t: SshTarget, host: String, port: Int, alias: String? = null): Session {
         val seen = Seen()
         val jsch = JSch()
-        jsch.hostKeyRepository = TrustedKey(target.hostKey, target.host, seen, jsch)
-        target.privateKey?.let { jsch.addIdentity("herdroid", it, null, null) }
-        val s = jsch.getSession(target.user, target.host, target.port)
+        jsch.hostKeyRepository = TrustedKey(t.hostKey, t.host, seen, jsch)
+        t.privateKey?.let { jsch.addIdentity("herdroid", it, null, null) }
+        val s = jsch.getSession(t.user, host, port)
+        alias?.let { s.hostKeyAlias = it }
         s.setConfig("StrictHostKeyChecking", "yes")
-        s.setConfig("PreferredAuthentications", if (target.privateKey != null) "publickey" else "password,keyboard-interactive")
-        target.password?.let { s.setPassword(it) }
+        s.setConfig("PreferredAuthentications", if (t.privateKey != null) "publickey" else "password,keyboard-interactive")
+        t.password?.let { s.setPassword(it) }
         s.setUserInfo(NoPrompt)
         // Keepalive every 10 s, dead after 3 missed (30 s): mobile NATs drop idle connections silently, and a dead link must be noticed to be replaced.
         s.serverAliveInterval = 10_000
@@ -43,21 +57,51 @@ class JschTransport : SshTransport {
         } catch (e: JSchException) {
             throw translate(e, seen)
         }
-        JschSession(s)
+        return s
     }
 
-    override suspend fun probeHostKey(host: String, port: Int): Nothing = withContext(Dispatchers.IO) {
-        val seen = Seen()
-        val jsch = JSch()
-        jsch.hostKeyRepository = TrustedKey(null, host, seen, jsch)
-        val s = jsch.getSession("probe", host, port)
-        s.setConfig("StrictHostKeyChecking", "yes")
+    /**
+     * Signs in to the jump host. Whatever goes wrong there is said to be about the jump host: its key problems must never reach the
+     * caller as the machine's own (the caller would offer to trust the jump host's key as the machine's).
+     */
+    private fun openJump(j: SshTarget): Session = try {
+        open(j, j.host, j.port)
+    } catch (e: HostKeyUnknown) {
+        throw LinkLost("The jump host ${j.host} is not trusted yet. Edit the machine to trust it.", e)
+    } catch (e: HostKeyChanged) {
+        throw LinkLost("The jump host ${j.host} now shows a different key. Nothing was sent.", e)
+    } catch (e: AuthFailed) {
+        throw AuthFailed("Jump host sign-in refused")
+    } catch (e: LinkLost) {
+        throw LinkLost("Jump host: " + e.message.orEmpty(), e)
+    }
+
+    /** Opens a forward on the jump host's session to [host]:[port] and returns where to dial locally. */
+    private fun forward(jump: Session, host: String, port: Int): Pair<String, Int> = try {
+        "127.0.0.1" to jump.setPortForwardingL("127.0.0.1", 0, host, port)
+    } catch (e: JSchException) {
+        throw LinkLost("The jump host would not forward to $host:$port", e)
+    }
+
+    override suspend fun probeHostKey(host: String, port: Int, via: SshTarget?): Nothing = withContext(Dispatchers.IO) {
+        val jumpSession = via?.let { openJump(it) }
         try {
-            s.connect(15_000)
-            s.disconnect()
-            throw LinkLost("no host key seen")
-        } catch (e: JSchException) {
-            throw translate(e, seen)
+            val (dialHost, dialPort) = jumpSession?.let { forward(it, host, port) } ?: (host to port)
+            val seen = Seen()
+            val jsch = JSch()
+            jsch.hostKeyRepository = TrustedKey(null, host, seen, jsch)
+            val s = jsch.getSession("probe", dialHost, dialPort)
+            if (jumpSession != null) s.hostKeyAlias = host
+            s.setConfig("StrictHostKeyChecking", "yes")
+            try {
+                s.connect(15_000)
+                s.disconnect()
+                throw LinkLost("no host key seen")
+            } catch (e: JSchException) {
+                throw translate(e, seen)
+            }
+        } finally {
+            jumpSession?.disconnect()
         }
     }
 
@@ -128,7 +172,7 @@ class JschTransport : SshTransport {
     }
 }
 
-private class JschSession(private val s: Session) : SshSession {
+private class JschSession(private val s: Session, private val jump: Session? = null) : SshSession {
     override suspend fun exec(command: String): LineChannel = withContext(Dispatchers.IO) {
         // JSch throws JSchException ("session is down", a refused channel) for a dead link: that is LinkLost, never a crash.
         val ch = try { s.openChannel("exec") as ChannelExec } catch (e: JSchException) { throw LinkLost(friendlyLinkMessage(e.message), e) }
@@ -196,7 +240,7 @@ private class JschSession(private val s: Session) : SshSession {
         SocketLines(ch, BufferedReader(InputStreamReader(out, Charsets.UTF_8)), inp)
     }
 
-    override fun close() = s.disconnect()
+    override fun close() { runCatching { s.disconnect() }; jump?.let { runCatching { it.disconnect() } } }
 }
 
 private val ioScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
