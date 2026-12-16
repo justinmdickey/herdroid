@@ -46,6 +46,7 @@ import dev.dickey.herdroid.ui.text.FittedScreen
 import dev.dickey.herdroid.ui.components.ScreenHeader
 import dev.dickey.herdroid.ui.logo.AgentLogo
 import dev.dickey.herdroid.ui.components.SolidButton
+import dev.dickey.herdroid.ui.components.asksPermission
 import dev.dickey.herdroid.ui.components.StatePill
 import dev.dickey.herdroid.ui.components.stateColor
 import dev.dickey.herdroid.ui.theme.Accent
@@ -123,33 +124,18 @@ fun AgentContent(ui: AgentUi, cb: AgentCallbacks) {
                 Spacer(Modifier.width(8.dp))
                 Text(Format.ago(ui.nowMs, a.sinceMs), color = TextMuted, fontSize = 12.sp)
             }
-            val body = Format.taskLine(if (a.state == AgentState.Blocked || a.state == AgentState.Error) a.message.ifBlank { a.task } else a.task)
+            val body = Format.taskLine(if (asksPermission(a)) a.task else if (a.state == AgentState.Blocked || a.state == AgentState.Error) a.message.ifBlank { a.task } else a.task)
             if (body.isNotBlank()) {
                 Text(body, color = TextPrimary, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), maxLines = 3)
             }
         } else {
             Text("This agent is gone.", color = TextSecondary, fontSize = 14.sp, modifier = Modifier.padding(16.dp))
         }
-        if (!ui.connected) {
-            Text("Not connected. Waiting to reconnect.", color = Warning, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
-        }
         FittedScreen(ui.screen, Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp))
-        ui.notice?.let { n ->
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(n, color = if (ui.needsForce) Warning else Error, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.weight(1f))
-                if (ui.needsForce) Text("Send anyway", color = AccentText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable(onClick = cb.onSendAnyway).padding(8.dp))
-                Text("Dismiss", color = TextMuted, fontSize = 13.sp, modifier = Modifier.clickable(onClick = cb.onDismissNotice).padding(8.dp))
-            }
-        }
+        if (!ui.connected) dev.dickey.herdroid.ui.components.OfflineStrip()
+        ui.notice?.let { n -> dev.dickey.herdroid.ui.components.NoticeStrip(n, ui.needsForce, cb.onSendAnyway, cb.onDismissNotice) }
         val permission = row?.agent?.let { it.state == AgentState.Blocked && it.kind == BlockedKind.Permission } == true
-        if (permission) {
-            // Light-theme success/error fills are dark: white text there, black on the bright dark-theme fills.
-            val onSolid = if (dev.dickey.herdroid.ui.theme.ThemeState.isDark) androidx.compose.ui.graphics.Color.Black else androidx.compose.ui.graphics.Color.White
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SolidButton("Approve", Modifier.weight(1f), fill = Success, onFill = onSolid, enabled = ui.connected, onClick = cb.onApprove)
-                SolidButton("Deny", Modifier.weight(1f), fill = Error, onFill = onSolid, enabled = ui.connected, onClick = cb.onDeny)
-            }
-        }
+        if (permission && row != null) dev.dickey.herdroid.ui.components.AskBar(row.agent.message.ifBlank { row.agent.task }, ui.connected, cb.onApprove, cb.onDeny)
         QuickKeyPanel(NumberedPrompt.digits(ui.screen), ui.connected, cb.onKey)
         ReplyBar(ui, cb)
     }

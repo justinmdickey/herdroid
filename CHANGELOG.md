@@ -4,6 +4,7 @@
 
 - A machine that signed in before is no longer shown as "Sign-in refused" when a network flap cuts its login mid-handshake. It retries twice with backoff first; a key that never worked still stops at once. Refs #59.
 - Layout fixes across the app: the time on an agent card sits at the right edge of the card, "Reconnect" on the terminal no longer breaks into one letter per line, settings descriptions wrap to two lines (and a long value drops under the title on narrow phones), the Undo bar and sliders use the app's own colours, a session named "~" shows as "shell · home" and a bare shell prompt is not shown as its task, the terminal has side margins and no status row for a plain shell, the server sheet spacing is tighter and shows "Looking on the machine…" while it checks, settings sub-pages cover the bottom bar, and Diagnostics says "Connection". Fixes #60.
+- One Approve / Deny bar sits right above the reply box on both the terminal and the agent screen, with the question above it (two lines at most), a big green Approve, a red-outlined Deny, and a different haptic tick for each. The strip at the top keeps just the status and the task. "Send anyway" is now one line ("Agent is waiting on an answer") with full-size buttons, and a lost connection shows a slim "Reconnecting…" strip with a spinner above the reply box instead of loose text. Refs #61.
 
 ## 0.9.0
 

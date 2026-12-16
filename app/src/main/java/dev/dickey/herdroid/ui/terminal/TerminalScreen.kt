@@ -41,6 +41,7 @@ import dev.dickey.herdroid.backend.AgentState
 import dev.dickey.herdroid.backend.BlockedKind
 import dev.dickey.herdroid.ui.Format
 import dev.dickey.herdroid.ui.components.SolidButton
+import dev.dickey.herdroid.ui.components.asksPermission
 import dev.dickey.herdroid.ui.components.StatePill
 import dev.dickey.herdroid.ui.components.stateColor
 import dev.dickey.herdroid.ui.theme.Success
@@ -163,10 +164,14 @@ fun TerminalContent(ui: TerminalUi, cb: TerminalCallbacks, terminal: @Composable
             when (val s = ui.state) {
                 TermState.Connecting -> Status("Connecting…", null, Modifier.align(Alignment.Center))
                 TermState.Live -> Unit
-                is TermState.Reconnecting -> Status("Connection lost. Reconnecting (${s.attempt})…", null, Modifier.align(Alignment.BottomCenter))
+                is TermState.Reconnecting -> Unit
                 is TermState.Ended -> Status(if (s.reason.isNullOrBlank()) "Session ended" else "Session ended (${s.reason})", cb.onReconnect, Modifier.align(Alignment.BottomCenter))
                 is TermState.Failed -> Status(s.message, cb.onReconnect, Modifier.align(Alignment.BottomCenter), error = true)
             }
+        }
+        if (ui.state is TermState.Reconnecting) dev.dickey.herdroid.ui.components.OfflineStrip()
+        ui.agent?.takeIf { it.state == AgentState.Blocked && it.kind == BlockedKind.Permission }?.let { a ->
+            dev.dickey.herdroid.ui.components.AskBar(a.message.ifBlank { a.task }, ui.state == TermState.Live, cb.onApprove, cb.onDeny)
         }
         if (ui.composer?.keysShown != false) Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp),
@@ -227,7 +232,7 @@ private fun Status(text: String, action: (() -> Unit)?, modifier: Modifier, erro
 /** What the agent is doing and, when it asks for permission, Approve and Deny: the strip that makes the terminal the main view. */
 @Composable
 private fun AgentStrip(a: dev.dickey.herdroid.backend.Agent, connected: Boolean, hasDraft: Boolean, hasComposer: Boolean, cb: TerminalCallbacks) {
-    val body = Format.taskLine(if (a.state == AgentState.Blocked || a.state == AgentState.Error) a.message.ifBlank { a.task } else a.task)
+    val body = Format.taskLine(if (asksPermission(a)) a.task else if (a.state == AgentState.Blocked || a.state == AgentState.Error) a.message.ifBlank { a.task } else a.task)
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             StatePill(Format.stateLabel(a), stateColor(a.state))
@@ -236,13 +241,6 @@ private fun AgentStrip(a: dev.dickey.herdroid.backend.Agent, connected: Boolean,
                 if (hasDraft) "Reply (draft)" else "Reply", color = if (connected) AccentText else TextMuted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.then(if (connected) Modifier.clickable(onClick = cb.onCompose) else Modifier).defaultMinSize(minHeight = 40.dp).padding(start = 4.dp).padding(vertical = 10.dp),
             )
-        }
-        if (a.state == AgentState.Blocked && a.kind == BlockedKind.Permission) {
-            val onSolid = if (dev.dickey.herdroid.ui.theme.ThemeState.isDark) Color.Black else Color.White
-            Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SolidButton("Approve", Modifier.weight(1f), fill = Success, onFill = onSolid, enabled = connected, onClick = cb.onApprove)
-                SolidButton("Deny", Modifier.weight(1f), fill = Error, onFill = onSolid, enabled = connected, onClick = cb.onDeny)
-            }
         }
     }
 }

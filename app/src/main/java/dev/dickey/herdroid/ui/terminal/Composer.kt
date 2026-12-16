@@ -131,11 +131,7 @@ fun Composer(ui: ComposerUi, cb: ComposerCallbacks) {
         }
     }
     Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp).padding(top = 4.dp, bottom = 4.dp)) {
-        if (ui.notice != null) Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(ui.notice, color = if (ui.needsForce) Warning else Error, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.weight(1f))
-            if (ui.needsForce) Text("Send anyway", color = AccentText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable(onClick = cb.onSendAnyway).padding(8.dp))
-            Text("Dismiss", color = TextMuted, fontSize = 13.sp, modifier = Modifier.clickable(onClick = cb.onDismissNotice).padding(8.dp))
-        }
+        if (ui.notice != null) dev.dickey.herdroid.ui.components.NoticeStrip(ui.notice, ui.needsForce, cb.onSendAnyway, cb.onDismissNotice, Modifier.padding(bottom = 2.dp))
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Raised).border(1.dp, Track, RoundedCornerShape(22.dp))) {
             if (ui.typeInTerminal) TypingBar(cb.onToggleTyping) else {
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, top = 6.dp), verticalAlignment = Alignment.Bottom) {
