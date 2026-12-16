@@ -17,7 +17,7 @@ internal class TuiAgents(private val machineId: String, private val nowMs: () ->
         val labels = snap.workspaces.associate { it.workspaceId to it.label.orEmpty() }
         val live = snap.agents.map { it.paneId }.toSet()
         seen.keys.retainAll(live)
-        return snap.agents.map { a ->
+        val withAgent = snap.agents.map { a ->
             val prev = seen[a.paneId]
             val since = when {
                 prev == null -> null
@@ -42,6 +42,20 @@ internal class TuiAgents(private val machineId: String, private val nowMs: () ->
                 promptKey = if (state == AgentState.Blocked) "${a.stateChangeSeq}|${when (shape) { is PromptShape.YesNo -> shape.question; is PromptShape.Numbered -> shape.question; is PromptShape.Menu -> shape.question; else -> "" }}" else "",
             )
         }
+        // A pane with no detected agent (a shell, an editor) is in `panes` only. It is still a terminal the user can open.
+        val agentPanes = snap.agents.map { it.paneId }.toSet()
+        val plain = snap.panes.filter { it.paneId !in agentPanes }.map { p ->
+            Agent(
+                machineId = machineId,
+                id = p.paneId,
+                name = p.label?.takeIf { it.isNotBlank() } ?: labels[p.workspaceId]?.takeIf { it.isNotBlank() } ?: "Terminal",
+                task = p.terminalTitleStripped?.takeIf { it.isNotBlank() } ?: p.terminalTitle.orEmpty(),
+                app = p.agent.orEmpty(),
+                cwd = p.foregroundCwd ?: p.cwd.orEmpty(),
+                state = state(p.agentStatus),
+            )
+        }
+        return withAgent + plain
     }
 
     companion object {

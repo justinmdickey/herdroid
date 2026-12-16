@@ -30,10 +30,23 @@ class AgentSortTest {
         assertEquals(listOf("some", "none"), AgentSort.sort(rows).map { it.agent.id })
     }
 
-    @Test fun `inbox hides terminals without status unless show all, and never finished ones`() {
-        val rows = listOf(row("a", AgentState.Working), row("shell", AgentState.None), row("gone", AgentState.Working, live = false))
-        assertEquals(listOf("a"), AgentSort.inbox(rows, showAll = false).map { it.agent.id })
-        assertEquals(listOf("a", "shell"), AgentSort.inbox(rows, showAll = true).map { it.agent.id })
+    @Test fun `groups put reporting agents on top and quiet terminals in their own group, finished ones only when asked`() {
+        val rows = listOf(
+            row("a", AgentState.Working), row("shell", AgentState.None), row("gone", AgentState.Working, live = false),
+            row("blocked", AgentState.Blocked), row("shell2", AgentState.None, machine = "a"), row("dead-shell", AgentState.None, live = false),
+        )
+        val g = AgentSort.groups(rows, showFinished = false)
+        assertEquals(listOf("blocked", "a"), g.reporting.map { it.agent.id })
+        assertEquals(listOf("shell2", "shell"), g.other.map { it.agent.id }) // by machine, then name
+        val all = AgentSort.groups(rows, showFinished = true)
+        assertEquals(listOf("blocked", "a"), all.reporting.map { it.agent.id })
+        assertEquals(listOf("shell2", "shell", "dead-shell", "gone"), all.other.map { it.agent.id }) // finished last
+    }
+
+    @Test fun `a terminal is never in both groups`() {
+        val rows = listOf(row("x", AgentState.None), row("y", AgentState.Idle))
+        val g = AgentSort.groups(rows, showFinished = true)
+        assertEquals(emptySet<String>(), g.reporting.map { it.agent.id }.intersect(g.other.map { it.agent.id }.toSet()))
     }
 
     @Test fun `needs you counts blocked and error only`() {

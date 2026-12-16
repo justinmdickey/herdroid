@@ -2,7 +2,7 @@ package dev.dickey.herdroid.backend
 
 /**
  * The inbox order. What needs you comes first: blocked, then errors, then done, then working, then idle, then agents that
- * never reported. Inside a group the one that changed state most recently is on top; ties by machine, then name, then id.
+ * never reported (those are listed apart, see [groups]). Inside a group the one that changed state most recently is on top; ties by machine, then name, then id.
  */
 object AgentSort {
     private fun rank(s: AgentState) = when (s) {
@@ -27,9 +27,28 @@ object AgentSort {
 
     fun sort(rows: List<AgentRow>): List<AgentRow> = rows.sortedWith(comparator)
 
-    /** The inbox: agents that report a status, or everything when [showAll]. Finished terminals never show. */
-    fun inbox(rows: List<AgentRow>, showAll: Boolean): List<AgentRow> =
-        sort(rows.filter { it.agent.live && (showAll || it.agent.state != AgentState.None) })
+    /** The two groups of the Agents list. */
+    data class Groups(val reporting: List<AgentRow>, val other: List<AgentRow>)
+
+    /**
+     * What the list shows. [Groups.reporting]: live terminals that report a status, ordered by [comparator]. [Groups.other]:
+     * live terminals that never reported one (a shell, a program with no Herdr integration) by machine, name and id, then,
+     * only when [showFinished], the ended ones. A terminal is in exactly one group.
+     */
+    fun groups(rows: List<AgentRow>, showFinished: Boolean): Groups {
+        val live = rows.filter { it.agent.live }
+        val quiet = Comparator<AgentRow> { a, b ->
+            val m = a.machineName.compareTo(b.machineName, ignoreCase = true)
+            if (m != 0) return@Comparator m
+            val n = a.agent.name.compareTo(b.agent.name, ignoreCase = true)
+            if (n != 0) n else a.agent.id.compareTo(b.agent.id)
+        }
+        val finished = if (showFinished) rows.filter { !it.agent.live }.sortedWith(quiet) else emptyList()
+        return Groups(
+            reporting = sort(live.filter { it.agent.state != AgentState.None }),
+            other = live.filter { it.agent.state == AgentState.None }.sortedWith(quiet) + finished,
+        )
+    }
 
     /** How many agents wait on the user: the badge number. */
     fun needsYou(rows: List<AgentRow>): Int = rows.count { it.agent.live && (it.agent.state == AgentState.Blocked || it.agent.state == AgentState.Error) }

@@ -2,8 +2,13 @@ package dev.dickey.herdroid.ui
 
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import org.junit.Assert.assertEquals
 import dev.dickey.herdroid.backend.Agent
+import dev.dickey.herdroid.backend.AgentRef
 import dev.dickey.herdroid.backend.AgentRow
+import dev.dickey.herdroid.backend.InboxView
 import dev.dickey.herdroid.backend.AgentSort
 import dev.dickey.herdroid.backend.AgentState
 import dev.dickey.herdroid.backend.BlockedKind
@@ -43,13 +48,46 @@ class ScreensShotTest {
 
     private val screenText = "● Editing build config\n\n  Bash(rm -rf build/)\n\n  Do you want to proceed?\n  ❯ 1. Yes\n    2. Yes, and don't ask again\n    3. No, and tell Claude what to do differently (esc)\n"
 
+    private fun quiet(id: String, name: String, machine: String, task: String = "", live: Boolean = true) =
+        AgentRow(Agent("m", id, name, task, state = AgentState.None, live = live), machine)
+
     @Test fun agents() = with(rule) {
-        val rows = AgentSort.inbox(demoRows(), false)
-        shot("agents") { AgentsContent(rows, AgentSort.needsYou(rows), now, hasMachines = true, onOpen = {}, onAddMachine = {}, onDemo = {}) }
+        val rows = demoRows()
+        shot("agents") { AgentsContent(InboxView.of(rows, hasMachines = true, showFinished = false), AgentSort.needsYou(rows), now, onOpen = {}, onAddMachine = {}, onDemo = {}) }
+    }
+
+    @Test fun agentsWithQuietTerminals() = with(rule) {
+        val rows = demoRows() + quiet("t8", "bash", "Laptop", "user@laptop: ~/src") + quiet("t9", "build", "Server")
+        val previews = mapOf(AgentRef("m", "t8").encode() to "$ git status", AgentRef("m", "t9").encode() to "Compiling herdroid v0.1.0")
+        shot("agents-quiet") { AgentsContent(InboxView.of(rows, hasMachines = true, showFinished = false), AgentSort.needsYou(rows), now, previews = previews, onOpen = {}, onAddMachine = {}, onDemo = {}, onNewSession = {}) }
     }
 
     @Test fun agentsEmpty() = with(rule) {
-        shot("agents-empty") { AgentsContent(emptyList(), 0, now, hasMachines = false, onOpen = {}, onAddMachine = {}, onDemo = {}) }
+        shot("agents-empty") { AgentsContent(InboxView.NoMachines, 0, now, onOpen = {}, onAddMachine = {}, onDemo = {}) }
+    }
+
+    @Test fun agentsNoSessions() = with(rule) {
+        shot("agents-no-sessions") { AgentsContent(InboxView.Empty, 0, now, onOpen = {}, onAddMachine = {}, onDemo = {}, onNewSession = {}) }
+    }
+
+    @Test fun emptyStateExplainsAndOffersNewSession() = with(rule) {
+        var started = 0
+        setContent { dev.dickey.herdroid.ui.theme.HerdroidTheme { AgentsContent(InboxView.Empty, 0, now, onOpen = {}, onAddMachine = {}, onDemo = {}, onNewSession = { started++ }) } }
+        onNodeWithText("No sessions yet").assertExists()
+        onNodeWithText("Start a shell or an agent", substring = true).assertExists()
+        onNodeWithText("New session").performClick()
+        assertEquals(1, started)
+    }
+
+    @Test fun quietTerminalOpensAndShowsItsLastLine() = with(rule) {
+        var opened: AgentRef? = null
+        val rows = listOf(quiet("t8", "bash", "Laptop"))
+        val previews = mapOf(AgentRef("m", "t8").encode() to "$ make test")
+        setContent { dev.dickey.herdroid.ui.theme.HerdroidTheme { AgentsContent(InboxView.of(rows, true, false), 0, now, previews = previews, onOpen = { opened = it }, onAddMachine = {}, onDemo = {}) } }
+        onNodeWithText("Other terminals").assertExists()
+        onNodeWithText("$ make test").assertExists()
+        onNodeWithText("bash").performClick()
+        assertEquals(AgentRef("m", "t8"), opened)
     }
 
     @Test fun agentBlocked() = with(rule) {

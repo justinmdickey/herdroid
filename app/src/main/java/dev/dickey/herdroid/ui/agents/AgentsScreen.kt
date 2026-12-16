@@ -2,6 +2,7 @@ package dev.dickey.herdroid.ui.agents
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,7 +26,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.dickey.herdroid.backend.AgentRow
-import dev.dickey.herdroid.backend.AgentSort
+import dev.dickey.herdroid.backend.InboxView
 import dev.dickey.herdroid.backend.AgentState
 import dev.dickey.herdroid.backend.AgentRef
 import dev.dickey.herdroid.ui.Format
@@ -41,58 +42,98 @@ import dev.dickey.herdroid.ui.theme.TextPrimary
 import dev.dickey.herdroid.ui.theme.TextSecondary
 import dev.dickey.herdroid.ui.theme.Warning
 
-/** What the inbox shows when there is nothing to list. */
-enum class InboxEmpty { NoMachines, Nothing }
-
 /**
- * The inbox across all machines: what needs you first. [rows] is already filtered and sorted ([AgentSort.inbox]).
- * Stateless: the stateful wrapper in the shell feeds it, tests and previews pass demo data.
+ * The Agents tab across all machines: what needs you first, then a quieter group of terminals that report no status.
+ * Stateless: the shell feeds it, tests and previews pass data. [previews] holds the last screen line of quiet terminals by ref.
+ * [onNewSession] is null while starting sessions is not wired (then the empty state shows no button).
  */
 @Composable
 fun AgentsContent(
-    rows: List<AgentRow>,
+    view: InboxView,
     needsYou: Int,
     nowMs: Long,
-    hasMachines: Boolean,
     onOpen: (AgentRef) -> Unit,
     onAddMachine: () -> Unit,
     onDemo: () -> Unit,
+    previews: Map<String, String> = emptyMap(),
+    onNewSession: (() -> Unit)? = null,
+    onMore: ((AgentRow) -> Unit)? = null,
 ) {
     Column(Modifier.fillMaxSize()) {
         ScreenHeader(if (needsYou > 0) "Agents · $needsYou waiting" else "Agents")
-        if (rows.isEmpty()) {
-            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                if (!hasMachines) {
-                    EmptyState("No machines yet", "Add a computer running Herdr to see its agents here.") {
-                        Column(Modifier.width(240.dp)) {
-                            PillButton("Add a machine", onClick = onAddMachine)
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                "Try the demo", color = AccentText, fontSize = 14.sp, fontWeight = FontWeight.Medium,
-                                modifier = Modifier.fillMaxWidth().clickable(onClick = onDemo).padding(vertical = 14.dp),
-                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                            )
-                        }
+        when (view) {
+            InboxView.NoMachines -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                EmptyState("No machines yet", "Add a computer running Herdr to see its agents here.") {
+                    Column(Modifier.width(240.dp)) {
+                        PillButton("Add a machine", onClick = onAddMachine)
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "Try the demo", color = AccentText, fontSize = 14.sp, fontWeight = FontWeight.Medium,
+                            modifier = Modifier.fillMaxWidth().clickable(onClick = onDemo).padding(vertical = 14.dp),
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        )
                     }
-                } else {
-                    EmptyState("Nothing reporting", "Agents show up here once they report a status.")
                 }
             }
-        } else {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(rows, key = { it.ref.encode() }) { AgentCard(it, nowMs) { onOpen(it.ref) } }
+            InboxView.Empty -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                EmptyState("No sessions yet", "Start a shell or an agent on one of your machines. Agents that report a status show up at the top.") {
+                    if (onNewSession != null) Column(Modifier.width(240.dp)) { PillButton("New session", onClick = onNewSession) }
+                }
+            }
+            is InboxView.Items -> LazyColumn(
+                Modifier.fillMaxSize(),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = if (onNewSession != null) 88.dp else 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(view.reporting, key = { it.ref.encode() }) { AgentCard(it, nowMs, onLongClick = onMore?.let { m -> { m(it) } }) { onOpen(it.ref) } }
+                if (view.other.isNotEmpty()) {
+                    item(key = "other-header") {
+                        Text(
+                            "Other terminals", color = TextMuted, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(start = 4.dp, top = if (view.reporting.isEmpty()) 4.dp else 12.dp),
+                        )
+                    }
+                    items(view.other, key = { it.ref.encode() }) { OtherCard(it, previews[it.ref.encode()], onLongClick = onMore?.let { m -> { m(it) } }) { onOpen(it.ref) } }
+                }
             }
         }
     }
 }
 
+/** A terminal that reports no status: quieter than an agent card. Name (or command), machine, and the last line on its screen. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun AgentCard(row: AgentRow, nowMs: Long, onClick: () -> Unit) {
+fun OtherCard(row: AgentRow, lastLine: String?, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
+    val a = row.agent
+    val line = lastLine?.takeIf { it.isNotBlank() } ?: a.task
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Surface)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(14.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(a.name, color = TextPrimary, fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            if (!a.live) {
+                Spacer(Modifier.width(8.dp))
+                Text("Finished", color = TextMuted, fontSize = 12.sp)
+            }
+            Spacer(Modifier.weight(1f))
+        }
+        Text(row.machineName, color = TextSecondary, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (line.isNotBlank()) {
+            Spacer(Modifier.height(6.dp))
+            Text(line, color = TextMuted, fontSize = 12.sp, lineHeight = 16.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+fun AgentCard(row: AgentRow, nowMs: Long, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
     val a = row.agent
     val color = stateColor(a.state)
     val loud = a.state == AgentState.Blocked || a.state == AgentState.Error
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Surface).clickable(onClick = onClick).padding(14.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Surface).combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(a.name, color = TextPrimary, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))

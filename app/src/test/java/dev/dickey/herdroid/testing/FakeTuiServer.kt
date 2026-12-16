@@ -26,7 +26,19 @@ class FakePane(
     var screen: String = "",
     var seq: Long = 1,
     var raw: JsonElement? = null,
+    /** The pane's own label (`pane.rename`); null = none. */
+    var label: String? = null,
+    var terminalTitle: String? = null,
+    var workspace: String = "w1",
 ) {
+    /** `session.snapshot.panes[]` entry (schema/panes.rs PaneInfo): every pane is here, agent or not. */
+    fun paneInfo(): JsonElement = raw ?: buildJsonObject {
+        put("pane_id", id); put("workspace_id", workspace); put("agent_status", status)
+        label?.let { put("label", it) }; agent?.let { put("agent", it) }
+        terminalTitle?.let { put("terminal_title", it); put("terminal_title_stripped", it) }
+        put("cwd", "/work/$id")
+    }
+
     fun info(workspace: String): JsonElement = raw ?: buildJsonObject {
         put("terminal_id", "term_$id"); name?.let { put("name", it) }; agent?.let { put("agent", it) }; title?.let { put("title", it) }
         put("agent_status", status); put("workspace_id", workspace); put("tab_id", "$workspace:t1"); put("pane_id", id)
@@ -50,6 +62,9 @@ class FakeTuiServer(private val scope: CoroutineScope) {
     /** Replace the snapshot body entirely (garbage test). */
     var snapshotOverride: JsonElement? = null
     val calls = mutableListOf<Pair<String, JsonObject>>()
+    /** Workspaces made by `workspace.create`: id to label. */
+    val workspaces = LinkedHashMap<String, String>()
+    private var nextWorkspace = 2
     val opened = mutableListOf<TrackedChannel>()
     var subscribes = 0
     private val subscribers = mutableListOf<MemoryPipe>()
@@ -72,11 +87,15 @@ class FakeTuiServer(private val scope: CoroutineScope) {
         put("type", "session_snapshot")
         put("snapshot", buildJsonObject {
             put("version", version); put("protocol", 19)
-            put("workspaces", buildJsonArray { add(buildJsonObject { put("workspace_id", "w1"); put("label", "herdroid"); put("number", 1) }) })
+            put("workspaces", buildJsonArray {
+                add(buildJsonObject { put("workspace_id", "w1"); put("label", "herdroid"); put("number", 1) })
+                workspaces.forEach { (id, label) -> add(buildJsonObject { put("workspace_id", id); put("label", label); put("number", 2) }) }
+            })
             put("tabs", JsonArray(emptyList()))
-            put("panes", buildJsonArray { panes.values.forEach { add(buildJsonObject { put("pane_id", it.id); put("workspace_id", "w1"); put("agent_status", it.status) }) } })
+            put("panes", buildJsonArray { panes.values.forEach { add(it.paneInfo()) } })
             put("layouts", JsonArray(emptyList()))
-            put("agents", buildJsonArray { panes.values.forEach { add(it.info("w1")) } })
+            // The real snapshot lists only panes with a detected agent here; a plain shell is in `panes` alone.
+            put("agents", buildJsonArray { panes.values.filter { it.agent != null || it.raw != null }.forEach { add(it.info(it.workspace)) } })
         })
     }
 
@@ -121,9 +140,26 @@ class FakeTuiServer(private val scope: CoroutineScope) {
             "pane.send_input", "pane.send_keys" -> pane()?.let { ok(id, buildJsonObject { put("type", "ok") }) } ?: error(id, "not_found", "pane not found")
             "pane.close" -> if (panes.remove(params["pane_id"]!!.jsonPrimitive.content) != null) ok(id, buildJsonObject { put("type", "ok") }) else error(id, "not_found", "pane not found")
             "workspace.create" -> {
-                val np = FakePane("w2:p1", agent = null); panes[np.id] = np
-                ok(id, buildJsonObject { put("type", "workspace_created"); put("root_pane", np.info("w2")) })
+                val w = "w${nextWorkspace++}"
+                workspaces[w] = params["label"]?.jsonPrimitive?.content ?: "~"
+                val np = FakePane("$w:p1", status = "unknown", agent = null, terminalTitle = "user@box: ~", workspace = w); panes[np.id] = np
+                ok(id, buildJsonObject {
+                    put("type", "workspace_created")
+                    put("workspace", buildJsonObject { put("workspace_id", w); put("label", workspaces[w]!!) })
+                    put("root_pane", np.paneInfo())
+                })
             }
+            "agent.start" -> pane()?.let { p ->
+                if (params["kind"]?.jsonPrimitive?.content.isNullOrBlank()) return error(id, "invalid_params", "kind required")
+                p.agent = params["kind"]!!.jsonPrimitive.content; p.name = params["name"]?.jsonPrimitive?.content; p.status = "working"
+                ok(id, buildJsonObject { put("type", "agent_started"); put("agent", p.info(p.workspace)); put("argv", buildJsonArray { add(kotlinx.serialization.json.JsonPrimitive(p.agent!!)) }) })
+            } ?: error(id, "not_found", "pane not found")
+            "agent.rename" -> panes[params["target"]?.jsonPrimitive?.content]?.let { p ->
+                val n = params["name"]?.jsonPrimitive?.content
+                if (n != null && !Regex("[a-z][a-z0-9_-]{0,31}").matches(n)) return error(id, "invalid_agent_name", "agent name must start with a lowercase letter")
+                p.name = n; ok(id, buildJsonObject { put("type", "agent_info"); put("agent", p.info(p.workspace)) })
+            } ?: error(id, "not_found", "agent not found")
+            "pane.rename" -> pane()?.let { p -> p.label = params["label"]?.jsonPrimitive?.content; ok(id, buildJsonObject { put("type", "pane_info"); put("pane", p.paneInfo()) }) } ?: error(id, "not_found", "pane not found")
             else -> error(id, "unknown_method", "unknown method $method")
         }
     }

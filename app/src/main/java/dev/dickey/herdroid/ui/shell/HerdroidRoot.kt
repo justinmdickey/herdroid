@@ -39,6 +39,9 @@ import dev.dickey.herdroid.AppContainer
 import dev.dickey.herdroid.LocalContainer
 import dev.dickey.herdroid.backend.AgentRef
 import dev.dickey.herdroid.backend.AgentSort
+import dev.dickey.herdroid.backend.InboxView
+import dev.dickey.herdroid.ui.agents.LastLine
+import androidx.compose.runtime.mutableStateMapOf
 import dev.dickey.herdroid.conn.LinkState
 import dev.dickey.herdroid.data.Machine
 import dev.dickey.herdroid.data.MachineStore
@@ -57,6 +60,8 @@ import dev.dickey.herdroid.ui.theme.HerdroidIcons
 import dev.dickey.herdroid.ui.theme.TextMuted
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+private const val MAX_PREVIEWS = 8
 
 private enum class Tab(val label: String, val icon: ImageVector) {
     Agents("Agents", HerdroidIcons.Agents), Machines("Machines", HerdroidIcons.Machines), Settings("Settings", HerdroidIcons.Settings)
@@ -125,6 +130,19 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
     val showAll by c.settings.showAll.collectAsState(initial = false)
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(15_000) } }
+    val view = InboxView.of(rows, hasMachines = machines.isNotEmpty(), showFinished = showAll)
+    // The last screen line of the quiet terminals (the few the list shows), refreshed while the Agents tab is up.
+    val previews = remember { mutableStateMapOf<String, String>() }
+    val quiet = (view as? InboxView.Items)?.other.orEmpty().filter { it.agent.live }.take(MAX_PREVIEWS).map { it.ref }
+    LaunchedEffect(quiet, tab) {
+        while (tab == Tab.Agents && quiet.isNotEmpty()) {
+            for (ref in quiet) {
+                val b = c.connections.backend(ref.machineId) ?: continue
+                runCatching { b.readScreen(ref.agentId) }.onSuccess { previews[ref.encode()] = LastLine.of(it.text) }
+            }
+            delay(8_000)
+        }
+    }
     var trust by remember { mutableStateOf<Machine?>(null) }
     var changed by remember { mutableStateOf<Machine?>(null) }
 
@@ -132,7 +150,7 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (tab) {
                 Tab.Agents -> AgentsContent(
-                    rows = AgentSort.inbox(rows, showAll), needsYou = AgentSort.needsYou(rows), nowMs = now, hasMachines = machines.isNotEmpty(),
+                    view = view, needsYou = AgentSort.needsYou(rows), nowMs = now, previews = previews,
                     onOpen = { pushed = "agent:" + it.encode() },
                     onAddMachine = { tab = Tab.Machines; pushed = "machine:new" },
                     onDemo = { scope.launch { addDemo(c) } },

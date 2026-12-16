@@ -39,8 +39,19 @@ data class TuiAgentInfo(
     @SerialName("foreground_cwd") val foregroundCwd: String? = null,
 )
 
+/** One entry of `session.snapshot.panes` (schema/panes.rs, PaneInfo). A pane with no detected agent is only here, never in `agents`. */
 @Serializable
-data class TuiPaneInfo(@SerialName("pane_id") val paneId: String)
+data class TuiPaneInfo(
+    @SerialName("pane_id") val paneId: String,
+    @SerialName("workspace_id") val workspaceId: String = "",
+    val label: String? = null,
+    val agent: String? = null,
+    @SerialName("terminal_title") val terminalTitle: String? = null,
+    @SerialName("terminal_title_stripped") val terminalTitleStripped: String? = null,
+    @SerialName("agent_status") val agentStatus: String = TuiStatus.UNKNOWN,
+    val cwd: String? = null,
+    @SerialName("foreground_cwd") val foregroundCwd: String? = null,
+)
 
 @Serializable
 data class TuiWorkspaceInfo(@SerialName("workspace_id") val workspaceId: String = "", val label: String? = null)

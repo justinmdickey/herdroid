@@ -46,8 +46,9 @@ class TuiWireTest {
             TuiAgentInfo(paneId = "w1:p$i", agentStatus = s, workspaceId = "w1")
         })
         val rows = TuiAgents("m", { 0 }).map(snap, emptyMap()).map { AgentRow(it, "box") }
-        assertEquals(listOf(AgentState.Blocked, AgentState.Done, AgentState.Working, AgentState.Idle), AgentSort.inbox(rows, showAll = false).map { it.agent.state })
-        assertEquals(5, AgentSort.inbox(rows, showAll = true).size)
+        val g = AgentSort.groups(rows, showFinished = false)
+        assertEquals(listOf(AgentState.Blocked, AgentState.Done, AgentState.Working, AgentState.Idle), g.reporting.map { it.agent.state })
+        assertEquals(listOf(AgentState.None), g.other.map { it.agent.state })
     }
 
     @Test fun `prompt shapes`() {

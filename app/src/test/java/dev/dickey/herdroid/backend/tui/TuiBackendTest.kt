@@ -214,4 +214,19 @@ class TuiBackendTest {
         val e = r.job.await()
         assertTrue("got $e", e is Unsupported)
     }
+
+    @Test fun `a plain shell pane shows up as a terminal with no status, named by its label then its workspace`() = runTest {
+        val r = Rig(this)
+        r.pane(FakePane("w1:p1", "working", name = "docs"))
+        r.pane(FakePane("w1:p2", "unknown", agent = null, terminalTitle = "user@box: ~/src"))
+        r.pane(FakePane("w1:p3", "unknown", agent = null, label = "build box", terminalTitle = "make"))
+        r.settle()
+        val a = r.backend.agents.value.associateBy { it.id }
+        assertEquals(3, a.size) // the agent pane is not listed twice
+        assertEquals(AgentState.None, a["w1:p2"]!!.state)
+        assertEquals("herdroid", a["w1:p2"]!!.name); assertEquals("user@box: ~/src", a["w1:p2"]!!.task)
+        assertEquals("build box", a["w1:p3"]!!.name)
+        assertEquals("/work/w1:p3", a["w1:p3"]!!.cwd)
+        assertTrue(a["w1:p3"]!!.live)
+    }
 }

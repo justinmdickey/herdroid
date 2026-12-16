@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Terminals that report no status (a plain shell, a program without Herdr integration) now show in the Agents tab, in a quieter "Other terminals" group under the agents, with the machine and the last line on their screen. Tap one to open it and its live terminal. Blocked and working agents stay on top as before.
+- The empty Agents tab on a machine with nothing running now says how to start a session instead of "Nothing reporting".
+- Settings: "Show all terminals" is now "Show finished terminals" (ended ones are hidden unless you ask).
+
 ## 0.1.1
 
 - Fixed: opening "Show SSH key" on the Add machine screen no longer wipes the name, host and user you already typed. Back returns to the form as you left it.

@@ -95,7 +95,7 @@ fun SettingsContent(ui: SettingsUi, cb: SettingsCallbacks) {
         SettingsHeader("Settings")
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
             SettingsSection("Agents") {
-                ToggleRow("Show all terminals", ui.showAll, second = "Include ones with no status", onChange = cb.onShowAll)
+                ToggleRow("Show finished terminals", ui.showAll, second = "Keep ended terminals in the list", onChange = cb.onShowAll)
             }
             SettingsSection("Alerts") {
                 ToggleRow("Alerts", ui.alerts, second = "When an agent needs you. Keeps a quiet notification running", onChange = cb.onAlerts)
