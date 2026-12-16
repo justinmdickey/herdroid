@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -47,7 +48,7 @@ import dev.dickey.herdroid.ui.theme.TextSecondary
 import dev.dickey.herdroid.ui.theme.Track
 
 /** The extra keys under the terminal. [Ctrl] is sticky: the next key (typed or tapped here) carries it, then it clears. */
-enum class ExtraKey(val label: String) { Esc("Esc"), Tab("Tab"), Ctrl("Ctrl"), Left("←"), Down("↓"), Up("↑"), Right("→"), One("1"), Two("2"), Three("3"), Enter("Enter") }
+enum class ExtraKey(val label: String) { Esc("Esc"), Tab("Tab"), Ctrl("Ctrl"), Left("←"), Down("↓"), Up("↑"), Right("→"), Paste("Paste"), One("1"), Two("2"), Three("3"), Enter("Enter") }
 
 data class TerminalUi(
     val title: String,
@@ -66,6 +67,8 @@ data class TerminalUi(
     val showResizeNotice: Boolean = false,
     /** The view is showing earlier output: offer "Jump to bottom". */
     val scrolledUp: Boolean = false,
+    /** A reply is saved for this agent (typed in the compose sheet, here or on the agent screen). */
+    val hasDraft: Boolean = false,
 )
 
 class TerminalCallbacks(
@@ -83,6 +86,8 @@ class TerminalCallbacks(
     /** The older agent screen (text view with reply box), kept as a second view. Null hides the button. */
     val onAgentScreen: (() -> Unit)? = null,
     val onJumpToBottom: () -> Unit = {},
+    /** Open the compose sheet: a full-height editor for a long reply, sent as one paste plus Enter. */
+    val onCompose: () -> Unit = {},
 )
 
 /** Stateless layout: header, the terminal view in [terminal], a status line, the extra-keys row. */
@@ -95,7 +100,7 @@ fun TerminalContent(ui: TerminalUi, cb: TerminalCallbacks, terminal: @Composable
             if (ui.canCopy) IconAction(HerdroidIcons.Copy, "Copy selection", onClick = cb.onCopy)
             cb.onAgentScreen?.let { IconAction(HerdroidIcons.Text, "Agent screen", onClick = it) }
         }
-        ui.agent?.let { AgentStrip(it, ui.state == TermState.Live, cb) }
+        ui.agent?.let { AgentStrip(it, ui.state == TermState.Live, ui.hasDraft, cb) }
         if (ui.canSwitch || ui.showResizeNotice) ModeBar(ui.viewOnly, ui.canSwitch, ui.showResizeNotice, cb)
         Box(Modifier.weight(1f).fillMaxWidth().background(Color(TerminalPalette.BACKGROUND))) {
             terminal()
@@ -166,12 +171,16 @@ private fun Status(text: String, action: (() -> Unit)?, modifier: Modifier, erro
 
 /** What the agent is doing and, when it asks for permission, Approve and Deny: the strip that makes the terminal the main view. */
 @Composable
-private fun AgentStrip(a: dev.dickey.herdroid.backend.Agent, connected: Boolean, cb: TerminalCallbacks) {
+private fun AgentStrip(a: dev.dickey.herdroid.backend.Agent, connected: Boolean, hasDraft: Boolean, cb: TerminalCallbacks) {
     val body = if (a.state == AgentState.Blocked || a.state == AgentState.Error) a.message.ifBlank { a.task } else a.task
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             StatePill(Format.stateLabel(a), stateColor(a.state))
-            if (body.isNotBlank()) Text(body, color = TextPrimary, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 2, modifier = Modifier.weight(1f))
+            if (body.isNotBlank()) Text(body, color = TextPrimary, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 2, modifier = Modifier.weight(1f)) else Spacer(Modifier.weight(1f))
+            Text(
+                if (hasDraft) "Reply (draft)" else "Reply", color = if (connected) AccentText else TextMuted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.then(if (connected) Modifier.clickable(onClick = cb.onCompose) else Modifier).defaultMinSize(minHeight = 40.dp).padding(start = 4.dp).padding(vertical = 10.dp),
+            )
         }
         if (a.state == AgentState.Blocked && a.kind == BlockedKind.Permission) {
             val onSolid = if (dev.dickey.herdroid.ui.theme.ThemeState.isDark) Color.Black else Color.White

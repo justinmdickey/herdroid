@@ -1,7 +1,6 @@
 package dev.dickey.herdroid.ui.agent
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -9,7 +8,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import dev.dickey.herdroid.LocalContainer
 import dev.dickey.herdroid.backend.AgentRef
@@ -35,19 +34,10 @@ fun AgentRoute(ref: AgentRef, onBack: () -> Unit, onTerminal: () -> Unit = {}) {
     MarkSeenWhileShown(ref)
 
     var screen by remember(ref) { mutableStateOf("") }
-    var draft by remember(ref) { mutableStateOf("") }
-    var loaded by remember(ref) { mutableStateOf(false) }
     var notice by remember(ref) { mutableStateOf<String?>(null) }
     var needsForce by remember(ref) { mutableStateOf(false) }
-    var sending by remember(ref) { mutableStateOf(false) }
     val canTerminal = c.connections.backend(ref.machineId)?.canAttach == true
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    val latestDraft by rememberUpdatedState(draft)
-
-    LaunchedEffect(ref) { draft = c.drafts.load(ref); loaded = true }
-    // Debounced: a few hundred ms of typing is lost at worst if the process dies mid-word.
-    LaunchedEffect(draft, loaded) { if (loaded) { delay(300); c.drafts.save(ref, draft) } }
-    DisposableEffect(ref) { onDispose { c.scope.launch { c.drafts.save(ref, latestDraft) } } }
     LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(15_000) } }
 
     suspend fun refresh() {
@@ -69,39 +59,26 @@ fun AgentRoute(ref: AgentRef, onBack: () -> Unit, onTerminal: () -> Unit = {}) {
         }
     }
 
-    fun send(force: Boolean) {
-        if (sending) return
-        val sent = draft.trim()
-        sendGuard(row?.agent?.state == AgentState.Blocked, force)?.let { notice = it.notice; needsForce = true; return }
-        sending = true
-        scope.launch {
-            try {
-                val r = actions.send(sent, force)
-                notice = if (r.ok) null else r.notice
-                needsForce = r.needsForce
-                if (r.ok) {
-                    // Keep what was typed while the send was in flight.
-                    val keep = draftAfterSend(draft, sent)
-                    draft = keep
-                    if (keep.isEmpty()) c.drafts.clear(ref)
-                    refresh()
-                }
-            } finally { sending = false }
-        }
-    }
+    // The reply (draft, send, guard) is shared with the compose sheet and the live terminal.
+    val reply = rememberReplyState(ref, actions, { row?.agent?.state == AgentState.Blocked }, afterSend = { refresh() })
+    var composing by rememberSaveable(ref) { mutableStateOf(false) }
+    if (composing) ComposeSheet(row?.agent?.name ?: "Reply", reply, connected, onClose = { composing = false })
 
     var stage by remember(ref) { mutableStateOf<SessionStage?>(null) }
     row?.let { SessionActionDialogs(it, stage, { s -> stage = s }, onEnded = onBack) }
 
     AgentContent(
-        AgentUi(row, screen, connected, draft, if (sending) "Sending…" else notice, needsForce && !sending, now, sending, canTerminal = canTerminal),
+        AgentUi(
+            row, screen, connected, reply.draft, if (reply.sending) "Sending…" else reply.notice ?: notice, (reply.needsForce || needsForce) && !reply.sending, now, reply.sending, canTerminal = canTerminal,
+        ),
         AgentCallbacks(
             onBack = onBack,
             onLiveTerminal = onTerminal,
-            onDraft = { draft = it; if (notice != null) { notice = null; needsForce = false } },
-            onSend = { send(false) },
-            onSendAnyway = { send(true) },
-            onDismissNotice = { notice = null; needsForce = false },
+            onDraft = { reply.onDraft(it); if (notice != null) { notice = null; needsForce = false } },
+            onSend = { reply.send(false) },
+            onSendAnyway = { reply.send(true) },
+            onDismissNotice = { reply.dismissNotice(); notice = null; needsForce = false },
+            onCompose = { composing = true },
             onKey = { k -> act({ actions.keys(k) }) },
             onApprove = { act({ actions.approve() }) },
             onDeny = { act({ actions.deny() }) },

@@ -94,6 +94,8 @@ class AgentCallbacks(
     val onMarkUnread: () -> Unit = {},
     val onEnd: () -> Unit = {},
     val onLiveTerminal: () -> Unit = {},
+    /** Open the reply in the full-height editor. */
+    val onCompose: () -> Unit = {},
 )
 
 @Composable
@@ -162,7 +164,7 @@ private fun ReplyBar(ui: AgentUi, cb: AgentCallbacks) {
                 cursorBrush = SolidColor(AccentText), maxLines = 5, modifier = Modifier.fillMaxWidth(),
             )
         }
-        Spacer(Modifier.width(8.dp))
+        IconAction(HerdroidIcons.Expand, "Expand reply", onClick = cb.onCompose)
         val can = ui.connected && ui.draft.isNotBlank() && !ui.sending
         Box(
             Modifier.height(48.dp).width(48.dp).clip(RoundedCornerShape(24.dp)).background(if (can) Accent else Track)

@@ -59,6 +59,10 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)
     val actions = remember(ref) { dev.dickey.herdroid.ui.agent.AgentActions({ c.connections.backend(ref.machineId) }, ref.agentId) }
     val canView = c.connections.backend(ref.machineId)?.canView(ref.agentId) == true
     val scrollHandle = rememberTerminalScrollHandle()
+    // The reply is shared with the agent screen: one draft per agent, one send path (terminal.send / pane.send_input) and its guard.
+    val reply = dev.dickey.herdroid.ui.agent.rememberReplyState(ref, actions, { row?.agent?.state == dev.dickey.herdroid.backend.AgentState.Blocked })
+    var composing by rememberSaveable(ref) { mutableStateOf(false) }
+    val pasteMode = remember { BracketedPaste.Mode() }
     var selection by remember { mutableStateOf<SelectionController?>(null) }
     val holder = remember { arrayOfNulls<TerminalPump>(1) }
     val modifiers = remember {
@@ -86,7 +90,7 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)
                 val b = c.connections.backend(ref.machineId) ?: throw LinkLost("Not connected")
                 b.attach(ref.agentId, cols, rws, control = control || !b.canView(ref.agentId))
             },
-            sink = { runCatching { emulator.writeInput(ReplayFix.patch(it)) } },
+            sink = { pasteMode.feed(it); runCatching { emulator.writeInput(ReplayFix.patch(it)) } },
             stillAlive = { c.connections.rows.value.firstOrNull { it.ref == ref }?.agent?.live == true },
         ).also { holder[0] = it }
     }
@@ -99,8 +103,15 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)
     fun press(key: Int) { scrollHandle.jumpToBottom(); emulator.dispatchKey(if (ctrl) CTRL else 0, key); ctrl = false }
     fun typeChar(ch: Char) { scrollHandle.jumpToBottom(); emulator.dispatchCharacter(if (ctrl) CTRL else 0, ch.code); ctrl = false }
 
+    fun paste() {
+        val text = dev.dickey.herdroid.ui.agent.clipboardText(context) ?: return
+        scrollHandle.jumpToBottom(); ctrl = false
+        holder[0]?.write(BracketedPaste.encode(text, pasteMode.on))
+    }
+    if (composing) dev.dickey.herdroid.ui.agent.ComposeSheet(row?.agent?.name ?: "Reply", reply, state == TermState.Live, onClose = { composing = false })
+
     TerminalContent(
-        TerminalUi(row?.agent?.name ?: "Terminal", row?.machineName, state, ctrl, fontSp, canCopy = true, viewOnly = canView && !control, canSwitch = canView, agent = row?.agent, showResizeNotice = control && !noticeSeen, scrolledUp = scrollHandle.scrolledUp),
+        TerminalUi(row?.agent?.name ?: "Terminal", row?.machineName, state, ctrl, fontSp, canCopy = true, viewOnly = canView && !control, canSwitch = canView, agent = row?.agent, showResizeNotice = control && !noticeSeen, scrolledUp = scrollHandle.scrolledUp, hasDraft = reply.draft.isNotBlank()),
         TerminalCallbacks(
             onBack = onBack,
             onKey = { k ->
@@ -112,6 +123,7 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)
                     ExtraKey.Down -> press(VTermKey.DOWN)
                     ExtraKey.Up -> press(VTermKey.UP)
                     ExtraKey.Right -> press(VTermKey.RIGHT)
+                    ExtraKey.Paste -> paste()
                     ExtraKey.One -> typeChar('1')
                     ExtraKey.Two -> typeChar('2')
                     ExtraKey.Three -> typeChar('3')
@@ -133,6 +145,7 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)
             onDismissNotice = { scope.launch { c.settings.setResizeNoticeSeen() } },
             onAgentScreen = onAgentScreen,
             onJumpToBottom = { scrollHandle.jumpToBottom() },
+            onCompose = { composing = true },
         ),
     ) {
         // Pinching inside the view zooms for this visit; A- / A+ above is the saved setting.

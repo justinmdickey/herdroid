@@ -30,6 +30,8 @@ object HerdroidIcons {
 
     /** A tray: the Agents tab. */
     val Agents = line("M3 13l3-8h12l3 8v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM3 13h5l1 3h6l1-3h5")
+    /** Four corners pointing out: open the reply in a full-height editor. */
+    val Expand = line("M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5")
     /** Two stacked servers: the Machines tab. */
     val Machines = line("M4 4h16v6H4zM4 14h16v6H4zM8 7h.01M8 17h.01", strokeWidth = 2f)
     val Settings = line(
