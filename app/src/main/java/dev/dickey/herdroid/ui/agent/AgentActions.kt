@@ -69,11 +69,12 @@ class AgentActions(private val backend: () -> HerdrBackend?, private val agentId
      * For a [finished] one, which is only a list entry, a refused remove is the error.
      */
     suspend fun end(finished: Boolean): ActionResult = run { b ->
-        if (!finished) b.kill(agentId)
+        if (!finished) try { b.kill(agentId) } catch (e: RpcFailure) { if (!e.kind.endsWith("not_found")) throw e }   // already gone is what we wanted
         try {
             b.remove(agentId)
-        } catch (e: RpcFailure) {
-            if (finished && !e.kind.endsWith("not_found")) throw e
+        } catch (e: BackendException) {
+            // After a successful kill the core ends the terminal a moment later, so a slow or refused remove is not an error for a live one.
+            if (finished && !(e is RpcFailure && e.kind.endsWith("not_found"))) throw e
         }
         ActionResult(true)
     }

@@ -38,7 +38,8 @@ private class Recorder(var blocked: Boolean = false, var drop: Boolean = false) 
     override suspend fun startAgent(spec: StartSpec) = "x"
     val ended = mutableListOf<String>()
     var removeFails: BackendException? = null
-    override suspend fun kill(id: String) { ended += "kill $id" }
+    var killFails: BackendException? = null
+    override suspend fun kill(id: String) { ended += "kill $id"; killFails?.let { throw it } }
     override suspend fun remove(id: String) { ended += "remove $id"; removeFails?.let { throw it } }
     override suspend fun rename(id: String, name: String) { ended += "rename $id $name" }
 }
@@ -98,6 +99,19 @@ class AgentActionsTest {
         assertTrue(AgentActions({ gone }, "t1").end(false).ok)
         val live = Recorder().apply { removeFails = RpcFailure("live", "still running") }
         assertTrue(AgentActions({ live }, "t1").end(false).ok) // the core ends it a moment later; it shows as finished until removed
+    }
+
+    @Test fun `a pane that is already gone when End kills it counts as ended, not as a failure`() = runTest {
+        // The real Herdr says "pane_not_found"; a failed End raised a Toast from a background thread and crashed 0.6.0.
+        val b = Recorder().apply { killFails = RpcFailure("pane_not_found", "pane not found") }
+        assertTrue(AgentActions({ b }, "t1").end(false).ok)
+        val refused = Recorder().apply { killFails = RpcFailure("denied", "no") }
+        assertFalse(AgentActions({ refused }, "t1").end(false).ok)
+    }
+
+    @Test fun `a remove that times out after a successful kill is not a failure`() = runTest {
+        val b = Recorder().apply { removeFails = dev.dickey.herdroid.backend.CallTimeout("late") }
+        assertTrue(AgentActions({ b }, "t1").end(false).ok)
     }
 
     @Test fun `a refused remove of a finished terminal is reported`() = runTest {

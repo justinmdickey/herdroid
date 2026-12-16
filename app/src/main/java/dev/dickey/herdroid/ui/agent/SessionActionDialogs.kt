@@ -93,7 +93,10 @@ fun SessionActionDialogs(row: AgentRow, stage: SessionStage?, onStage: (SessionS
                 c.connections.hideRow(ref)
                 c.scope.launch {
                     val res = actions.end(finished)
-                    if (res.ok) onEnded() else { c.connections.restoreRow(ref); say(res.notice ?: "Could not end it") }
+                    // The app scope runs on a background thread; navigation and Toasts belong to the main one.
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                        if (res.ok) onEnded() else { c.connections.restoreRow(ref); say(res.notice ?: "Could not end it") }
+                    }
                 }
             },
             onDismiss = dismiss,
