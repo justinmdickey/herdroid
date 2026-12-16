@@ -152,7 +152,7 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
                                 Box(hop.swipe) { dev.dickey.herdroid.ui.terminal.TerminalRoute(
                                     pr, onBack = { back(pr) }, onAgentScreen = { liveFromNew = null; pushed = "agent:" + pr.encode() },
                                     focusComposer = hop.focusComposer && hop.current == pr, onEnded = {}, onNext = { n -> if (!goTo(n)) openAgent(n) },
-                                    onAllClear = { pushed = null; liveFromNew = null }, inPager = true, keepKeyboard = hop.keepKeyboard,
+                                    inPager = true, keepKeyboard = hop.keepKeyboard,
                                 ) }
                             } else AgentRoute(pr, onBack = { back(pr) }, onHop = { n -> if (!goTo(n)) openAgent(n) }, onTerminal = { pushed = "terminal:" + pr.encode() }, onEnded = {})
                         },
@@ -282,7 +282,7 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
 
     // Act from the list: answer a permission without opening the agent; Reply opens the compose sheet over the list.
     var replyFor by remember { mutableStateOf<AgentRef?>(null) }
-    replyFor?.let { r -> dev.dickey.herdroid.ui.agent.ListReplySheet(r, onSent = { c.next.after(r) }, onClose = { replyFor = null }) }
+    replyFor?.let { r -> dev.dickey.herdroid.ui.agent.ListReplySheet(r, onSent = {}, onClose = { replyFor = null }) }
     // The peek sheet of a long-pressed card: last lines, ask bar, icon row; pulled all the way up it is the full terminal.
     menuFor?.let { enc -> AgentRef.decode(enc)?.let { pr ->
         dev.dickey.herdroid.ui.agent.PeekSheet(

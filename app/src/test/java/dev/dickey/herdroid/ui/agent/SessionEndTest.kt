@@ -9,22 +9,25 @@ class SessionEndTest {
     private val running = Agent("m", "t1", "build", live = true)
 
     @Test fun `a running session whose terminal finished ended`() =
-        assertEquals(true, sessionEnded(running.copy(live = false), wasLive = true, machineConnected = true, byUser = false))
+        assertEquals(true, sessionEnded(running.copy(live = false), wasLive = true, machineSynced = true, byUser = false))
 
     @Test fun `a session that vanished from a connected machine ended`() =
-        assertEquals(true, sessionEnded(null, wasLive = true, machineConnected = true, byUser = false))
+        assertEquals(true, sessionEnded(null, wasLive = true, machineSynced = true, byUser = false))
+
+    @Test fun `a row missing before the machine's snapshot has arrived is not an end (issue 71)`() =
+        assertEquals(false, sessionEnded(null, wasLive = true, machineSynced = false, byUser = false))
 
     @Test fun `a row missing only because the link is down is not an end`() =
-        assertEquals(false, sessionEnded(null, wasLive = true, machineConnected = false, byUser = false))
+        assertEquals(false, sessionEnded(null, wasLive = true, machineSynced = false, byUser = false))
 
     @Test fun `opening an already finished session does not close it`() =
-        assertEquals(false, sessionEnded(running.copy(live = false), wasLive = false, machineConnected = true, byUser = false))
+        assertEquals(false, sessionEnded(running.copy(live = false), wasLive = false, machineSynced = true, byUser = false))
 
     @Test fun `ending it yourself says nothing`() =
-        assertEquals(false, sessionEnded(null, wasLive = true, machineConnected = true, byUser = true))
+        assertEquals(false, sessionEnded(null, wasLive = true, machineSynced = true, byUser = true))
 
     @Test fun `still running is not an end`() =
-        assertEquals(false, sessionEnded(running, wasLive = true, machineConnected = true, byUser = false))
+        assertEquals(false, sessionEnded(running, wasLive = true, machineSynced = true, byUser = false))
 
     @Test fun `the message names the session and a non-zero exit code only`() {
         assertEquals("build ended", endedMessage("build", null))

@@ -62,7 +62,7 @@ fun AgentRoute(ref: AgentRef, onBack: () -> Unit, onTerminal: () -> Unit = {}, o
     }
 
     // The reply (draft, send, guard) is shared with the compose sheet and the live terminal.
-    val reply = rememberReplyState(ref, actions, { row?.agent?.state == AgentState.Blocked }, afterSend = { refresh(); c.next.after(ref) })
+    val reply = rememberReplyState(ref, actions, { row?.agent?.state == AgentState.Blocked }, afterSend = { refresh() })
     var composing by rememberSaveable(ref) { mutableStateOf(false) }
     if (composing) ComposeSheet(row?.agent?.name ?: "Reply", reply, connected, onClose = { composing = false })
 
@@ -89,6 +89,6 @@ fun AgentRoute(ref: AgentRef, onBack: () -> Unit, onTerminal: () -> Unit = {}, o
             onMarkUnread = { row?.agent?.let(Seen::unreadTarget)?.let { t -> act({ actions.setSeen(t) }) } },
             onEnd = { stage = SessionStage.End },
         ),
-        pill = { NextPill(c.next, onHop, onAllClear = onBack) },
+        pill = { NextPill(c.next, onHop) },
     )
 }

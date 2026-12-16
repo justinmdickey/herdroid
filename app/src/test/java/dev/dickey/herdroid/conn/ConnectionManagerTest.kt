@@ -101,6 +101,19 @@ class ConnectionManagerTest {
         assertEquals(1, reads)
     }
 
+    @Test fun `a machine is not synced from the moment a reconnect starts until its snapshot arrives`() = runTest {
+        var attempts = 0
+        val first = ScriptedBackend("m1", listOf(agent), LinkLost("dropped"))
+        val second = ScriptedBackend("m1", listOf(agent), null, ready0 = false)
+        val cm = ConnectionManager(backgroundScope, store(), { if (++attempts == 1) first else second })
+        cm.start(); runCurrent()
+        assertEquals(true, cm.status.value["m1"]!!.let { it.state == LinkState.Reconnecting && !it.synced })
+        advanceTimeBy(1_100); runCurrent()
+        assertEquals(false, cm.status.value["m1"]!!.synced)   // connected, snapshot not here yet
+        second.readyFlow.value = true; runCurrent()
+        assertEquals(true, cm.status.value["m1"]!!.synced)
+    }
+
     @Test fun `a hidden row is off the list at once and comes back when restored`() = runTest {
         val st = store()
         val cm = ConnectionManager(backgroundScope, st, { ScriptedBackend("m1", listOf(agent), null) })

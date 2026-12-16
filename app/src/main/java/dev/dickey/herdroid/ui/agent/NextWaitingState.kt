@@ -61,7 +61,7 @@ sealed interface NextOffer {
 fun nextText(row: AgentRow): String = "Next: " + Format.displayName(row.agent) + " · " + Format.stateLabel(row.agent).replaceFirstChar { it.lowercase() }
 
 /**
- * After Approve, Deny or Send on any agent: offers the next one that needs you for [SHOW_MS], or "All clear". One per app, so the
+ * After Approve or Deny on any agent: offers the next one that needs you for [SHOW_MS], or "All clear". One per app, so the
  * pill follows you from a pushed screen back to the list. [rows] reads the live list.
  */
 @Stable
@@ -89,17 +89,16 @@ class NextWaitingState(private val scope: CoroutineScope, private val rows: () -
 }
 
 /**
- * The pill above the composer. Tap it, or swipe it sideways, to hop to the agent; "All clear" plays a soft tick and, where
- * [onAllClear] is given (a pushed screen), returns to the list.
+ * The pill above the composer. Tap it, or swipe it sideways, to hop to the agent; "All clear" only plays a soft tick: it never
+ * navigates (a pushed screen stays where it is). Send never raises the pill; only Approve and Deny do.
  */
 @Composable
-fun NextPill(state: NextWaitingState, onHop: (AgentRef) -> Unit, modifier: Modifier = Modifier, onAllClear: (() -> Unit)? = null) {
+fun NextPill(state: NextWaitingState, onHop: (AgentRef) -> Unit, modifier: Modifier = Modifier) {
     val o = state.offer
     val haptic = LocalHapticFeedback.current
     LaunchedEffect(o?.id) {
         if (o is NextOffer.AllClear) {
             if (state.takeHaptic(o)) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            if (onAllClear != null) { delay(900); if (state.offer?.id == o.id) onAllClear() }
         }
     }
     // Keep the last content while sliding out.

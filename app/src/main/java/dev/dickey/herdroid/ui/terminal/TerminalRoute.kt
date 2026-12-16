@@ -42,7 +42,7 @@ private const val CTRL = 4 // libvterm's VTERM_MOD_CTRL
 
 /** The full-screen live terminal of one agent: attaches at the view's cell size and keeps it in step. */
 @Composable
-fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)? = null, onHop: (AgentRef, Boolean) -> Unit = { _, _ -> }, focusComposer: Boolean = false, onEnded: (String) -> Unit = {}, onNext: (AgentRef) -> Unit = {}, onAllClear: () -> Unit = {}, inPager: Boolean = false, keepKeyboard: () -> Boolean = { false }) {
+fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)? = null, onHop: (AgentRef, Boolean) -> Unit = { _, _ -> }, focusComposer: Boolean = false, onEnded: (String) -> Unit = {}, onNext: (AgentRef) -> Unit = {}, inPager: Boolean = false, keepKeyboard: () -> Boolean = { false }) {
     dev.dickey.herdroid.ui.agent.LeaveWhenSessionEnds(ref, onEnded)
     val c = LocalContainer.current
     val hopping = remember { booleanArrayOf(false) }
@@ -65,7 +65,7 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)
     val canView = c.connections.backend(ref.machineId)?.canView(ref.agentId) == true
     val scrollHandle = rememberTerminalScrollHandle()
     // The reply is shared with the agent screen: one draft per agent, one send path (terminal.send / pane.send_input) and its guard.
-    val reply = dev.dickey.herdroid.ui.agent.rememberReplyState(ref, actions, { row?.agent?.state == dev.dickey.herdroid.backend.AgentState.Blocked }, afterSend = { c.next.after(ref) })
+    val reply = dev.dickey.herdroid.ui.agent.rememberReplyState(ref, actions, { row?.agent?.state == dev.dickey.herdroid.backend.AgentState.Blocked })
     var composing by rememberSaveable(ref) { mutableStateOf(false) }
     // The slash picker: only for programs that take slash commands, and only while "/word" is being typed.
     val slashProgram = row?.agent?.programKind
@@ -176,7 +176,7 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)
                 onPickSlash = { reply.onDraft(dev.dickey.herdroid.backend.SlashCommands.insert(it)) },
             ),
         ),
-        pill = { dev.dickey.herdroid.ui.agent.NextPill(c.next, onNext, onAllClear = onAllClear) },
+        pill = { dev.dickey.herdroid.ui.agent.NextPill(c.next, onNext) },
     ) {
         // Pinching inside the view zooms for this visit; A- / A+ above is the saved setting.
         key(fontSp, fontId) {

@@ -145,7 +145,7 @@ fun SessionPager(
     val candidates = order.filter { r ->
         r !in goneSet && r in seenLive && run {
             val a = rows.firstOrNull { it.ref == r }?.agent
-            c.connections.isHidden(r) || sessionEnded(a, true, status[r.machineId]?.state == LinkState.Connected, false)
+            c.connections.isHidden(r) || sessionEnded(a, true, status[r.machineId]?.let { it.state == LinkState.Connected && it.synced } == true, false)
         }
     }
     val pages = order.filter { it !in goneSet && it !in candidates }
@@ -156,13 +156,16 @@ fun SessionPager(
     var shownBefore by remember(start) { mutableStateOf(order) }
     LaunchedEffect(candidates.toSet()) {
         if (candidates.isEmpty()) return@LaunchedEffect
+        // A row that is simply absent must stay absent for a moment (cancelled if it comes back); it is never remembered as gone.
+        val absent = candidates.filter { r -> rows.none { it.ref == r } && !c.connections.isHidden(r) }
+        if (absent.isNotEmpty()) delay(dev.dickey.herdroid.ui.agent.MISSING_GRACE_MS)
         val cur = shownBefore.getOrNull(state.currentPage.coerceAtMost(shownBefore.lastIndex))
         candidates.forEach { r ->
             if (r == cur && !c.connections.isHidden(r)) sayOnList(context, endedMessage(lastSeen[r]?.name ?: "Session", rows.firstOrNull { it.ref == r }?.agent?.exitCode ?: lastSeen[r]?.exitCode))
         }
-        goneSet = goneSet + candidates
+        goneSet = goneSet + candidates.filter { it !in absent }   // missing never makes "gone" permanent: if it returns, its page returns
     }
-    LaunchedEffect(pages) { shownBefore = pages; if (pages.isEmpty()) onEmpty() }
+    LaunchedEffect(pages) { shownBefore = pages; if (pages.isEmpty()) { delay(dev.dickey.herdroid.ui.agent.MISSING_GRACE_MS); onEmpty() } }
     if (pages.isEmpty()) return
 
     BackHandler { onBack(current ?: pages.first()) }

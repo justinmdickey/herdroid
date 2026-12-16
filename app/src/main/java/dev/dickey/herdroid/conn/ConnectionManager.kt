@@ -44,6 +44,8 @@ data class MachineStatus(
     /** Which Herdr the machine turned out to run (detected or chosen); null until first connected. */
     val kind: BackendKind? = null,
     val agents: List<Agent> = emptyList(),
+    /** True once the current connection's first snapshot has replaced [agents]; false from the moment a (re)connect starts. Until then a missing agent is not known to be gone. */
+    val synced: Boolean = false,
     /** For [LinkState.NeedsTrust] and [LinkState.KeyChanged]: what the host showed. */
     val fingerprint: String = "",
     val offeredHostKey: String = "",
@@ -237,15 +239,15 @@ class ConnectionManager(
         val kick = kickChannel(m.id)
         while (true) {
             var upAt: Long? = null
-            set(m.id) { it.copy(state = if (it.agents.isEmpty() && attempt == 0) LinkState.Connecting else LinkState.Reconnecting, detail = "") }
+            set(m.id) { it.copy(state = if (it.agents.isEmpty() && attempt == 0) LinkState.Connecting else LinkState.Reconnecting, detail = "", synced = false) }
             var backend: HerdrBackend? = null
             try {
                 val b = factory.create(m)
                 backend = b
                 val feeder = scope.launch(start = CoroutineStart.UNDISPATCHED) {
                     // An empty list before the first snapshot means "not known yet": keep the last agents rather than blank the inbox.
-                    launch(start = CoroutineStart.UNDISPATCHED) { b.agents.collect { a -> if (b.ready.value) set(m.id) { it.copy(agents = a) } } }
-                    launch(start = CoroutineStart.UNDISPATCHED) { b.ready.collect { r -> if (r) { val a = b.agents.value; set(m.id) { it.copy(agents = a) } } } }
+                    launch(start = CoroutineStart.UNDISPATCHED) { b.agents.collect { a -> if (b.ready.value) set(m.id) { it.copy(agents = a, synced = true) } } }
+                    launch(start = CoroutineStart.UNDISPATCHED) { b.ready.collect { r -> if (r) { val a = b.agents.value; set(m.id) { it.copy(agents = a, synced = true) } } } }
                     launch(start = CoroutineStart.UNDISPATCHED) { b.latencyMs.collect { l -> set(m.id) { it.copy(latencyMs = l) } } }
                     // Actions (notification buttons, screens) may only use the backend once it holds a snapshot: before that its rows are stale.
                     launch(start = CoroutineStart.UNDISPATCHED) { combine(b.serverInfo, b.ready) { i, r -> i != null && r }.collect { ok -> if (ok) synchronized(live) { live[m.id] = b } } }
@@ -265,13 +267,13 @@ class ConnectionManager(
                     set(m.id) { it.copy(state = LinkState.AuthFailed, detail = e.message.orEmpty()) }; return
                 }
                 stats.dropped(m.id, "sign-in dropped")
-                set(m.id) { it.copy(state = LinkState.Reconnecting, detail = "Sign-in dropped, retrying", latencyMs = null) }
+                set(m.id) { it.copy(state = LinkState.Reconnecting, detail = "Sign-in dropped, retrying", latencyMs = null, synced = false) }
             } catch (e: Unsupported) {
                 set(m.id) { it.copy(state = LinkState.Failed, detail = e.message.orEmpty()) }; return
             } catch (e: Exception) {
                 val why = (e as? LinkLost)?.message ?: (e as? RpcFailure)?.message ?: e.message.orEmpty()
                 stats.dropped(m.id, why)
-                set(m.id) { it.copy(state = LinkState.Reconnecting, detail = why, latencyMs = null) }
+                set(m.id) { it.copy(state = LinkState.Reconnecting, detail = why, latencyMs = null, synced = false) }
             } finally {
                 synchronized(live) { if (live[m.id] === backend) live.remove(m.id) }
                 runCatching { backend?.close() }

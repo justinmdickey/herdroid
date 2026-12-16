@@ -55,4 +55,18 @@ class NextWaitingTest {
         assertTrue(s.takeHaptic(s.offer!!)); assertTrue(!s.takeHaptic(s.offer!!))
         advanceTimeBy(1_000); testScheduler.runCurrent(); assertNull(s.offer)
     }
+
+    private fun src(path: String) = java.io.File("src/main/java/dev/dickey/herdroid/$path").takeIf { it.exists() } ?: java.io.File("app/src/main/java/dev/dickey/herdroid/$path")
+
+    @Test fun `sending a message never raises the pill and All clear never navigates (issue 71)`() {
+        // Send paths: the reply state of the agent screen, the terminal and the list sheet must not call next.after.
+        for (f in listOf("ui/agent/AgentRoute.kt", "ui/terminal/TerminalRoute.kt", "ui/shell/HerdroidRoot.kt")) {
+            val afterSend = Regex("""afterSend\s*=\s*\{[^}]*\}|ListReplySheet\([^\n]*""").findAll(src(f).readText()).map { it.value }.toList()
+            assertTrue("$f: send must not call next.after: $afterSend", afterSend.none { it.contains("next.after") })
+        }
+        // The pill has no navigation hook at all.
+        val params = Class.forName("dev.dickey.herdroid.ui.agent.NextWaitingStateKt").methods.filter { it.name == "NextPill" }.flatMap { it.parameters.map { p -> p.name } }
+        assertTrue(params.none { it.contains("AllClear", ignoreCase = true) })
+        assertTrue(!src("ui/agent/NextWaitingState.kt").readText().contains("onAllClear()"))
+    }
 }
