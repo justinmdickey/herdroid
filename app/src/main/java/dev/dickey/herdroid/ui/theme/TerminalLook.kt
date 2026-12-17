@@ -16,8 +16,6 @@ package dev.dickey.herdroid.ui.theme
 enum class TerminalLook(
     val id: String,
     val label: String,
-    /** Where the colours come from, named in the licences and in the report. */
-    val source: String,
     /** ANSI 0-7, then bright 8-15. */
     val ansi: IntArray,
     val foreground: Int,
@@ -30,10 +28,10 @@ enum class TerminalLook(
     val cursor: Int,
 ) {
     /** The app's own colours, unchanged: OLED black, grey text, the One Dark palette. */
-    APP("app", "App theme", "Herdroid",
+    APP("app", "App theme",
         TerminalPalette.ANSI, TerminalPalette.FOREGROUND, TerminalPalette.BACKGROUND, TerminalPalette.SELECTION, TerminalPalette.FOREGROUND),
 
-    GruvboxDark("gruvbox-dark", "Gruvbox Dark", "morhetz/gruvbox",
+    GruvboxDark("gruvbox-dark", "Gruvbox Dark",
         intArrayOf(
             0xFF282828.toInt(), 0xFFCC241D.toInt(), 0xFF98971A.toInt(), 0xFFD79921.toInt(),
             0xFF458588.toInt(), 0xFFB16286.toInt(), 0xFF689D6A.toInt(), 0xFFA89984.toInt(),
@@ -42,7 +40,7 @@ enum class TerminalLook(
         ),
         0xFFEBDBB2.toInt(), 0xFF282828.toInt(), 0xFF504945.toInt(), 0xFFEBDBB2.toInt()),
 
-    CatppuccinMocha("catppuccin-mocha", "Catppuccin Mocha", "catppuccin/catppuccin",
+    CatppuccinMocha("catppuccin-mocha", "Catppuccin Mocha",
         intArrayOf(
             0xFF45475A.toInt(), 0xFFF38BA8.toInt(), 0xFFA6E3A1.toInt(), 0xFFF9E2AF.toInt(),
             0xFF89B4FA.toInt(), 0xFFF5C2E7.toInt(), 0xFF94E2D5.toInt(), 0xFFBAC2DE.toInt(),
@@ -51,7 +49,7 @@ enum class TerminalLook(
         ),
         0xFFCDD6F4.toInt(), 0xFF1E1E2E.toInt(), 0xFF585B70.toInt(), 0xFFF5E0DC.toInt()),
 
-    Nord("nord", "Nord", "arctic/nord",
+    Nord("nord", "Nord",
         intArrayOf(
             0xFF3B4252.toInt(), 0xFFBF616A.toInt(), 0xFFA3BE8C.toInt(), 0xFFEBCB8B.toInt(),
             0xFF81A1C1.toInt(), 0xFFB48EAD.toInt(), 0xFF88C0D0.toInt(), 0xFFE5E9F0.toInt(),
@@ -61,7 +59,7 @@ enum class TerminalLook(
         0xFFD8DEE9.toInt(), 0xFF2E3440.toInt(), 0xFF434C5E.toInt(), 0xFFD8DEE9.toInt()),
 
     /** The one light palette: base3 as the ground, so the base ladder and the accent hues carry the colours. */
-    SolarizedLight("solarized-light", "Solarized Light", "Ethan Schoonover's Solarized",
+    SolarizedLight("solarized-light", "Solarized Light",
         intArrayOf(
             0xFFEEE8D5.toInt(), 0xFFDC322F.toInt(), 0xFF859900.toInt(), 0xFFB58900.toInt(),
             0xFF268BD2.toInt(), 0xFFD33682.toInt(), 0xFF2AA198.toInt(), 0xFF073642.toInt(),
