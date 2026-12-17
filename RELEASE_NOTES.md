@@ -1,9 +1,10 @@
 # Release notes
 
-## Unreleased
+## 0.34.0
 
 - Keep a terminal after a restart, from its menu.
 - Clear all finished terminals with one button.
+- See the branch, changes and connection speed right above the reply box.
 
 ## 0.33.0
 

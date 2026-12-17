@@ -1,9 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.34.0
 
 - Keep after restart: a new entry in the menu of an agent and of the live terminal, with a check mark when it is on. A kept terminal comes back as a shell after a crash or a restart of the machine. herdr-core only.
 - Clear finished: with finished terminals shown, the Other terminals group has one button that removes the finished ones. It asks first with the number, and a running terminal is never removed.
+- Status line above the reply box: the branch, the number of changed files, +N -N and the time to the machine in ms, for the folder the agent works in. It is asked again about every 15 seconds while the screen is open, and a tap opens Changes. A folder without git shows nothing. The numbers moved here from the Changes link at the top.
+- A checkout without a branch shows its short commit, such as "detached at 1a2b3c4".
+- "Changes" at the top of an agent no longer breaks into two lines with large text.
+- Not tried on a real phone.
 
 ## 0.33.0
 
