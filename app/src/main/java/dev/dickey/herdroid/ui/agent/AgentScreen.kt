@@ -33,6 +33,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -90,6 +92,8 @@ data class AgentUi(
     val showChat: Boolean = true,
     /** A transcript was found but its format was not understood: say so once, show the screen. */
     val chatDegraded: Boolean = false,
+    /** The chat is still being read (or the choice between chat and screen is): neither shows yet. */
+    val chatLoading: Boolean = false,
     val zone: java.time.ZoneId = java.time.ZoneId.systemDefault(),
     /** The slash commands matching what is typed; empty = no picker. */
     val slash: List<dev.dickey.herdroid.backend.SlashCommand> = emptyList(),
@@ -118,15 +122,25 @@ class AgentCallbacks(
     val reply: ComposerCallbacks = ComposerCallbacks(),
 )
 
+/** A small grey spinner, and only once it takes a moment: most chats are there before that. */
+@Composable
+private fun ChatLoading(modifier: Modifier) {
+    var slow by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { kotlinx.coroutines.delay(400); slow = true }
+    Box(modifier.semantics { contentDescription = "Loading chat" }, contentAlignment = Alignment.Center) {
+        if (slow) androidx.compose.material3.CircularProgressIndicator(Modifier.size(20.dp), color = TextMuted, strokeWidth = 2.dp)
+    }
+}
+
 @Composable
 fun AgentContent(ui: AgentUi, cb: AgentCallbacks, pill: @Composable () -> Unit = {}) {
     val row = ui.row
-    val chatOn = ui.chat != null && ui.showChat
+    val chatOn = ui.chatLoading || ui.chat != null && ui.showChat
     val working = row?.agent?.state == AgentState.Working
     Column(Modifier.fillMaxSize()) {
         var menu by remember { mutableStateOf(false) }
         ScreenHeader(row?.agent?.let { Format.displayName(it) } ?: "Agent", row?.machineName, onBack = cb.onBack, leading = row?.let { r -> { AgentLogo(r.agent, size = 36.dp) } }) {
-            if (ui.chat != null) IconAction(if (chatOn) HerdroidIcons.Text else HerdroidIcons.Chat, if (chatOn) "Screen text" else "Chat", onClick = cb.onToggleChat)
+            if (ui.chat != null || ui.chatLoading) IconAction(if (chatOn) HerdroidIcons.Text else HerdroidIcons.Chat, if (chatOn) "Screen text" else "Chat", onClick = cb.onToggleChat)
             if (SHOW_LIVE_TERMINAL && ui.canTerminal) IconAction(HerdroidIcons.Terminal, "Live terminal", enabled = ui.connected, onClick = cb.onLiveTerminal)
             Box {
                 IconAction(HerdroidIcons.More, "More") { menu = true }
@@ -162,7 +176,8 @@ fun AgentContent(ui: AgentUi, cb: AgentCallbacks, pill: @Composable () -> Unit =
             Text("This agent is gone.", color = TextSecondary, fontSize = 14.sp, modifier = Modifier.padding(16.dp))
         }
         if (ui.chatDegraded && !chatOn) Text("Chat unavailable, showing the screen", color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp))
-        if (chatOn && ui.chat != null) dev.dickey.herdroid.ui.agent.chat.ChatPane(ui.chat, row?.agent, ui.nowMs, Modifier.weight(1f).fillMaxWidth(), ui.zone, ui.pending)
+        if (ui.chatLoading) ChatLoading(Modifier.weight(1f).fillMaxWidth())
+        else if (chatOn && ui.chat != null) dev.dickey.herdroid.ui.agent.chat.ChatPane(ui.chat, row?.agent, ui.nowMs, Modifier.weight(1f).fillMaxWidth(), ui.zone, ui.pending)
         else FittedScreen(ui.screen, Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp))
         if (!ui.connected) dev.dickey.herdroid.ui.components.OfflineStrip()
         val permission = row?.agent?.let { it.state == AgentState.Blocked && it.kind == BlockedKind.Permission } == true

@@ -132,6 +132,13 @@ class ChatShotTest {
         shot("chat-long-draft", loads = true) { AgentContent(ui(agent(AgentState.Working, task = "Editing Tax.kt"), short).copy(draft = "Also check:\n- refunds\n- credit notes\n- the yearly export\nThen run all tests."), withReplyButtons()) }
     }
 
+    @Test fun chatLoading() { with(rule) {
+        shot("chat-loading") { AgentContent(ui(agent(AgentState.Working, task = "Editing Tax.kt"), null, screen = "plain screen text").copy(chatLoading = true), withReplyButtons()) }
+        onNodeWithContentDescription("Loading chat").assertExists()
+        onNodeWithText("plain screen text", substring = true).assertDoesNotExist()
+        onNodeWithContentDescription("Screen text").assertExists()   // you need not wait for it
+    } }
+
     @Test fun fallbackShowsTheScreen() = with(rule) {
         shot("chat-fallback", loads = true) { AgentContent(ui(agent(AgentState.Working, task = "Editing"), null, screen = "● Editing build config\n\n  Bash(ls)\n", degraded = true), withReplyButtons()) }
     }
