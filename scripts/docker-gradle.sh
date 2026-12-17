@@ -22,7 +22,8 @@ if command -v flock >/dev/null; then
   exec 9>"${TMPDIR:-/tmp}/docker-gradle-$(id -u).lock"
   flock -n 9 || { echo "waiting for another build to finish"; flock 9; }
 fi
+# Java takes user.home from /etc/passwd, not HOME: without the override ~/.m2 (Robolectric's Android jars) and ~/.android (debug key) are lost.
 exec docker run --rm --init --memory="${MEM:-8g}" --cpus="${CPUS:-8}" --user "$OWNER" \
-  -e HOME=/home/builder -e GRADLE_USER_HOME=/home/builder/.gradle -v "$VOLUME":/home/builder -v "$PWD":/work -w /work "$IMAGE" \
+  -e HOME=/home/builder -e GRADLE_USER_HOME=/home/builder/.gradle -e JAVA_TOOL_OPTIONS=-Duser.home=/home/builder -v "$VOLUME":/home/builder -v "$PWD":/work -w /work "$IMAGE" \
   ./gradlew -Dorg.gradle.jvmargs='-Xmx4g -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8' \
   -Dorg.gradle.workers.max=4 -Dorg.gradle.parallel=true -Dorg.gradle.caching=true "$@"
