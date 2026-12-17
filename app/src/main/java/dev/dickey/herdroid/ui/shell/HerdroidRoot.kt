@@ -106,9 +106,9 @@ internal fun KeptForm(holder: SaveableStateHolder, route: String, content: @Comp
 private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () -> Unit) {
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
-    // Back in the app (after installing a key on a machine, say): try the machines that refused the sign-in once more.
+    // Back in the app (after installing a key on a machine, say): try every machine that is down once, and check the others.
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(lifecycle) { lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) { c.connections.retryAuthFailed(); c.connections.nudge(); c.connections.probeConnected() } }
+    LaunchedEffect(lifecycle) { lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) { c.connections.opened() } }
     var tab by rememberSaveable { mutableStateOf(Tab.Spaces) }
     // Pushed screen, saved as text: "agent:<ref>", "machine:<id>", "machine:new", "key". Null = a tab.
     var pushed by rememberSaveable { mutableStateOf<String?>(null) }
