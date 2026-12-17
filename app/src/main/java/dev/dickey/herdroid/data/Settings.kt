@@ -58,6 +58,25 @@ class Settings(private val kv: KeyValueStore) {
 
     suspend fun setQuickTerminal(list: List<QuickKey>) = kv.put(QUICK_TERMINAL, QuickKeys.encode(list))
 
+    private val quickLock = kotlinx.coroutines.sync.Mutex()
+
+    /**
+     * [change] on the list the settings hold, under a lock: two fast taps each see the last result, never the list the screen showed.
+     * [fallback] is what an unsaved list reads as (the default of today).
+     */
+    private suspend fun editQuick(slot: String, fallback: List<QuickKey>, change: (List<QuickKey>) -> List<QuickKey>) = quickLock.withLock {
+        kv.put(slot, QuickKeys.encode(change(QuickKeys.decode(kv.get(slot), fallback))))
+    }
+
+    suspend fun editQuickScreen(change: (List<QuickKey>) -> List<QuickKey>) = editQuick(QUICK_SCREEN, QuickKeys.DEFAULT_SCREEN, change)
+
+    suspend fun editQuickTerminal(change: (List<QuickKey>) -> List<QuickKey>) = editQuick(QUICK_TERMINAL, QuickKeys.DEFAULT_TERMINAL, change)
+
+    /** Reset: the saved value goes away, the default shows. */
+    suspend fun clearQuickScreen() = kv.put(QUICK_SCREEN, null)
+
+    suspend fun clearQuickTerminal() = kv.put(QUICK_TERMINAL, null)
+
     /** The one-time note that taking control resizes the session on the desktop too. */
     val resizeNoticeSeen: Flow<Boolean> = kv.flow(RESIZE_NOTICE).map { it == "1" }
 

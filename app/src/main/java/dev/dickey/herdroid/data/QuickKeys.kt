@@ -30,6 +30,9 @@ object QuickKeys {
     const val MOD_ALT = 2
     const val MOD_CTRL = 4
 
+    /** A snippet chip shows at most this many characters, then an ellipsis; the screen reader still gets the whole text. */
+    const val MAX_SNIPPET_LABEL = 16
+
     /** The named keys, spelled the way the Herdr servers spell them (see [wire]). */
     val NAMED = listOf("esc", "tab", "enter", "up", "down", "left", "right", "home", "end", "pageup", "pagedown", "backspace", "delete", "space")
 
@@ -42,7 +45,8 @@ object QuickKeys {
         QuickKey.Key("1"), QuickKey.Key("2"), QuickKey.Key("3"), QuickKey.Key("enter"),
     )
 
-    /** What the key is called on screen: "Ctrl+C", "Shift+Tab", "Esc", the arrows as glyphs, a snippet as its text. */
+    /** What the key is called on screen: "Ctrl+C", "Shift+Tab", "Esc", the arrows as glyphs, a snippet as its text.
+     * A plain letter is drawn as it is saved ("a") and Shift with it as the capital ("A"), so the two can be told apart; with Ctrl or Alt the capital stays ("Ctrl+C"). */
     fun label(key: QuickKey): String = when (key) {
         QuickKey.StickyCtrl -> "Ctrl"
         QuickKey.Paste -> "Paste"
@@ -51,10 +55,15 @@ object QuickKeys {
             val base = when (key.name) {
                 "up" -> "\u2191"; "down" -> "\u2193"; "left" -> "\u2190"; "right" -> "\u2192"
                 "pageup" -> "PgUp"; "pagedown" -> "PgDn"; "backspace" -> "Bksp"; "delete" -> "Del"; "space" -> "Space"
-                else -> if (key.name.length == 1) key.name.uppercase() else key.name.replaceFirstChar { it.uppercase() }
+                else -> if (key.name.length == 1) {
+                    // No modifier: "a" or "1". Shift alone: the capital "A". Ctrl or Alt: the capital too ("Ctrl+C").
+                    if (key.mods == 0) key.name else key.name.uppercase()
+                } else key.name.replaceFirstChar { it.uppercase() }
             }
+            // Shift with a single letter is the capital itself, not "Shift+A"; Shift with a named key stays "Shift+Tab".
+            val plainLetter = key.name.length == 1
             val mods = listOfNotNull(
-                if (key.mods and MOD_SHIFT != 0) "Shift" else null,
+                if (key.mods and MOD_SHIFT != 0 && !(plainLetter && key.mods == MOD_SHIFT)) "Shift" else null,
                 if (key.mods and MOD_CTRL != 0) "Ctrl" else null,
                 if (key.mods and MOD_ALT != 0) "Alt" else null,
             ).joinToString("+")
@@ -72,11 +81,54 @@ object QuickKeys {
         if (mods.isEmpty()) k.name else "$mods+${k.name}"
     }
 
-    /** The key is one we can save and draw: a named key, or a printable single character, with known modifier bits. */
+    /** The key is one we can save and draw: a named key, or a single lowercase letter or digit, with only the three known modifier bits. */
     fun valid(key: QuickKey.Key): Boolean =
-        (key.name in NAMED || (key.name.length == 1 && key.name[0].code >= 0x20)) && key.mods and (MOD_SHIFT or MOD_ALT or MOD_CTRL or 8) == key.mods
+        (key.name in NAMED || (key.name.length == 1 && (key.name[0] in 'a'..'z' || key.name[0] in '0'..'9'))) && key.mods and 7 == key.mods
 
-    fun valid(text: QuickKey.Text): Boolean = text.value.length in 1..MAX_TEXT && text.value.none { it.code < 0x20 || it.code == 0x7F }
+    /** A snippet: not blank, no control character (C0, C1, DEL) and no line separator, so it stays one line on every screen. */
+    fun valid(text: QuickKey.Text): Boolean =
+        text.value.isNotBlank() && text.value.length in 1..MAX_TEXT && text.value.none { it.isISOControl() || it == '\u2028' || it == '\u2029' }
+
+    /** What a chip shows: the label, a snippet cut to [MAX_SNIPPET_LABEL] characters with an ellipsis. */
+    fun chipLabel(key: QuickKey): String =
+        if (key is QuickKey.Text && key.value.length > MAX_SNIPPET_LABEL) key.value.take(MAX_SNIPPET_LABEL) + "\u2026" else label(key)
+
+    /** What a chip says to a screen reader: the whole snippet, the arrows as words. */
+    fun chipSpeech(key: QuickKey): String = when (key) {
+        is QuickKey.Text -> key.value
+        is QuickKey.Key -> when (key.name) {
+            "up" -> "Up"; "down" -> "Down"; "left" -> "Left"; "right" -> "Right"
+            else -> label(key)
+        }
+        else -> label(key)
+    }
+
+    /** [list] with [entry] moved to index [to]. The list the entry is not in, or a move onto its own spot, changes nothing. */
+    fun moved(list: List<QuickKey>, entry: QuickKey, to: Int): List<QuickKey> {
+        val i = list.indexOf(entry)
+        if (i < 0 || to == i || to !in list.indices) return list
+        val l = list.toMutableList()
+        l.add(to, l.removeAt(i))
+        return l
+    }
+
+    /** [list] without [entry]; the list the entry is not in changes nothing (a fast second tap removes no second copy). */
+    fun removed(list: List<QuickKey>, entry: QuickKey): List<QuickKey> {
+        val i = list.indexOf(entry)
+        return if (i < 0) list else list.toMutableList().also { it.removeAt(i) }
+    }
+
+    /** [list] with [key] appended; a full list changes nothing. */
+    fun added(list: List<QuickKey>, key: QuickKey): List<QuickKey> = if (list.size < MAX_ENTRIES) list + key else list
+
+    /** The draft with [snippet] appended, on its own space when it would glue to the last word. The reply box only knows its cursor
+     * inside itself and puts it after the end when the draft changes from outside (as dictation and attachments do), so a snippet lands at the end. */
+    fun insertSnippet(draft: String, snippet: String): String = when {
+        snippet.isEmpty() -> draft
+        draft.isEmpty() -> snippet
+        draft.last().isWhitespace() -> draft + snippet
+        else -> "$draft $snippet"
+    }
 
     fun encode(list: List<QuickKey>): String = list.take(MAX_ENTRIES).joinToString("\n") {
         when (it) {
