@@ -3,6 +3,8 @@ package dev.dickey.herdroid.backend.core
 import dev.dickey.herdroid.backend.AgentState
 import dev.dickey.herdroid.backend.LinkLost
 import dev.dickey.herdroid.backend.SendResult
+import dev.dickey.herdroid.data.QuickKey
+import dev.dickey.herdroid.data.QuickKeys
 import dev.dickey.herdroid.backend.NotRunnable
 import dev.dickey.herdroid.backend.NewSessionForm
 import dev.dickey.herdroid.backend.RpcFailure
@@ -137,6 +139,14 @@ class CoreBackendTest {
     }
 
     private fun keysSent(r: Rig) = r.server.calls.filter { it.first == "terminal.keys" }.map { c -> c.second["keys"]!!.jsonArray.map { it.jsonPrimitive.content } }
+
+    @Test fun `a quick key goes to terminal keys spelled as it is saved`() = runTest {
+        val r = Rig(this); r.server.add(Fixtures.working("t1")); r.start()
+        val d = async {
+            r.backend.sendKeys("t1", listOf(QuickKeys.wire(QuickKey.Key("tab", QuickKeys.MOD_SHIFT))!!))
+        }; runCurrent(); d.await()
+        assertEquals(listOf(listOf("shift+tab")), keysSent(r))
+    }
 
     @Test fun `approve on Claude's folder-trust screen walks the menu, deny presses Enter on No`() = runTest {
         val r = Rig(this); r.server.add(Fixtures.blocked("t2")); r.start()

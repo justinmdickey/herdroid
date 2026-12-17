@@ -8,6 +8,8 @@ import dev.dickey.herdroid.backend.RpcFailure
 import dev.dickey.herdroid.backend.SendResult
 import dev.dickey.herdroid.backend.StartSpec
 import dev.dickey.herdroid.backend.StartWhat
+import dev.dickey.herdroid.data.QuickKey
+import dev.dickey.herdroid.data.QuickKeys
 import dev.dickey.herdroid.backend.Unsupported
 import dev.dickey.herdroid.testing.FakePane
 import dev.dickey.herdroid.testing.FakeTuiServer
@@ -137,6 +139,14 @@ class TuiBackendTest {
 
     private fun fixture(n: String) = javaClass.classLoader!!.getResource("screens/$n.txt")!!.readText()
     private fun sentKeys(r: Rig) = r.server.sent("pane.send_keys").map { it["keys"]!!.jsonArray.map { k -> k.jsonPrimitive.content } }
+
+    @Test fun `a quick key goes to pane send keys spelled as it is saved`() = runTest {
+        val r = Rig(this)
+        r.pane(FakePane("w1:p1", "working"))
+        r.settle()
+        r.backend.sendKeys("w1:p1", listOf(QuickKeys.wire(QuickKey.Key("tab", QuickKeys.MOD_SHIFT))!!))
+        assertEquals(listOf(listOf("shift+tab")), sentKeys(r))
+    }
 
     @Test fun `Claude's folder-trust screen is a permission and is answered by walking the menu`() = runTest {
         val r = Rig(this)

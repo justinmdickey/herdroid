@@ -2,6 +2,7 @@ package dev.dickey.herdroid.ui.agent
 
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,6 +31,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.dickey.herdroid.data.QuickKey
+import dev.dickey.herdroid.data.QuickKeys
 import dev.dickey.herdroid.ui.components.KeyChip
 import dev.dickey.herdroid.ui.theme.AccentText
 import dev.dickey.herdroid.ui.theme.TextMuted
@@ -38,29 +42,36 @@ import dev.dickey.herdroid.ui.theme.Track
 
 /**
  * One calm row under the screen. 1/2/3 appear only while a numbered prompt is on screen, the arrows are one d-pad control and
- * Enter is the only full-size key; Esc, Ctrl+C and Tab sit behind "Keys". Approve and Deny (above it) and the Reply box stay the main ways in.
+ * Enter is the only full-size key; those stay automatic. The keys behind "Keys" are the person's saved quick keys (Settings):
+ * a key goes out through [onKey], a snippet goes into the reply box through [onInsert] and is never sent by itself.
  */
 @Composable
-fun QuickKeyPanel(digits: List<String>, enabled: Boolean, onKey: (String) -> Unit) {
+fun QuickKeyPanel(digits: List<String>, enabled: Boolean, onKey: (String) -> Unit, keys: List<QuickKey> = QuickKeys.DEFAULT_SCREEN, onInsert: (String) -> Unit = {}) {
     var more by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             digits.forEach { d -> KeyChip(d, enabled = enabled) { onKey(d) } }
             DPad(enabled, onKey)
             if (digits.isEmpty()) KeyChip("Enter", enabled = enabled) { onKey("enter") }
-            Spacer(Modifier.weight(1f))
-            Text(
-                if (more) "Less" else "Keys", color = AccentText, fontSize = 13.sp, fontWeight = FontWeight.Medium,
-                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { more = !more }.padding(horizontal = 8.dp, vertical = 10.dp)
-                    .semantics { role = Role.Button; contentDescription = if (more) "Hide more keys" else "More keys" },
-            )
+            if (keys.isNotEmpty() || digits.isNotEmpty()) {
+                Spacer(Modifier.weight(1f))
+                Text(
+                    if (more) "Less" else "Keys", color = AccentText, fontSize = 13.sp, fontWeight = FontWeight.Medium,
+                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { more = !more }.padding(horizontal = 8.dp, vertical = 10.dp)
+                        .semantics { role = Role.Button; contentDescription = if (more) "Hide more keys" else "More keys" },
+                )
+            }
         }
-        if (more) {
-            Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (more && (keys.isNotEmpty() || digits.isNotEmpty())) {
+            // A long saved list or a long snippet must not run off the edge: the row scrolls sideways.
+            Row(Modifier.padding(top = 4.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (digits.isNotEmpty()) SmallKey("Enter", enabled) { onKey("enter") } // a digit usually answers a numbered prompt; Enter stays one tap away
-                SmallKey("Esc", enabled) { onKey("esc") }
-                SmallKey("Ctrl+C", enabled) { onKey("ctrl+c") }
-                SmallKey("Tab", enabled) { onKey("tab") }
+                keys.forEach { k ->
+                    when (k) {
+                        is QuickKey.Text -> SmallKey(QuickKeys.chipLabel(k), enabled, QuickKeys.chipSpeech(k)) { onInsert(k.value) }
+                        else -> QuickKeys.wire(k)?.let { SmallKey(QuickKeys.chipLabel(k), enabled, QuickKeys.chipSpeech(k)) { onKey(it) } }
+                    }
+                }
             }
         }
     }
@@ -83,10 +94,11 @@ private fun DPad(enabled: Boolean, onKey: (String) -> Unit) {
 }
 
 @Composable
-private fun SmallKey(label: String, enabled: Boolean, onClick: () -> Unit) {
+private fun SmallKey(label: String, enabled: Boolean, speech: String = label, onClick: () -> Unit) {
     Box(
         Modifier.defaultMinSize(minWidth = 40.dp, minHeight = 32.dp).clip(RoundedCornerShape(8.dp)).border(1.dp, Track, RoundedCornerShape(8.dp))
-            .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier).semantics { role = Role.Button }.padding(horizontal = 10.dp),
+            .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier)
+            .semantics { role = Role.Button; contentDescription = speech }.padding(horizontal = 10.dp),
         contentAlignment = Alignment.Center,
     ) { Text(label, color = if (enabled) TextSecondary else TextMuted, fontSize = 12.sp, maxLines = 1) }
 }

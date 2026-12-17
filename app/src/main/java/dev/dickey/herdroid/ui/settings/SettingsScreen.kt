@@ -71,9 +71,10 @@ class SettingsCallbacks(
     val onVoice: () -> Unit = {},
     val onFonts: () -> Unit = {},
     val onDiagnostics: () -> Unit = {},
+    val onQuickKeys: () -> Unit = {},
 )
 
-private enum class Page { Root, Licences, Voice, Fonts, WhatsNew }
+private enum class Page { Root, Licences, Voice, Fonts, WhatsNew, QuickKeys }
 
 /** Settings, to the suite standard: Agents, Access, Appearance, About. Everything saves at once. */
 @Composable
@@ -103,6 +104,7 @@ fun SettingsRoute(onShowKey: () -> Unit, onDiagnostics: () -> Unit = {}, onSubPa
         Page.WhatsNew -> WhatsNewRoute(BuildConfig.VERSION_NAME, incomingNote(update)) { page = Page.Root }
         Page.Voice -> VoiceSettingsRoute { page = Page.Root }
         Page.Fonts -> dev.dickey.herdroid.ui.terminal.font.TerminalFontScreen { page = Page.Root }
+        Page.QuickKeys -> QuickKeysRoute { page = Page.Root }
         Page.Root -> SettingsContent(
             SettingsUi(showAll, alerts, alertsDone, alertsDetails, viewOnly, ThemeState.mode, BuildConfig.VERSION_NAME, update, images, chatView = chat, alertMachines = machines.filter { !it.demo }.map { MachineAlerts(it.id, it.name, it.id !in off) }),
             SettingsCallbacks(
@@ -130,6 +132,7 @@ fun SettingsRoute(onShowKey: () -> Unit, onDiagnostics: () -> Unit = {}, onSubPa
                 onVoice = { page = Page.Voice },
                 onFonts = { page = Page.Fonts },
                 onDiagnostics = onDiagnostics,
+                onQuickKeys = { page = Page.QuickKeys },
             ),
         )
     }
@@ -149,6 +152,7 @@ fun SettingsContent(ui: SettingsUi, cb: SettingsCallbacks) {
             }
             SettingsSection("Terminal") {
                 OpenRow("Terminal font", onClick = cb.onFonts)
+                OpenRow("Quick keys", onClick = cb.onQuickKeys)
                 ToggleRow("Show images", ui.terminalImages, second = "Pictures a program draws, such as Claude Code. Images from before you opened the terminal do not show.", onChange = cb.onTerminalImages)
             }
             AlertSections(ui, cb)

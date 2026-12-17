@@ -48,6 +48,35 @@ class Settings(private val kv: KeyValueStore) {
 
     suspend fun setTerminalImages(on: Boolean) = kv.put(TERM_IMAGES, if (on) null else "0")
 
+    /** The agent screen's quick keys. Never saved, or saved unreadably: today's defaults. */
+    val quickScreen: Flow<List<QuickKey>> = kv.flow(QUICK_SCREEN).map { QuickKeys.decode(it, QuickKeys.DEFAULT_SCREEN) }.distinctUntilChanged()
+
+    suspend fun setQuickScreen(list: List<QuickKey>) = kv.put(QUICK_SCREEN, QuickKeys.encode(list))
+
+    /** The live terminal's extra keys, with the same rules. */
+    val quickTerminal: Flow<List<QuickKey>> = kv.flow(QUICK_TERMINAL).map { QuickKeys.decode(it, QuickKeys.DEFAULT_TERMINAL) }.distinctUntilChanged()
+
+    suspend fun setQuickTerminal(list: List<QuickKey>) = kv.put(QUICK_TERMINAL, QuickKeys.encode(list))
+
+    private val quickLock = kotlinx.coroutines.sync.Mutex()
+
+    /**
+     * [change] on the list the settings hold, under a lock: two fast taps each see the last result, never the list the screen showed.
+     * [fallback] is what an unsaved list reads as (the default of today).
+     */
+    private suspend fun editQuick(slot: String, fallback: List<QuickKey>, change: (List<QuickKey>) -> List<QuickKey>) = quickLock.withLock {
+        kv.put(slot, QuickKeys.encode(change(QuickKeys.decode(kv.get(slot), fallback))))
+    }
+
+    suspend fun editQuickScreen(change: (List<QuickKey>) -> List<QuickKey>) = editQuick(QUICK_SCREEN, QuickKeys.DEFAULT_SCREEN, change)
+
+    suspend fun editQuickTerminal(change: (List<QuickKey>) -> List<QuickKey>) = editQuick(QUICK_TERMINAL, QuickKeys.DEFAULT_TERMINAL, change)
+
+    /** Reset: the saved value goes away, the default shows. */
+    suspend fun clearQuickScreen() = kv.put(QUICK_SCREEN, null)
+
+    suspend fun clearQuickTerminal() = kv.put(QUICK_TERMINAL, null)
+
     /** The one-time note that taking control resizes the session on the desktop too. */
     val resizeNoticeSeen: Flow<Boolean> = kv.flow(RESIZE_NOTICE).map { it == "1" }
 
@@ -179,6 +208,8 @@ class Settings(private val kv: KeyValueStore) {
         const val TERM_VIEW_ONLY = "terminal_view_only"
         const val TERM_IMAGES = "terminal_images"
         const val RESIZE_NOTICE = "resize_notice_seen"
+        const val QUICK_SCREEN = "quick_screen_keys"
+        const val QUICK_TERMINAL = "quick_terminal_keys"
         const val FOLDED_HELPERS = "folded_helpers"
     }
 }

@@ -14,6 +14,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import dev.dickey.herdroid.backend.Agent
 import dev.dickey.herdroid.backend.AgentRow
+import dev.dickey.herdroid.data.QuickKeys
 import dev.dickey.herdroid.backend.AgentState
 import dev.dickey.herdroid.backend.ScreenText
 import dev.dickey.herdroid.ui.ComposeRule
@@ -79,7 +80,7 @@ class SearchScreenTest {
         rule.setContent {
             TerminalContent(
                 TerminalUi("build", "box", TermState.Live, composer = ComposerUi(), search = SearchUi()),
-                TerminalCallbacks(onKey = { other += it.label }, search = SearchCallbacks(onWords = { words += it }), composer = ComposerCallbacks(onDraft = { other += it }, onSend = { other += "send" })),
+                TerminalCallbacks(onKey = { other += QuickKeys.label(it) }, search = SearchCallbacks(onWords = { words += it }), composer = ComposerCallbacks(onDraft = { other += it }, onSend = { other += "send" })),
             ) {}
         }
         rule.onNodeWithContentDescription("Search").performTextInput("ls")

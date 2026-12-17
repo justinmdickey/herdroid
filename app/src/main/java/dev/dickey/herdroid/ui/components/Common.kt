@@ -94,13 +94,13 @@ fun ScreenHeader(title: String, subtitle: String? = null, onBack: (() -> Unit)? 
     }
 }
 
-/** A small outlined key/button: used by the quick keys row. */
+/** A small outlined key/button: used by the quick keys row. [description] is what a screen reader says; the label is what the chip draws. */
 @Composable
-fun KeyChip(label: String, modifier: Modifier = Modifier, enabled: Boolean = true, minHeight: androidx.compose.ui.unit.Dp = 40.dp, onClick: () -> Unit) {
+fun KeyChip(label: String, modifier: Modifier = Modifier, enabled: Boolean = true, description: String? = null, minHeight: androidx.compose.ui.unit.Dp = 40.dp, onClick: () -> Unit) {
     Box(
         modifier.defaultMinSize(minWidth = 44.dp, minHeight = minHeight).clip(RoundedCornerShape(10.dp)).border(1.dp, Track, RoundedCornerShape(10.dp))
             .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier)
-            .semantics { role = Role.Button }.padding(horizontal = 12.dp),
+            .semantics { role = Role.Button; if (description != null) contentDescription = description }.padding(horizontal = 12.dp),
         contentAlignment = Alignment.Center,
     ) { Text(label, color = if (enabled) TextPrimary else TextMuted, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1) }
 }

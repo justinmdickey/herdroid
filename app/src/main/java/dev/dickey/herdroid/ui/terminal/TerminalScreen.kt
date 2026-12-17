@@ -42,6 +42,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.dickey.herdroid.backend.AgentState
 import dev.dickey.herdroid.backend.BlockedKind
+import dev.dickey.herdroid.data.QuickKey
+import dev.dickey.herdroid.data.QuickKeys
 import dev.dickey.herdroid.ui.Format
 import dev.dickey.herdroid.ui.components.SolidButton
 import dev.dickey.herdroid.ui.components.asksPermission
@@ -71,8 +73,7 @@ import dev.dickey.herdroid.ui.theme.TextPrimary
 import dev.dickey.herdroid.ui.theme.TextSecondary
 import dev.dickey.herdroid.ui.theme.Track
 
-/** The extra keys under the terminal. [Ctrl] is sticky: the next key (typed or tapped here) carries it, then it clears. */
-enum class ExtraKey(val label: String) { Esc("Esc"), Tab("Tab"), Ctrl("Ctrl"), Left("←"), Down("↓"), Up("↑"), Right("→"), Paste("Paste"), One("1"), Two("2"), Three("3"), Enter("Enter") }
+/** The extra keys under the terminal. */
 
 data class TerminalUi(
     val title: String,
@@ -99,11 +100,14 @@ data class TerminalUi(
     val approval: dev.dickey.herdroid.backend.approval.Approval? = null,
     /** The open search; null = none. It takes the place of the header and of everything one types with. */
     val search: SearchUi? = null,
+    /** The extra keys row, in the person's saved order (Settings > Quick keys); the default unless the person changed it.
+     * [QuickKey.StickyCtrl] is sticky: the next key (typed or tapped here) carries it, then it clears. */
+    val keys: List<QuickKey> = QuickKeys.DEFAULT_TERMINAL,
 )
 
 class TerminalCallbacks(
     val onBack: () -> Unit = {},
-    val onKey: (ExtraKey) -> Unit = {},
+    val onKey: (QuickKey) -> Unit = {},
     val onCopy: () -> Unit = {},
     val onSmaller: () -> Unit = {},
     val onLarger: () -> Unit = {},
@@ -223,8 +227,9 @@ fun TerminalContent(ui: TerminalUi, cb: TerminalCallbacks, pill: @Composable () 
         if (ui.search != null) return@Column
         pill()
         val keyRow: @Composable () -> Unit = {
-            ExtraKey.entries.forEach { k ->
-                if (k == ExtraKey.Ctrl) CtrlChip(ui.ctrlOn) { cb.onKey(k) } else KeyChip(k.label, enabled = ui.state == TermState.Live && !ui.viewOnly, minHeight = 36.dp) { cb.onKey(k) }
+            ui.keys.forEach { k ->
+                if (k == QuickKey.StickyCtrl) CtrlChip(ui.ctrlOn) { cb.onKey(k) }
+                else KeyChip(QuickKeys.chipLabel(k), enabled = ui.state == TermState.Live && !ui.viewOnly, description = QuickKeys.chipSpeech(k), minHeight = 36.dp) { cb.onKey(k) }
             }
         }
         if (ui.composer == null) Row(
