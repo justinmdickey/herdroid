@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: New session said "No agents found here" on a machine whose `sh` is bash (Arch, Fedora, Nix) once a native agent binary such as claude or codex was installed. The probe's `head -n 1` on a binary made bash print a null-byte warning on stderr, and the SSH reader throws away the whole answer when stderr has text. The probe now silences stderr from its first command and strips NUL bytes before reading the first line.
+
 ## 0.26.0
 
 - New Spaces tab (first in the bar). Your Herdr spaces appear as cards, one per space, grouped under their machine (the machine name only shows when you have more than one). The card header is the heavy part: folder icon, name, number of agents, how many wait on you, and the branch with +N -N; the agents are plain 48 dp rows inside it. A last "No space" card holds sessions that belong to none (everything from a Herdr TUI machine lands there). A space nobody runs in yet is still listed.

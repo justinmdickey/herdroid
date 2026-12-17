@@ -42,15 +42,21 @@ data class HostProbe(
          * `§` stands for a dollar sign (so the Kotlin string stays readable). `ok` is "this file would really start": a regular
          * executable file whose `#!` interpreter exists (for `#!/usr/bin/env x`, `x` must be found on PATH). `command -v` alone says
          * yes to a script whose interpreter is gone (a moved venv, a removed node), which then dies with exit code 127 when launched.
+         *
+         * Nothing may reach stderr: the SSH channel reader treats any stderr text at the end of the output as a failed command and throws the
+         * whole answer away. Where `sh` is bash (Arch, Fedora, Nix), `§(head -n 1 <native binary>)` printed "warning: command substitution:
+         * ignored null byte in input", so a machine with a native agent (claude, codex) showed no agents at all. Hence `exec 2>/dev/null` first,
+         * and the NUL bytes are removed (`tr -d '\000'`) before the substitution sees them; `head -c 256` keeps a binary without newlines cheap.
          */
         private val SCRIPT = """
+            exec 2>/dev/null;
             T=; command -v timeout >/dev/null 2>&1 && T='timeout 5';
             LP=§(§T "§{SHELL:-sh}" -ilc 'printenv PATH' </dev/null 2>/dev/null | tail -n 1);
             [ -n "§LP" ] && PATH="§LP:§PATH";
             PATH="§HOME/.local/bin:§HOME/.npm-global/bin:§HOME/.bun/bin:§HOME/.cargo/bin:/usr/local/bin:§PATH";
             for d in "§HOME"/.nvm/versions/node/*/bin; do [ -d "§d" ] && PATH="§PATH:§d"; done;
             ok() { f=§1; [ -f "§f" ] && [ -x "§f" ] || return 1;
-              l=§(head -n 1 "§f" 2>/dev/null | tr -d '\r'); case "§l" in '#!'*) ;; *) return 0;; esac;
+              l=§(head -c 256 "§f" | head -n 1 | tr -d '\000\r'); case "§l" in '#!'*) ;; *) return 0;; esac;
               set -- §{l#??}; i=§1; shift;
               case "§i" in
                 */env) while [ §# -gt 0 ]; do case "§1" in -*|*=*) shift;; *) break;; esac; done;

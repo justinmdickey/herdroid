@@ -1,5 +1,9 @@
 # Release notes
 
+## Unreleased
+
+- Agents show up again in New session.
+
 ## 0.26.0
 
 - A new Spaces tab shows your Herdr spaces as cards with their agents inside.

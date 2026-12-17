@@ -1,5 +1,6 @@
 package dev.dickey.herdroid.backend
 
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -50,6 +51,26 @@ class HostProbeTest {
         assertEquals(java.io.File(bin, "pi").absolutePath, probe.paths["pi"])
         assertEquals(home.absolutePath, probe.home)
         assertTrue(probe.path.startsWith(home.absolutePath + "/.local/bin:") && probe.path.contains(bin.absolutePath))
+    }
+
+    /**
+     * Where `sh` is bash (Arch, Fedora, Nix) reading the first line of a native binary printed "warning: command substitution: ignored null byte
+     * in input" on stderr, and the SSH exec reader turns any stderr at the end into a failed command: every agent vanished from New session.
+     */
+    @Test fun `a native binary on a machine where sh is bash gives no stderr and is still found`() {
+        val bash = listOf("/bin/bash", "/usr/bin/bash").map(::File).firstOrNull { it.canExecute() }
+        org.junit.Assume.assumeTrue("needs bash", bash != null)
+        val (_, home, env) = fakeHost()
+        val local = File(home, ".local/bin").apply { mkdirs() }
+        File(local, "claude").apply { writeBytes(byteArrayOf(0x7f, 'E'.code.toByte(), 'L'.code.toByte(), 'F'.code.toByte(), 2, 1, 1, 0, 0, 0, 0, 0, 10, 1, 2, 3)); setExecutable(true) }
+        val shDir = File(home.parentFile, "sh-is-bash").apply { mkdirs() }
+        java.nio.file.Files.createSymbolicLink(File(shDir, "sh").toPath(), bash!!.toPath())
+        val pb = ProcessBuilder(bash.path, "-c", HostProbe.command(listOf("claude", "nope")))
+        pb.environment().clear(); pb.environment().putAll(env + ("PATH" to shDir.absolutePath + ":/usr/bin:/bin"))
+        val p = pb.start()
+        val out = p.inputStream.bufferedReader().readLines(); val err = p.errorStream.bufferedReader().readText(); p.waitFor()
+        assertEquals("stderr must stay empty", "", err)
+        assertEquals(listOf("claude"), HostProbe.parse(out).commands)
     }
 
     @Test fun `a login shell that hangs does not hang the probe past its timeout`() {
