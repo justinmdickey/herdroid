@@ -152,6 +152,8 @@ class DemoBackend(private val machineId: String, private val nowMs: () -> Long =
 
     override suspend fun fileDiff(dir: String, file: dev.dickey.herdroid.backend.ChangedFile) = DemoChanges.diff(dir, file)
 
+    override suspend fun files(dir: String, path: String) = DemoFiles.open(dir, path)
+
     override suspend fun vitals() = dev.dickey.herdroid.backend.Vitals(cpu = 23, mem = if (machineId == "demo-b") 91 else 54, disk = 62, load = 0.84)
 
     override suspend fun probeHost() = HostProbe("/home/demo", listOf("claude", "pi"))

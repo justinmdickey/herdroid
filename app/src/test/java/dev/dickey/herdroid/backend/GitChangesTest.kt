@@ -470,6 +470,22 @@ class GitChangesTest {
         }
     }
 
+    @Test fun `a program in the repository never runs, whatever is in PATH`() {
+        write("a.txt", "1\n"); commit(); write("a.txt", "2\n"); write("n.txt", "n\n")
+        for (d in listOf("", "bin/")) for (t in listOf("git", "sh", "timeout", "date", "sleep", "head", "tail", "tr", "wc", "awk", "grep", "xargs", "readlink", "sed", "true"))
+            write("$d$t", "#!/bin/sh\necho >>'${ran.path}'\n").setExecutable(true)
+        val known = ChangedFile("a.txt", FileMark.Changed)
+        val new = ChangedFile("n.txt", FileMark.New, untracked = true)
+        for (cmd in listOf(ChangesProbe.command(repo.path), GitProbe.command(repo.path), DiffProbe.command(repo.path, known), DiffProbe.command(repo.path, new))) {
+            val good = run(cmd)
+            for (path in listOf(".:/usr/bin:/bin", ":/usr/bin:/bin", "bin:/usr/bin:/bin:")) for (sh in shells) {
+                val out = exec(root, sh, "-c", "PATH='$path'; export PATH; $cmd").second
+                assertFalse("$path in $sh", ran.exists())
+                assertTrue("$path in $sh", good.contentEquals(out))
+            }
+        }
+    }
+
     @Test fun `without timeout the answers are the same`() {
         write("a.txt", "1\n"); commit(); write("a.txt", "2\n"); write("n.txt", "n\n")
         val path = slowGit("timeout").also { File(it, "git").writeText("#!/bin/sh\nexec ${listOf("/usr/bin/git", "/bin/git", "/usr/local/bin/git").first { g -> File(g).canExecute() }} \"\$@\"\n") }

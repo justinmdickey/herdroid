@@ -169,6 +169,13 @@ class SpacesScreenTest {
         assertEquals(1, started)
     } }
 
+    @Test fun `a space opens its files and its changes`() { with(rule) {
+        val b = board(); val g = b.groups.first { it.name == "web-app" }; val got = mutableListOf<String>()
+        shot("space-files") { SpaceContent(g, b.view, GitInfo("feature", 2), t0, {}, {}, {}, onChanges = { got += "changes" }, onFiles = { got += "files" }) }
+        onNodeWithContentDescription("Files").performClick(); onNodeWithContentDescription("Changes").performClick()
+        assertEquals(listOf("files", "changes"), got)
+    } }
+
     @Test fun `the move sheet offers a new space first, then the machine's other spaces`() { with(rule) {
         var fresh = 0; var picked = ""
         shot("move-sheet") {

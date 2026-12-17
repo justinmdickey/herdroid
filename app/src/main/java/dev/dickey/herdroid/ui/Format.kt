@@ -21,7 +21,18 @@ object Format {
         }
     }
 
-    private val PROMPT = Regex("""^\S+@\S+[:\s].*[$#%]\s*$|^[~/]\S*\s*[$#%>]\s*$|^[$#%>]$|^\S+@[\w.-]+:\s*[~/]\S*$""")
+    /** "512 B", "1.4 KB", "38 MB": one decimal under ten. */
+    fun size(bytes: Long): String {
+        var v = bytes.toDouble()
+        var unit = 0
+        while (v >= 999.5 && unit < SIZES.lastIndex) { v /= 1000; unit++ }
+        val n = if (unit > 0 && v < 9.95) String.format(java.util.Locale.ROOT, "%.1f", v).removeSuffix(".0") else Math.round(v).toString()
+        return "$n ${SIZES[unit]}"
+    }
+
+    private val SIZES = listOf("B", "KB", "MB", "GB", "TB")
+
+    private val PROMPT =Regex("""^\S+@\S+[:\s].*[$#%]\s*$|^[~/]\S*\s*[$#%>]\s*$|^[$#%>]$|^\S+@[\w.-]+:\s*[~/]\S*$""")
 
     /** True for text that is only a shell prompt ("user@host:~$"): never worth a line of its own. */
     fun isPromptLine(t: String): Boolean = t.isNotBlank() && PROMPT.matches(t.trim())
