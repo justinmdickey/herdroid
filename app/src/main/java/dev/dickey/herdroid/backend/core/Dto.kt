@@ -38,6 +38,8 @@ data class TerminalDto(
     val turn: Long = 0,
     val foreground: ForegroundDto? = null,
     val labels: Map<String, String> = emptyMap(),
+    /** The terminal recovers as a shell after loss (`hc keep`); false unless the user or a launcher asked for it. */
+    val keep: Boolean = false,
     /** The terminal that started this one (`hc run`, set once at start); null when none. */
     val parent: String? = null,
     @SerialName("created_ms") val createdMs: Long? = null,

@@ -70,6 +70,8 @@ class FakeCoreServer(private val scope: CoroutineScope) {
     val templates = mutableListOf<JsonObject>()
     /** When set, `terminal.run` answers with this error kind. */
     var runFailure: String? = null
+    /** When set, `terminal.keep` answers with this error kind (the server refuses). */
+    var keepError: String? = null
     /** When set, a terminal started by `terminal.run` is already finished with this exit code (a program that died at once). */
     var runExitCode: Int? = null
     private var nextAddress = 50
@@ -218,6 +220,15 @@ class FakeCoreServer(private val scope: CoroutineScope) {
                 else { doc = params["value"]; docVersion++; docWrites++; ok(buildJsonObject { put("version", docVersion) }) }
             }
             "templates.list" -> ok(buildJsonObject { put("templates", JsonArray(templates)) })
+            "terminal.keep" -> {
+                val a = params["terminal"]!!.jsonPrimitive.content
+                val t = terminals[a] ?: return err("not_found", "no terminal")
+                keepError?.let { return err(it, "keep refused: $it") }
+                val want = params["keep"]?.jsonPrimitive?.boolean ?: return err("invalid_params", "keep missing")
+                val upd = JsonObject(t.toMutableMap().also { it["keep"] = JsonPrimitive(want) })
+                terminals[a] = upd
+                ok(upd)
+            }
             "terminal.label" -> {
                 val a = params["terminal"]!!.jsonPrimitive.content
                 val t = terminals[a] ?: return err("not_found", "no terminal")

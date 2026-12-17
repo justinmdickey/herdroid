@@ -151,6 +151,15 @@ class TerminalTableTest {
         assertEquals(AgentState.Done, t.agents("m").single().state)
     }
 
+    @Test fun `a keep event carries the new kept flag, as a record or a bare value`() {
+        val t = table(10, term("working", 1))
+        assertFalse(t.agents("m").single().keep); assertTrue(t.agents("m").single().keepSync)
+        t.apply(ev(11, "keep", "t1", CoreJson.parseToJsonElement("""{"keep":true}""") as JsonObject))
+        assertTrue(t.agents("m").single().keep)
+        t.apply(ev(12, "keep", "t1", CoreJson.parseToJsonElement("""{"address":"t1","keep":false,"reported":true}""") as JsonObject))
+        assertFalse(t.agents("m").single().keep)
+    }
+
     @Test fun `pinned is any non-empty herdr pinned label`() {
         assertTrue(table(10, term("idle", 1, "\"herdr.pinned\":\"1\"")).agents("m").single().pinned)
         assertFalse(table(10, term("idle", 1, "\"herdr.pinned\":\"\"")).agents("m").single().pinned)

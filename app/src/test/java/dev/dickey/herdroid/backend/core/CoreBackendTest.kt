@@ -28,6 +28,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import dev.dickey.herdroid.backend.ServerInfo
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -370,6 +371,31 @@ class CoreBackendTest {
         val b = async { r.backend.setPinned("t1", false) }; runCurrent(); b.await()
         assertEquals("", r.server.calls.last { it.first == "terminal.label" }.second["labels"]!!.jsonObject["herdr.pinned"]!!.jsonPrimitive.content)
         assertTrue(!r.backend.agents.value.single().pinned)
+    }
+
+    @Test fun `setKeep sends terminal keep with the value, and the list follows the answer`() = runTest {
+        val r = Rig(this); r.server.add(Fixtures.working("t1")); r.start()
+        assertTrue(r.backend.agents.value.single().keepSync); assertFalse(r.backend.agents.value.single().keep)
+        val d = async { r.backend.setKeep("t1", true) }; runCurrent(); d.await()
+        val p = r.server.calls.last { it.first == "terminal.keep" }.second
+        assertEquals("t1", p["terminal"]!!.jsonPrimitive.content)
+        assertTrue(p["keep"]!!.jsonPrimitive.boolean)
+        assertTrue(r.backend.agents.value.single().keep)
+        val e = async { r.backend.setKeep("t1", false) }; runCurrent(); e.await()
+        assertFalse(r.backend.agents.value.single().keep)
+    }
+
+    @Test fun `a keep event from another client changes the value`() = runTest {
+        val r = Rig(this); r.server.add(Fixtures.working("t1")); r.start()
+        r.server.event("keep", "t1", CoreJson.parseToJsonElement("""{"keep":true}""") as JsonObject); runCurrent()
+        assertTrue(r.backend.agents.value.single().keep)
+    }
+
+    @Test fun `a keep refusal reaches the caller`() = runTest {
+        val r = Rig(this); r.server.add(Fixtures.working("t1")); r.server.keepError = "unavailable"; r.start()
+        val d = async { runCatching { r.backend.setKeep("t1", true) }.exceptionOrNull() }; runCurrent()
+        assertEquals("unavailable", (d.await() as RpcFailure).kind)
+        assertFalse(r.backend.agents.value.single().keep)
     }
 
     @Test fun `a terminal the app starts joins the shared seen state at turn 0`() = runTest {
