@@ -34,11 +34,14 @@ class CoreRestartScriptTest {
             cat "${'$'}D/ps.${'$'}n" 2>/dev/null
             echo ${'$'}((n+1)) > "${'$'}D/psn"
         """)
-        fake("kill", """
+        // Signals are only written down. The one real use: a bare pid or -0, which the script sends only to the `hc` it started itself.
+        fake("fakekill", """
             printf '%s\n' "${'$'}*" >> "${'$'}D/kills"
-            if [ "${'$'}1" = "-0" ]; then kill -0 "${'$'}2" 2>/dev/null; exit ${'$'}?; fi
-            kill "${'$'}@" 2>/dev/null || true
-            exit 0
+            case "${'$'}1" in
+                -0) kill -0 "${'$'}2" 2>/dev/null; exit ${'$'}? ;;
+                -*) exit 0 ;;
+                *) kill "${'$'}1" 2>/dev/null ;;
+            esac
         """)
         fake("sleep", "exit 0")
         fake("hc", """
@@ -63,7 +66,7 @@ class CoreRestartScriptTest {
     private fun ps(vararg lines: String) = lines.forEachIndexed { i, l -> Files.writeString(dir.resolve("ps.$i"), l + "\n") }
 
     private fun runs(): Triple<String, String, Int> {
-        val p = ProcessBuilder("sh", "-c", CoreCommand.SERVER_RESTART)
+        val p = ProcessBuilder("sh", "-c", CoreCommand.serverRestart("fakekill"))
         p.environment()["PATH"] = "$bin:/usr/bin:/bin"
         p.environment()["HOME"] = home.toString()
         val proc = p.start()
@@ -158,5 +161,17 @@ class CoreRestartScriptTest {
         assertEquals("restarted", out.trim())
         assertEquals(listOf("server status", "server restart"), hcCalls())
         assertEquals(emptyList<String>(), sentTo("4242", "4300"))
+    }
+
+    @Test fun `without hc the core cannot be checked, so it is left alone`() {
+        bin.resolve("hc").toFile().delete()
+        ps("$uid 4242 herdr-core serve", "$uid 4300 herdr-core hold --socket /x")
+        val (out, _, _) = runs()
+        assertEquals("nocheck", out.trim())
+        assertTrue("nothing is signalled", !dir.resolve("kills").toFile().exists())
+    }
+
+    @Test fun `the app's own script is the tested one with the shell's kill`() {
+        assertEquals(CoreCommand.SERVER_RESTART, CoreCommand.serverRestart("fakekill").replace("fakekill", "kill"))
     }
 }

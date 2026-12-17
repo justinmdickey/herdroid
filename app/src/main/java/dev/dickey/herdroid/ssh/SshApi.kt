@@ -83,9 +83,13 @@ object CoreCommand {
      * Otherwise it finds the signed-in user's one `herdr-core serve` process (whole words of `ps`, never a pattern that could
      * match an editor or this script), gives it TERM, waits up to 3 s, reads the candidate again, and only then KILLs it. The
      * `herdr-core hold` process, which keeps the user's programs, never gets a signal. Prints one word: `restarted`, `killed`,
-     * `none`, `several` or `noholder`.
+     * `none`, `several`, `noholder`, or `nocheck` when `hc` or `ps` is missing (then nothing can be
+     * checked, so nothing is stopped).
      */
-    val SERVER_RESTART: String = "sh -c '" +
+    val SERVER_RESTART: String = serverRestart("kill")
+
+    /** [kill] is the shell's own `kill`; only the test names another program here, so no real process ever gets a signal from it. */
+    internal fun serverRestart(kill: String): String = "sh -c '" +
         """
         set -f; PATH="${'$'}HOME/.local/bin:${'$'}HOME/.cargo/bin:/usr/local/bin:${'$'}PATH"; U=${'$'}(id -u);
         found() {
@@ -97,29 +101,29 @@ object CoreCommand {
             [ "${'$'}prog" = "herdr-core" ] && [ "${'$'}{2-}" = "${'$'}w" ] && echo "${'$'}pi"
           done
         }
-        if command -v hc >/dev/null 2>&1; then
-          hc server status >/dev/null 2>&1 &
-          sp=${'$'}!
-          i=0
-          while [ "${'$'}i" -lt 5 ]; do env kill -0 "${'$'}sp" 2>/dev/null || break; sleep 1; i=${'$'}((i+1)); done
-          if env kill -0 "${'$'}sp" 2>/dev/null; then
-            env kill "${'$'}sp" 2>/dev/null
-          else
-            hc server restart >/dev/null 2>&1
-            echo restarted
-            exit 0
-          fi
+        command -v hc >/dev/null 2>&1 || { echo nocheck; exit 0; }
+        command -v ps >/dev/null 2>&1 || { echo nocheck; exit 0; }
+        hc server status >/dev/null 2>&1 &
+        sp=${'$'}!
+        i=0
+        while [ "${'$'}i" -lt 5 ]; do $kill -0 "${'$'}sp" 2>/dev/null || break; sleep 1; i=${'$'}((i+1)); done
+        if $kill -0 "${'$'}sp" 2>/dev/null; then
+          $kill "${'$'}sp" 2>/dev/null
+        else
+          hc server restart >/dev/null 2>&1
+          echo restarted
+          exit 0
         fi
         c=${'$'}(found serve)
         [ -n "${'$'}c" ] || { echo none; exit 0; }
         n=${'$'}(printf "%s\n" "${'$'}c" | grep -c .)
         [ "${'$'}n" -le 1 ] || { echo several; exit 0; }
         found hold | grep -q . || { echo noholder; exit 0; }
-        env kill -TERM "${'$'}c"
+        $kill -TERM "${'$'}c"
         i=0
         while [ "${'$'}i" -lt 3 ]; do sleep 1; i=${'$'}((i+1)); found serve | grep -x "${'$'}c" >/dev/null || break; done
         if found serve | grep -x "${'$'}c" >/dev/null; then
-          env kill -KILL "${'$'}c"
+          $kill -KILL "${'$'}c"
           i=0
           while [ "${'$'}i" -lt 3 ]; do sleep 1; i=${'$'}((i+1)); found serve | grep -x "${'$'}c" >/dev/null || break; done
           found serve | grep -x "${'$'}c" >/dev/null && exit 0
@@ -136,6 +140,7 @@ fun coreRestartOf(out: List<String>?): CoreRestart = when (out?.lastOrNull { it.
     "killed", "restarted" -> CoreRestart.Accepted
     "none" -> CoreRestart.Refused("The core is not running")
     "several" -> CoreRestart.Refused("More than one core is running. Restart it on the machine.")
+    "nocheck" -> CoreRestart.Refused("The core could not be checked, so it was left alone.")
     "noholder" -> CoreRestart.Refused("Programs would stop, so the core was left alone.")
     else -> CoreRestart.NoAnswer
 }

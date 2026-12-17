@@ -283,10 +283,7 @@ fun MachineEditScreen(machineId: String?, onBack: () -> Unit, onShowKey: () -> U
                     )
                     if (existing != null) {
                         val st = machineId?.let { c.connections.status.collectAsState().value[it] }
-                        if (restartAvailable(existing, st) || st?.restarting == true) SettingsSection("") {
-                            RestartAction(restarting = st?.restarting == true) { askRestart = true }
-                            ActionRow("Delete machine", destructive = true) { confirmDelete = true }
-                        }
+                        MachineActions(existing, st, onRestart = { askRestart = true }, onDelete = { confirmDelete = true })
                         restartNote?.let { FieldNote(it, TextSecondary) }
                     }
                 }

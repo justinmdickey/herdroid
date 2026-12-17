@@ -13,8 +13,6 @@ import dev.dickey.herdroid.conn.MachineStatus
 import dev.dickey.herdroid.data.Machine
 import dev.dickey.herdroid.ui.ComposeRule
 import dev.dickey.herdroid.ui.Shots.shot
-import dev.dickey.herdroid.ui.settings.ActionRow
-import dev.dickey.herdroid.ui.settings.SettingsSection
 import dev.dickey.herdroid.ui.theme.HerdroidTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -91,12 +89,26 @@ class RestartCoreUiTest {
         assertEquals(0, taps)
     }
 
+    @Test fun `delete is always there, restart only where it can work`() {
+        var status by androidx.compose.runtime.mutableStateOf<MachineStatus?>(null)
+        var deleted = 0
+        rule.setContent { HerdroidTheme { MachineActions(m, status, {}, { deleted++ }) } }
+        for (s in listOf(null, st(LinkState.Connected, BackendKind.Tui), st(LinkState.Failed, BackendKind.Core), st(LinkState.AuthFailed, null))) {
+            status = s
+            rule.waitForIdle()
+            rule.onNodeWithText("Restart core").assertDoesNotExist()
+            rule.onNodeWithText("Delete machine").performClick()
+        }
+        assertEquals(4, deleted)
+        status = st(LinkState.Connected, BackendKind.Core)
+        rule.waitForIdle()
+        rule.onNodeWithText("Restart core").assertExists()
+        rule.onNodeWithText("Delete machine").assertExists()
+    }
+
     @Test fun theRestartEntry() = with(rule) {
         shot("machine-restart-entry") {
-            SettingsSection("") {
-                RestartAction(restarting = false) {}
-                ActionRow("Delete machine", destructive = true) {}
-            }
+            MachineActions(m, st(LinkState.Connected, BackendKind.Core), {}, {})
         }
     }
 

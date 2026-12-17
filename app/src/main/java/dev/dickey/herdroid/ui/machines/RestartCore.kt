@@ -13,6 +13,7 @@ import dev.dickey.herdroid.conn.LinkState
 import dev.dickey.herdroid.conn.MachineStatus
 import dev.dickey.herdroid.data.Machine
 import dev.dickey.herdroid.ui.settings.ActionRow
+import dev.dickey.herdroid.ui.settings.SettingsSection
 import dev.dickey.herdroid.ui.theme.AccentText
 import dev.dickey.herdroid.ui.theme.Raised
 import dev.dickey.herdroid.ui.theme.TextSecondary
@@ -30,6 +31,16 @@ fun restartAvailable(m: Machine?, st: MachineStatus?): Boolean =
 @Composable
 fun RestartAction(restarting: Boolean, onRestart: () -> Unit) {
     ActionRow("Restart core", second = if (restarting) "Restarting" else null, enabled = !restarting, onClick = onRestart)
+}
+
+/** What can be done with a saved machine: restart its core where that is possible, and always delete it. */
+@Composable
+fun MachineActions(m: Machine, st: MachineStatus?, onRestart: () -> Unit, onDelete: () -> Unit) {
+    val restarting = st?.restarting == true
+    SettingsSection("") {
+        if (restarting || restartAvailable(m, st)) RestartAction(restarting, onRestart)
+        ActionRow("Delete machine", destructive = true, onClick = onDelete)
+    }
 }
 
 /** The question first: what a restart costs and what it does not. */
