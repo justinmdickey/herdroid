@@ -24,8 +24,9 @@ Read `AGENTS.md` and the relevant part of `docs/HANDOFF.md` first. Stack: Kotlin
 4. Narrow runs while iterating, then the full set:
    ```bash
    ./gradlew testDebugUnitTest --tests '*SpacesTest'
-   ./gradlew testDebugUnitTest assembleDebug assembleRelease
+   ./gradlew testDebugUnitTest assembleDebug assembleRelease -Proborazzi.test.verify=true
    ```
+   With Docker: `scripts/docker-gradle.sh quick` while iterating, `scripts/docker-gradle.sh` before a merge (HANDOFF section 4).
 5. UI changes: add or update a Roborazzi test (both themes), re-record only intended goldens (`-Proborazzi.test.record=true`), open the PNGs and look. Demo mode (`demo/DemoBackend`) must show the feature.
 6. Emulator check: `scripts/emu.sh install|launch|ui|shot|log` (plain adb, see HANDOFF section 4). Measure from `ui.xml` bounds; Pixel 6 is 1080x2400 at 2.625 px/dp.
 7. Add bullets under `## Unreleased` in CHANGELOG.md (detail) and RELEASE_NOTES.md (brief) for anything a user sees. Commit small; do not push.
