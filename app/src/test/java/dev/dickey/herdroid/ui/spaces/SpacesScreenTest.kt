@@ -126,8 +126,19 @@ class SpacesScreenTest {
         fun row(id: String, state: AgentState = AgentState.Working) = AgentRow(Agent("m", id, id, state = state), "Laptop")
         val rows = (1..8).map { row("a$it", if (it == 7) AgentState.Blocked else AgentState.Working) }
         val helpers = mapOf(rows[7].ref to listOf(row("h1"), row("h2", AgentState.Blocked)), AgentRef("m", "h1") to listOf(row("h3", AgentState.Blocked), rows[7]))
-        assertEquals(listOf("a1", "a2", "a3", "a4", "a5", "a7", "a8", "h3", "h2"), SpaceLines.of(rows, helpers).map { it.row.agent.id })
-        assertEquals(listOf("h3", "h2"), SpaceLines.of(rows, helpers).filter { it.helper }.map { it.row.agent.id })
+        val folded = setOf(rows[7].ref.encode(), AgentRef("m", "h1").encode())
+        assertEquals(listOf("a1", "a2", "a3", "a4", "a5", "a7", "a8", "h3", "h2"), SpaceLines.of(rows, helpers, folded).map { it.row.agent.id })
+        assertEquals(listOf("h3", "h2"), SpaceLines.of(rows, helpers, folded).filter { it.helper }.map { it.row.agent.id })
+    }
+
+    @Test fun `a card shows every helper unless its parent was folded`() {
+        fun row(id: String, state: AgentState = AgentState.Working) = AgentRow(Agent("m", id, id, state = state), "Laptop")
+        val rows = listOf(row("a1"), row("a2"))
+        val helpers = mapOf(rows[0].ref to listOf(row("h1"), row("h2")), AgentRef("m", "h1") to listOf(row("h3")))
+        fun ids(folded: Set<String>) = SpaceLines.of(rows, helpers, folded).map { it.row.agent.id }
+        assertEquals(listOf("a1", "h1", "h3", "h2", "a2"), ids(emptySet()))
+        assertEquals(listOf("a1", "h3", "a2"), ids(setOf(rows[0].ref.encode())))
+        assertEquals(listOf("a1", "h1", "h2", "a2"), ids(setOf(AgentRef("m", "h1").encode())))
     }
 
     @Test fun `one machine shows no machine label and git sits under the space name`() { with(rule) {

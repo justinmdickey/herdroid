@@ -149,6 +149,8 @@ class AppContainer(private val context: Context, val scope: CoroutineScope) {
         scope.launch { dev.dickey.herdroid.widget.WidgetBus.follow(context, realRows) }
         // A mute ends with its agent.
         scope.launch { mutes.tidy(machines.machines.map { ms -> ms.map { it.id }.toSet() }, connections.status) }
+        // A folded parent is forgotten with its terminal.
+        scope.launch { settings.tidyHelperFolds(machines.machines.map { ms -> ms.map { it.id }.toSet() }, connections.status) }
         // The foreground service runs while there is a real machine that alerts.
         scope.launch {
             combine(connections.machines, settings.alerts, settings.alertsOffMachines, WatchService::wanted).distinctUntilChanged().collect { WatchService.set(context, it) }

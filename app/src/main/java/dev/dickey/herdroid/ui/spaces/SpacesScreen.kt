@@ -82,6 +82,8 @@ fun SpacesContent(
     onDemo: () -> Unit,
     onRefresh: (() -> Unit)? = null,
     helpers: Map<AgentRef, List<AgentRow>> = emptyMap(),
+    /** Parents whose helpers the user folded: their helpers are left off the cards (unless they wait on you). */
+    helperFolds: Set<String> = emptySet(),
     approvals: Map<AgentRef, Approval> = emptyMap(),
     actions: RowActions? = null,
     /** Long-press on an agent. */
@@ -118,7 +120,7 @@ fun SpacesContent(
                         val newMachine = g.id != null && (i == 0 || groups[i - 1].machineId != g.machineId)
                         if (showMachines && newMachine) item(key = "machine-" + g.machineId) { MachineLabel(g.machineName, first = i == 0) }
                         item(key = "space-" + (g.ref?.encode() ?: "none")) {
-                            SpaceCard(g, helpers, git[GitStatusCache.key(g.machineId, g.dir)], showMachines, actions, onMore, onOpenSpace, onOpenAgent)
+                            SpaceCard(g, helpers, helperFolds, git[GitStatusCache.key(g.machineId, g.dir)], showMachines, actions, onMore, onOpenSpace, onOpenAgent)
                         }
                     }
                 }
@@ -138,7 +140,7 @@ private fun MachineLabel(name: String, first: Boolean) {
 
 @Composable
 private fun SpaceCard(
-    g: SpaceGroup, helpers: Map<AgentRef, List<AgentRow>>, git: GitInfo?, showMachine: Boolean, actions: RowActions?, onMore: ((AgentRow) -> Unit)?,
+    g: SpaceGroup, helpers: Map<AgentRef, List<AgentRow>>, helperFolds: Set<String>, git: GitInfo?, showMachine: Boolean, actions: RowActions?, onMore: ((AgentRow) -> Unit)?,
     onOpenSpace: (SpaceRef) -> Unit, onOpenAgent: (AgentRef) -> Unit,
 ) {
     val ref = g.ref
@@ -166,7 +168,7 @@ private fun SpaceCard(
             if (ref != null) Icon(HerdroidIcons.ChevronRight, null, tint = TextMuted, modifier = Modifier.padding(horizontal = 8.dp).size(20.dp))
         }
         if (g.rows.isEmpty()) Text("No agents", color = TextMuted, fontSize = 14.sp, modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 12.dp))
-        val lines = SpaceLines.of(g.rows, helpers)
+        val lines = SpaceLines.of(g.rows, helpers, helperFolds)
         lines.forEach { l -> key(l.row.ref) { AgentLine(l, showMachine && g.id == null, actions, onMore?.let { m -> { m(l.row) } }) { onOpenAgent(l.row.ref) } } }
         val more = g.rows.size - lines.count { !it.helper }
         if (more > 0 && ref != null) Text("$more more", color = AccentText, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.fillMaxWidth().clickable { onOpenSpace(ref) }.defaultMinSize(minHeight = 48.dp).padding(start = 16.dp, top = 13.dp))
