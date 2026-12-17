@@ -129,6 +129,35 @@ class SpacesDocTest {
         assertRefused { SpacesDoc.move(j(doc), listOf("t6"), "sp2", "tbNew") }
     }
 
+    @Test fun `move into a new space keeps everything it does not name`() {
+        val out = SpacesDoc.move(j(doc), listOf("t1"), "spNew", "tbNew", mapOf("t1" to "pUnused"), SpacesDoc.NewSpace("", "/w"))
+        val l = SpacesDoc.parse(out)
+        assertEquals(listOf("sp1", "sp2", "spNew"), l.spaces.map { it.id })
+        assertEquals("", l.spaces[2].name); assertEquals("/w", l.spaces[2].folder); assertEquals(listOf("t1"), l.spaces[2].terminals)
+        val before = j(doc)
+        assertEquals(before.keys.toList(), out.keys.toList()); assertEquals(before["version2"], out["version2"])
+        val sp1 = out["spaces"]!!.jsonArray[0].jsonObject
+        assertEquals(listOf("id", "name", "folder", "color", "pinned", "tabs"), sp1.keys.toList())
+        assertEquals(before["spaces"]!!.jsonArray[0].jsonObject["tabs"]!!.jsonArray[1], sp1["tabs"]!!.jsonArray[1])
+        assertEquals(before["spaces"]!!.jsonArray[1], out["spaces"]!!.jsonArray[1])
+        // a terminal that has a pane keeps it, with its own id and fields
+        val pane = out["spaces"]!!.jsonArray[2].jsonObject["tabs"]!!.jsonArray[0].jsonObject["root"]!!.jsonObject["children"]!!.jsonArray.single()
+        assertEquals(before["spaces"]!!.jsonArray[0].jsonObject["tabs"]!!.jsonArray[0].jsonObject["root"]!!.jsonObject["children"]!!.jsonArray[0], pane)
+    }
+
+    @Test fun `a loose terminal gets a pane, one without an id for it is skipped`() {
+        val out = SpacesDoc.move(j(doc), listOf("t9", "t2", "t8"), "sp2", "tbNew", mapOf("t9" to "p9"))
+        assertEquals(listOf("t9", "t2"), SpacesDoc.terminalsOf(out, "sp2", "tbNew"))
+        assertEquals(listOf("t9"), SpacesDoc.parse(SpacesDoc.move(SpacesDoc.asEditable(null), listOf("t9"), "spN", "tbN", mapOf("t9" to "p9"), SpacesDoc.NewSpace("", "/x"))).spaces.single().terminals)
+    }
+
+    @Test fun `a tab that was already empty is left alone`() {
+        val d = j("""{"spaces":[{"id":"a","tabs":[{"id":"ta","root":{"id":"ra","type":"row","children":[]}}]},{"id":"b","tabs":[{"id":"tb","root":{"id":"p","type":"block","content":{"terminal":"t1"}}}]},{"id":"c","tabs":[]}]}""")
+        val out = SpacesDoc.move(d, listOf("t1"), "c", "tbNew")
+        assertEquals(listOf("a", "c"), SpacesDoc.parse(out).spaces.map { it.id })
+        assertEquals(d["spaces"]!!.jsonArray[0], out["spaces"]!!.jsonArray[0])
+    }
+
     @Test fun `only an object with a spaces array is ours to write over`() {
         assertEquals(JsonArray(emptyList()), SpacesDoc.asEditable(null)["spaces"])
         assertEquals(JsonArray(emptyList()), SpacesDoc.asEditable(JsonNull)["spaces"])

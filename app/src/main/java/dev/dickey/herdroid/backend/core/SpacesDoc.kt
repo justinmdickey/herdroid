@@ -125,6 +125,7 @@ object SpacesDoc {
             val t = (n["content"] as? JsonObject)?.get("terminal")?.let { (it as? JsonPrimitive)?.contentOrNull }
             if (t != null && t in terminals) { taken.putIfAbsent(t, n); return null }
             val kids = n["children"] as? JsonArray ?: return n
+            if (kids.isEmpty()) return n   // it was empty before: not ours to close
             val left = kids.mapNotNull { prune(it) }
             if (left.isEmpty() && n.str("type") != "block") return null
             if (left.size == kids.size && left.indices.all { left[it] === kids[it] }) return n
@@ -151,22 +152,31 @@ object SpacesDoc {
         return Removed(doc.withSpaces(spaces), taken)
     }
 
+    /** A space to make: an empty [name] is one nobody named, shown as its first agent's folder. */
+    class NewSpace(val name: String, val folder: String)
+
+    /** The terminals in the tab [tabId] of the space [spaceId]. */
+    fun terminalsOf(doc: JsonObject, spaceId: String, tabId: String): List<String> =
+        parse(doc).spaces.firstOrNull { it.id == spaceId }?.tabs?.firstOrNull { it.id == tabId }?.terminals.orEmpty()
+
     /**
      * Moves the panes of [terminals] (a parent first, then helpers that have a pane of their own) into one new tab [tabId] of the space
      * [toSpace], as Herdr's own commands would do it in two steps: close the panes, then open a tab. The pane nodes keep their ids and anything
-     * else they carry. Terminals with no pane in the document are skipped; none with a pane is refused. A space the move empties goes.
+     * else they carry. A terminal with no pane in the document gets a new one when [panes] has an id for it, else it is skipped; none to place is
+     * refused. [fresh] makes [toSpace] a new space; otherwise it must be there. A space the move empties goes.
      */
-    fun move(doc: JsonObject, terminals: List<String>, toSpace: String, tabId: String): JsonObject {
-        if (doc.spaces().none { it.str("id") == toSpace }) throw DocRefused("That space is no longer on this machine.")
+    fun move(doc: JsonObject, terminals: List<String>, toSpace: String, tabId: String, panes: Map<String, String> = emptyMap(), fresh: NewSpace? = null): JsonObject {
+        if (fresh == null && doc.spaces().none { it.str("id") == toSpace }) throw DocRefused("That space is no longer on this machine.")
         val removed = removeTerminals(doc, terminals.toSet())
-        if (removed.panes.isEmpty()) throw DocRefused("This agent is not in a space's layout yet, so it cannot be moved.")
-        val nodes = terminals.mapNotNull { removed.panes[it] }
+        val nodes = terminals.mapNotNull { t -> removed.panes[t] ?: panes[t]?.let { block(it, t) } }
+        if (nodes.isEmpty()) throw DocRefused("This agent is not in a space's layout yet, so it cannot be moved.")
         val tab = JsonObject(
             mapOf(
                 "id" to JsonPrimitive(tabId), "name" to JsonPrimitive(""),
                 "root" to JsonObject(mapOf("id" to JsonPrimitive(tabId), "type" to JsonPrimitive("row"), "children" to Arr(nodes))),
             ),
         )
+        if (fresh != null) return ensureSpace(removed.doc, toSpace, fresh.name, fresh.folder, tab)
         return ensureTab(removed.doc, toSpace, tab) ?: throw DocRefused("That space is no longer on this machine.")
     }
 

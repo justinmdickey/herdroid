@@ -103,12 +103,16 @@ interface HerdrBackend {
     /** Copies a file to the machine (SFTP) under [dir] and returns its absolute path there. Only SSH-backed machines can. */
     suspend fun upload(dir: String, name: String, input: java.io.InputStream, onProgress: (Long) -> Unit = {}): String = throw Unsupported("This machine cannot take files from the app")
 
+    /** Whether terminal [id] can be put in a space: its server keeps them and they could be read. Never for a terminal of the Herdr TUI. */
+    fun keepsSpaces(id: String): Boolean = layout.value != null
+
     /**
-     * Moves agent [id] and [alsoIds] (its helpers that have a pane of their own) into the space [spaceId] of this machine: the panes leave their
-     * tabs for a new tab of that space and the terminals' `herdr.space` / `herdr.tab` labels follow. Throws [DocRefused] when the layout cannot be
-     * edited safely, [Unsupported] where there are no spaces.
+     * Moves agent [id] and [alsoIds] (the helpers under it) into the space [to] of this machine, an existing one or a new one: the panes leave
+     * their tabs for a new tab of that space and the terminals' `herdr.space` / `herdr.tab` labels follow. An agent without a pane gets one; a
+     * helper with no place of its own gets none, it follows its parent. Throws [DocRefused] when the layout cannot be edited safely,
+     * [Unsupported] where there are no spaces.
      */
-    suspend fun moveToSpace(id: String, alsoIds: List<String>, spaceId: String): Unit = throw Unsupported("Moving between spaces is not available on this server")
+    suspend fun moveToSpace(id: String, alsoIds: List<String>, to: SpaceTarget): Unit = throw Unsupported("Moving between spaces is not available on this server")
 
     /** Takes a finished terminal off the server's list (herdr-core keeps a killed terminal as "finished" until then). */
     suspend fun remove(id: String): Unit = throw Unsupported("Removing is not available on this server")

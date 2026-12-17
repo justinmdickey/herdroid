@@ -80,6 +80,8 @@ class FakeCoreServer(private val scope: CoroutineScope) {
     var docWrites = 0
     /** When set, the next `doc.set` finds another client wrote first: [concurrentDoc] becomes the value at version + 1, and the write is refused as a conflict. */
     var concurrentDoc: JsonElement? = null
+    /** Every `doc.set` is refused as a conflict: somebody else always writes first. */
+    var alwaysConflict = false
     /** `doc.get` / `doc.set` answer this error kind (an older core: `needs_update`). */
     var docError: String? = null
 
@@ -212,7 +214,7 @@ class FakeCoreServer(private val scope: CoroutineScope) {
                 if (docError != null) return err(docError!!, "doc refused")
                 val sent = params["version"]!!.jsonPrimitive.content.toLong()
                 concurrentDoc?.let { doc = it; docVersion++; concurrentDoc = null }
-                if (sent != docVersion) err("conflict", "version moved")
+                if (alwaysConflict || sent != docVersion) err("conflict", "version moved")
                 else { doc = params["value"]; docVersion++; docWrites++; ok(buildJsonObject { put("version", docVersion) }) }
             }
             "templates.list" -> ok(buildJsonObject { put("templates", JsonArray(templates)) })

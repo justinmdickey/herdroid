@@ -262,5 +262,13 @@ class CombinedBackendTest {
         q.core.last().fail(); q.now(); q.job.cancel(); q.now()
         assertTrue(q.tui.single().stopped && q.job.isCompleted)
         q.pass(60_000); assertEquals(1, q.core.size); assertNull(q.ended)
+
+    @Test fun `only the core side has spaces to move to`() = runTest {
+        val b = CombinedBackend({ dev.dickey.herdroid.demo.DemoBackend("demo-a") }, { StubBackend(BackendKind.Tui, "0.9.5") })
+        assertTrue(b.keepsSpaces("core:t1"))
+        assertEquals(false, b.keepsSpaces("tui:w1:p1")); assertEquals(false, b.keepsSpaces("t1"))
+        b.moveToSpace("core:t2", emptyList(), SpaceTarget("sp-billing"))
+        assertEquals(listOf("core:t1", "core:t2"), b.layout.value!!.spaces.first { it.id == "sp-billing" }.terminals)
+        b.close()
     }
 }

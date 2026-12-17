@@ -4,6 +4,7 @@
 
 - Chat shows Claude's automatic notes as a small grey line, not as your messages.
 - On a machine with both Herdr servers, one failing no longer interrupts the other.
+- Move to space works over slow links, can make a new space, and takes agents that have none.
 
 ## 0.26.1
 

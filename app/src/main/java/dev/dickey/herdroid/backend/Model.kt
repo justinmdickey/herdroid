@@ -129,7 +129,8 @@ data class ServerInfo(
 enum class BackendKind(val label: String) { Auto("Auto"), Core("herdr-core"), Tui("Herdr TUI"), Both("herdr-core + TUI") }
 
 /**
- * Where a new session goes. [spaceId] null = a new space, which [name] names (the backend makes its id); otherwise the existing space with that id.
+ * Where a new session or a moved agent goes. [spaceId] null = a new space, which [name] names (the backend makes its id; without a name it shows
+ * as its first agent's folder); otherwise the existing space with that id.
  * herdr-core only: the terminal starts with the `herdr.space` and `herdr.tab` labels and the machine's `herdr-app` document is written to match.
  */
 data class SpaceTarget(val spaceId: String? = null, val name: String = "")

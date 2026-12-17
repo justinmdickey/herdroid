@@ -91,7 +91,7 @@ data class AgentUi(
     /** A transcript was found but its format was not understood: say so once, show the screen. */
     val chatDegraded: Boolean = false,
     val zone: java.time.ZoneId = java.time.ZoneId.systemDefault(),
-    /** The agent is in a space of a machine that keeps spaces: "Move to space" is offered. */
+    /** "Move to space" is offered ([dev.dickey.herdroid.backend.Spaces.canMove]). */
     val canMove: Boolean = false,
 )
 
