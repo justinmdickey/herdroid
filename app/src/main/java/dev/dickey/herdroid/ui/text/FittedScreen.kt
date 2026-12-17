@@ -21,6 +21,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.Alignment
+import dev.dickey.herdroid.ui.links.LocalLinks
+import dev.dickey.herdroid.ui.links.mark
 import dev.dickey.herdroid.ui.theme.Accent
 import dev.dickey.herdroid.ui.theme.OnAccent
 import kotlinx.coroutines.launch
@@ -85,7 +87,8 @@ fun styledScreen(p: PreparedScreen): AnnotatedString = buildAnnotatedString {
 @Composable
 fun FittedScreen(text: String, modifier: Modifier = Modifier, emptyText: String = "Nothing on screen yet.") {
     val prepared = remember(text) { ScreenPrep.prepare(text, TerminalPalette.ANSI) }
-    val styled = remember(prepared) { styledScreen(prepared) }
+    val links = LocalLinks.current
+    val styled = remember(prepared, links) { links.mark(styledScreen(prepared), prepared.cols) }
     val scroll = rememberScrollState()
     // Follows new output only while the reader is at the bottom; dragging up stops the following, the chip or reaching the bottom resumes it.
     var follow by remember { mutableStateOf(true) }

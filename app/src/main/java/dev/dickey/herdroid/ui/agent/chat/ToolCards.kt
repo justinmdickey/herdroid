@@ -147,7 +147,7 @@ private fun Snippet(text: String, maxLines: Int, error: Boolean = false) {
     val long = text.lineSequence().count() > maxLines
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Raised).padding(10.dp)) {
         Text(
-            text.trimEnd(), style = ChatMono.copy(fontSize = 12.sp, lineHeight = 17.sp, color = if (error) Error else TextSecondary),
+            dev.dickey.herdroid.ui.links.rememberLinked(text.trimEnd()), style = ChatMono.copy(fontSize = 12.sp, lineHeight = 17.sp, color = if (error) Error else TextSecondary),
             maxLines = if (all) Int.MAX_VALUE else maxLines, overflow = TextOverflow.Clip,
             modifier = Modifier.horizontalScroll(rememberScrollState()), softWrap = false,
         )

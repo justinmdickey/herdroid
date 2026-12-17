@@ -11,6 +11,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.TextUnit
 
 /**
@@ -29,13 +33,19 @@ class TerminalScrollHandle {
     /** Snap back to the live screen. */
     fun jumpToBottom() { controller?.scrollToBottom() }
 
+    /** How many lines up the view is. */
+    internal val back: Int get() = controller?.scrollbackPosition ?: 0
+
     internal fun attach(c: ScrollController) { controller = c }
 }
 
 @Composable
 fun rememberTerminalScrollHandle(): TerminalScrollHandle = remember { TerminalScrollHandle() }
 
-/** [Terminal] with the scroll position exposed through [scroll]. Takes only what Herdroid uses; everything else keeps termlib's defaults. */
+/**
+ * [Terminal] with the scroll position exposed through [scroll] and the cell under a tap through [cells]. [onTap] gets the row and column
+ * of a tap that termlib took for nothing else (no scroll, no selection, none to clear). Takes only what Herdroid uses; everything else keeps termlib's defaults.
+ */
 @Composable
 fun ScrollableTerminal(
     terminalEmulator: TerminalEmulator,
@@ -52,11 +62,21 @@ fun ScrollableTerminal(
     showSoftKeyboard: Boolean = true,
     modifierManager: ModifierManager? = null,
     onSelectionControllerAvailable: ((SelectionController) -> Unit)? = null,
-    onHyperlinkClick: (String) -> Unit = {},
+    cells: TerminalCells = remember { TerminalCells() },
+    onTap: (row: Int, col: Int) -> Unit = { _, _ -> },
+    onLink: (String) -> Unit = {},
 ) {
+    val sizePx = with(LocalDensity.current) { initialFontSize.toPx() }
+    remember(terminalEmulator, typeface, sizePx, cells) { cells.attach(terminalEmulator, typeface, sizePx) }
+    val tapped = { cells.at(cells.down.x, cells.down.y, scroll.back)?.let { (row, col) -> onTap(row, col) }; Unit }
     TerminalWithAccessibility(
         terminalEmulator = terminalEmulator,
-        modifier = modifier,
+        // termlib does not say where a tap was: note every finger that comes down, without taking it.
+        modifier = modifier.pointerInput(cells) {
+            awaitPointerEventScope {
+                while (true) awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.changedToDownIgnoreConsumed() }?.let { cells.down = it.position }
+            }
+        },
         typeface = typeface,
         initialFontSize = initialFontSize,
         minFontSize = minFontSize,
@@ -68,7 +88,9 @@ fun ScrollableTerminal(
         showSoftKeyboard = showSoftKeyboard,
         modifierManager = modifierManager,
         onSelectionControllerAvailable = onSelectionControllerAvailable,
-        onHyperlinkClick = onHyperlinkClick,
+        onTerminalTap = tapped,
+        // A screen reader opens a link without a finger on it.
+        onHyperlinkClick = { url -> if (cells.linkUnderFinger(scroll) == url) tapped() else onLink(url) },
         onScrollControllerAvailable = scroll::attach,
     )
 }

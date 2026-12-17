@@ -194,13 +194,13 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
                             if (hop.current == pr && (live || !terminalMode)) LaunchedEffect(pr, live) {
                                 runCatching { c.settings.setSessionView(pr.encode(), if (live) dev.dickey.herdroid.data.SessionView.Terminal else dev.dickey.herdroid.data.SessionView.Agent) }
                             }
-                            if (terminalMode && c.connections.backend(pr.machineId)?.canAttach == true) {
+                            dev.dickey.herdroid.ui.links.LinkHost(pr, pagerRows, onAgent = { n -> if (!goTo(n)) openAgent(n) }) { if (terminalMode && c.connections.backend(pr.machineId)?.canAttach == true) {
                                 Box(hop.swipe) { dev.dickey.herdroid.ui.terminal.TerminalRoute(
                                     pr, onBack = { back(pr) }, onAgentScreen = { liveFromNew = null; pushed = "agent:" + pr.encode() },
                                     focusComposer = hop.focusComposer && hop.current == pr, onEnded = {}, onNext = { n -> if (!goTo(n)) openAgent(n) },
                                     inPager = true, keepKeyboard = hop.keepKeyboard,
                                 ) }
-                            } else AgentRoute(pr, onBack = { back(pr) }, onSpace = { s -> underSpace = null; liveFromNew = null; pushed = "space:" + s.encode() }, onHop = { n -> if (!goTo(n)) openAgent(n) }, onChanges = { d -> underChanges = "agent:" + pr.encode(); pushed = "changes:" + pr.machineId + "|" + d }, onTerminal = { pushed = "terminal:" + pr.encode() }, onEnded = {})
+                            } else AgentRoute(pr, onBack = { back(pr) }, onSpace = { s -> underSpace = null; liveFromNew = null; pushed = "space:" + s.encode() }, onHop = { n -> if (!goTo(n)) openAgent(n) }, onChanges = { d -> underChanges = "agent:" + pr.encode(); pushed = "changes:" + pr.machineId + "|" + d }, onTerminal = { pushed = "terminal:" + pr.encode() }, onEnded = {}) }
                         },
                     )
                 }

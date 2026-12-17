@@ -116,6 +116,8 @@ class TerminalCallbacks(
     /** Opens the end-session confirmation. Null hides the item. */
     val onEnd: (() -> Unit)? = null,
     val onJumpToBottom: () -> Unit = {},
+    /** There is a link at this point of the terminal view: a tap there opens it and does not offer to take control. */
+    val linkAt: (x: Float, y: Float) -> Boolean = { _, _ -> false },
     /** True while the program is on the alternate screen: vertical drags become wheel events or Page keys instead of local scrolling. */
     val altScreen: () -> Boolean = { false },
     val scrollStepPx: () -> Float = { 40f },
@@ -171,13 +173,14 @@ fun TerminalContent(ui: TerminalUi, cb: TerminalCallbacks, pill: @Composable () 
         val strip = ui.agent?.takeIf { !Format.isPlainShell(it) }
         if (strip != null) AgentStrip(strip, ui.state == TermState.Live, ui.hasDraft, ui.composer != null, cb, watching)
         else if (watching != null) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) { watching() }
+        val linkAt by androidx.compose.runtime.rememberUpdatedState(cb.linkAt)
         Box(
             Modifier.weight(1f).fillMaxWidth().background(Color(TerminalPalette.BACKGROUND)).padding(horizontal = 8.dp).pinchToZoom(cb.onSmaller, cb.onLarger).altScreenScroll({ cb.altScreen() && !ui.viewOnly }, cb.scrollStepPx, cb.onScrollSteps).pointerInput(ui.viewOnly) {
                 // Watching: a tap offers to take control. Looks at the tap without consuming it, so scrolling and selecting still work.
                 if (ui.viewOnly) awaitPointerEventScope { while (true) {
                     val down = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.pressed } ?: continue
                     val up = withTimeoutOrNull(250) { waitForUpOrCancellation(PointerEventPass.Initial) }
-                    if (up != null && (up.position - down.position).getDistance() < 20f) askControl = true
+                    if (up != null && (up.position - down.position).getDistance() < 20f && !linkAt(down.position.x, down.position.y)) askControl = true
                 } }
             },
         ) {

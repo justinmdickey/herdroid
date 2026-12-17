@@ -28,6 +28,8 @@ import dev.dickey.herdroid.data.TERM_FONT_MIN
 import dev.dickey.herdroid.ui.approval.approveShown
 import dev.dickey.herdroid.ui.approval.choose
 import dev.dickey.herdroid.ui.approval.denyShown
+import dev.dickey.herdroid.ui.links.LocalLinks
+import dev.dickey.herdroid.ui.links.WebAddress
 import dev.dickey.herdroid.ui.theme.TerminalPalette
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -36,6 +38,7 @@ import kotlinx.coroutines.launch
 import org.connectbot.terminal.ModifierManager
 import org.connectbot.terminal.SelectionController
 import org.connectbot.terminal.ScrollableTerminal
+import org.connectbot.terminal.TerminalCells
 import org.connectbot.terminal.rememberTerminalScrollHandle
 import org.connectbot.terminal.TerminalEmulator
 import org.connectbot.terminal.TerminalEmulatorFactory
@@ -67,6 +70,8 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)
     val actions = remember(ref) { dev.dickey.herdroid.ui.agent.AgentActions({ c.connections.backend(ref.machineId) }, ref.agentId) }
     val canView = c.connections.backend(ref.machineId)?.canView(ref.agentId) == true
     val scrollHandle = rememberTerminalScrollHandle()
+    val cells = remember { TerminalCells() }
+    val links = LocalLinks.current
     // The reply is shared with the agent screen: one draft per agent, one send path (terminal.send / pane.send_input) and its guard.
     val box = dev.dickey.herdroid.ui.reply.rememberReplyBox(ref, row?.agent, actions)
     val reply = box.reply
@@ -183,6 +188,7 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)
             onRename = if (row != null) ({ stage = dev.dickey.herdroid.ui.agent.SessionStage.Rename }) else null,
             onEnd = if (row != null) ({ stage = dev.dickey.herdroid.ui.agent.SessionStage.End }) else null,
             onJumpToBottom = { scrollHandle.jumpToBottom() },
+            linkAt = { x, y -> cells.at(x, y, scrollHandle)?.let { (r, col) -> TerminalLinks.at(cells::row, r, col, links) } != null },
             altScreen = { screenModes.alternate },
             scrollStepPx = { WheelScroll.stepPx(screenModes, with(density) { (fontSp * 1.4f).sp.toPx() }) },
             onScrollSteps = { n -> val d = emulator.dimensions; holder[0]?.write(WheelScroll.encode(screenModes, n, d.columns / 2 + 1, d.rows / 2 + 1)) },
@@ -212,7 +218,9 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)
                 showSoftKeyboard = typeInTerminal && !(canView && !control),
                 modifierManager = modifiers,
                 onSelectionControllerAvailable = { selection = it },
-                onHyperlinkClick = {},
+                cells = cells,
+                onTap = { r, col -> TerminalLinks.at(cells::row, r, col, links)?.invoke() },
+                onLink = { url -> WebAddress.parse(url)?.let { links.open(it, shown = "") } },
             )
         }
     }

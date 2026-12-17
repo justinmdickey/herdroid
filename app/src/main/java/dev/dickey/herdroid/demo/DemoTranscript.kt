@@ -19,7 +19,7 @@ object DemoTranscript {
 
     private val lines = listOf(
         """{"type":"user","uuid":"d1","sessionId":"demo","timestamp":"2026-01-05T09:00:00.000Z","message":{"role":"user","content":"The billing tests fail on the rounding of tax. Can you find out why?"}}""",
-        """{"type":"assistant","uuid":"d2","timestamp":"2026-01-05T09:00:04.000Z","message":{"id":"m1","role":"assistant","content":[{"type":"text","text":"I'll start with the tax calculation and the failing test."},{"type":"tool_use","id":"t1","name":"Grep","input":{"pattern":"roundTax"}}]}}""",
+        """{"type":"assistant","uuid":"d2","timestamp":"2026-01-05T09:00:04.000Z","message":{"id":"m1","role":"assistant","content":[{"type":"text","text":"I'll start with the tax calculation and the failing test: https://example.com/runs/212. Server/t1 has the logs."},{"type":"tool_use","id":"t1","name":"Grep","input":{"pattern":"roundTax"}}]}}""",
         """{"type":"user","uuid":"d3","timestamp":"2026-01-05T09:00:05.000Z","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"src/billing/Tax.kt:41: fun roundTax(cents: Double): Long"}]}}""",
         """{"type":"assistant","uuid":"d4","timestamp":"2026-01-05T09:00:08.000Z","message":{"id":"m2","role":"assistant","content":[{"type":"tool_use","id":"t2","name":"Read","input":{"file_path":"/home/demo/work/billing/src/billing/Tax.kt"}}]}}""",
         """{"type":"user","uuid":"d5","timestamp":"2026-01-05T09:00:09.000Z","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t2","content":"fun roundTax(cents: Double): Long = cents.toLong()"}]}}""",
