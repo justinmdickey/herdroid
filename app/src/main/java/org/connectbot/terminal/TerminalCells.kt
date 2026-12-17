@@ -24,12 +24,12 @@ class CellRow(val cells: List<String>, val wrapped: Boolean, val links: List<Cel
 class TerminalCells {
     private var emulator: TerminalEmulatorImpl? = null
     private var paint: TerminalTextPaint? = null
-    private var width = 0f
-    private var height = 0f
+    internal var width = 0f; private set
+    internal var height = 0f; private set
     /** Where the last finger came down. */
     internal var down = Offset.Unspecified
 
-    internal fun attach(e: TerminalEmulator, typeface: Typeface, sizePx: Float) {
+    internal fun attach(e: TerminalEmulator?, typeface: Typeface, sizePx: Float) {
         emulator = e as? TerminalEmulatorImpl
         paint = TerminalTextPaint(typeface, sizePx).also {
             width = it.measureText("M")
@@ -52,6 +52,12 @@ class TerminalCells {
     /** As above, for a view that shows what [scroll] says. */
     fun at(x: Float, y: Float, scroll: TerminalScrollHandle): Pair<Int, Int>? = at(x, y, scroll.back)
 
+    /** Where the stored columns from [start] until [end] are drawn: one stretch, or one per cell in a row with right-to-left text. */
+    internal fun drawn(cells: PackedCells, start: Int, end: Int): List<IntRange> {
+        val shaped = paint?.layout(cells, width) ?: return listOf(start until end)
+        return (start until end).map { shaped.visualColumn(it).let { v -> v..v } }
+    }
+
     internal fun linkUnderFinger(scroll: TerminalScrollHandle): String? =
         at(down.x, down.y, scroll.back)?.let { (row, col) -> row(row)?.links?.firstOrNull { col >= it.start && col < it.end }?.url }
 
@@ -61,13 +67,16 @@ class TerminalCells {
         val line = screen.getLine(index)
         val cells = line.cells
         return CellRow(
-            cells = cells.indices.map { c -> if (cells.width(c) == 0) "" else if (cells.blank(c) || cells.placeholder(c)) " " else buildString { cells.appendCellText(this, c) } },
+            cells = cells.texts(),
             wrapped = line.softWrapped,
             links = line.semanticSegments.filter { it.semanticType == SemanticType.HYPERLINK && !it.metadata.isNullOrEmpty() }.map { CellLink(it.startCol, it.endCol, it.metadata!!) },
             unseen = cells.unseen(),
         )
     }
 }
+
+/** The text of every cell; "" for the second half of a wide character. */
+internal fun PackedCells.texts(): List<String> = indices.map { c -> if (width(c) == 0) "" else if (blank(c) || placeholder(c)) " " else buildString { appendCellText(this, c) } }
 
 /** The columns whose text is drawn in (nearly) the colour behind it. Reversed text swaps the two, which changes nothing here. */
 internal fun PackedCells.unseen(): Set<Int> =
