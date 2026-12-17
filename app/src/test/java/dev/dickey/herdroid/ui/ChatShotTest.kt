@@ -83,21 +83,21 @@ class ChatShotTest {
         add(tool(7, "Bash", "./gradlew test", status = ToolStatus.Running, output = null))
     }
 
-    @Test fun chatShort() = with(rule) { shot("chat-short") { AgentContent(ui(agent(AgentState.Idle), short), AgentCallbacks()) } }
+    @Test fun chatShort() = with(rule) { shot("chat-short", loads = true) { AgentContent(ui(agent(AgentState.Idle), short), AgentCallbacks()) } }
 
-    @Test fun chatRich() = with(rule) { shot("chat-rich") { AgentContent(ui(agent(AgentState.Idle), rich), AgentCallbacks()) } }
+    @Test fun chatRich() = with(rule) { shot("chat-rich", loads = true) { AgentContent(ui(agent(AgentState.Idle), rich), AgentCallbacks()) } }
 
-    @Test fun chatToolHeavy() = with(rule) { shot("chat-tools") { AgentContent(ui(agent(AgentState.Working, task = "Running the tests"), heavy), AgentCallbacks()) } }
+    @Test fun chatToolHeavy() = with(rule) { shot("chat-tools", loads = true) { AgentContent(ui(agent(AgentState.Working, task = "Running the tests"), heavy), AgentCallbacks()) } }
 
-    @Test fun chatWorking() = with(rule) { shot("chat-working") { AgentContent(ui(agent(AgentState.Working, task = "Editing Tax.kt"), short.dropLast(1)), AgentCallbacks()) } }
+    @Test fun chatWorking() = with(rule) { shot("chat-working", loads = true) { AgentContent(ui(agent(AgentState.Working, task = "Editing Tax.kt"), short.dropLast(1)), AgentCallbacks()) } }
 
     @Test fun chatPendingApproval() = with(rule) {
         val items = short.dropLast(1) + tool(9, "Bash", "rm -rf build/", status = ToolStatus.Running, output = null)
-        shot("chat-approval") { AgentContent(ui(agent(AgentState.Blocked, BlockedKind.Permission, "Run: rm -rf build/"), items, screen = "Do you want to proceed?\n  ❯ 1. Yes\n    2. No\n"), AgentCallbacks()) }
+        shot("chat-approval", loads = true) { AgentContent(ui(agent(AgentState.Blocked, BlockedKind.Permission, "Run: rm -rf build/"), items, screen = "Do you want to proceed?\n  ❯ 1. Yes\n    2. No\n"), AgentCallbacks()) }
     }
 
     @Test fun fallbackShowsTheScreen() = with(rule) {
-        shot("chat-fallback") { AgentContent(ui(agent(AgentState.Working, task = "Editing"), null, screen = "● Editing build config\n\n  Bash(ls)\n", degraded = true), AgentCallbacks()) }
+        shot("chat-fallback", loads = true) { AgentContent(ui(agent(AgentState.Working, task = "Editing"), null, screen = "● Editing build config\n\n  Bash(ls)\n", degraded = true), AgentCallbacks()) }
     }
 
     @Test fun theToggleSwitchesBetweenChatAndScreen() { with(rule) {
