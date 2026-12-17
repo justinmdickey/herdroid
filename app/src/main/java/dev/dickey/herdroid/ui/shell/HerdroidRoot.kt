@@ -321,6 +321,21 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
         )
     }
 
+    // "Clear finished" on the Other terminals header: ask with the number, then remove the finished ones of the filtered list.
+    var clearAsk by remember { mutableStateOf(0) }
+    fun clearFinishedRows(refs: List<AgentRef>) {
+        c.scope.launch {
+            val report = dev.dickey.herdroid.ui.agents.clearFinished(
+                rows = { c.connections.rows.value },
+                backendOf = { id -> if (status[id]?.state == LinkState.Connected) c.connections.backend(id) else null },
+                refs = refs,
+            )
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                scope.launch { snackbar.showSnackbar(report.message()) }
+            }
+        }
+    }
+
     // Act from a list: answer without opening the agent, reply, and the peek sheet of a long-pressed row.
     val openFromTab: (AgentRef) -> Unit = { r -> underSpace = null; openAgent(r) }
     val acts = dev.dickey.herdroid.ui.agents.listActions(openFromTab)
@@ -353,6 +368,7 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
                     onRefresh = { scope.launch { c.connections.retryNow() } },
                     marked = exited, markNonce = exitNonce,
                     onMore = acts.onMore,
+                    onClearFinished = { n -> clearAsk = n },
                     actions = acts.answers, approvals = approvals,
                     onSwipeEnd = { r ->
                         val finished = !r.agent.live
@@ -406,6 +422,17 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
         if (!(tab == Tab.Settings && settingsSub)) BottomBar(tab, needsYou = AgentSort.needsYou(rows)) { tab = it; exited = null }
     }
 
+    if (clearAsk > 0) dev.dickey.herdroid.ui.settings.ConfirmDialog(
+        title = "Remove $clearAsk finished " + (if (clearAsk == 1) "terminal?" else "terminals?"),
+        text = "Live ones stay. Each one is checked again just before it goes.",
+        confirm = "Remove",
+        onConfirm = {
+            clearAsk = 0
+            val refs = (view as? InboxView.Items)?.other.orEmpty().filter { !it.agent.live }.map { it.ref }
+            clearFinishedRows(refs)
+        },
+        onDismiss = { clearAsk = 0 },
+    )
     launcherSheet()
     trust?.let { m ->
         TrustDialog(m.host, status[m.id]?.fingerprint.orEmpty(),

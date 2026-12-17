@@ -121,6 +121,8 @@ fun AgentsContent(
     markNonce: Int = 0,
     /** What each waiting agent asks for. */
     approvals: Map<AgentRef, dev.dickey.herdroid.backend.approval.Approval> = emptyMap(),
+    /** Asks the user with the number, then clears the finished terminals of the list. Null hides the action. */
+    onClearFinished: ((Int) -> Unit)? = null,
 ) = androidx.compose.runtime.CompositionLocalProvider(LocalApprovals provides approvals) {
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     val order = remember { ArrayList<String>() }   // item keys in list order, filled while the list builds its items
@@ -188,11 +190,15 @@ fun AgentsContent(
                     agentItems(r, 0, view, folds, toggle, nowMs, previews, onMore, onOpen, onSwipeEnd, git, actions, place, mark = mark, order = order)
                 }
                 if (view.other.isNotEmpty()) {
+                    val finishedCount = view.other.count { !it.agent.live }
                     tracked(order, "other-header") {
-                        Text(
-                            "Other terminals", color = TextMuted, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(start = 4.dp, top = if (view.reporting.isEmpty()) 4.dp else 12.dp),
-                        )
+                        Row(Modifier.padding(start = 4.dp, top = if (view.reporting.isEmpty()) 4.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "Other terminals", color = TextMuted, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (onClearFinished != null && finishedCount > 0) dev.dickey.herdroid.ui.components.TextAction("Clear finished") { onClearFinished(finishedCount) }
+                        }
                     }
                     view.other.forEach { r -> agentItems(r, 0, view, folds, toggle, nowMs, previews, onMore, onOpen, onSwipeEnd, git, actions, place, mark = mark, order = order) }
                 }
