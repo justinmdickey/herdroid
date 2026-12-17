@@ -86,7 +86,7 @@ fun ChangesLink(onClick: () -> Unit) {
         Modifier.clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClick = onClick).defaultMinSize(minHeight = 40.dp).padding(start = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text("Changes", color = AccentText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        Text("Changes", color = AccentText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
         Icon(HerdroidIcons.ChevronRight, null, tint = AccentText, modifier = Modifier.size(16.dp))
     }
 }
