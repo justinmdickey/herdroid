@@ -131,7 +131,7 @@ class QuickKeysTest {
         assertEquals(listOf(QuickKey.Key("esc"), QuickKey.Key("tab", QuickKeys.MOD_SHIFT), QuickKey.Text("yes")), decoded)
         assertEquals(QuickKeys.DEFAULT_SCREEN, QuickKeys.decode(null, QuickKeys.DEFAULT_SCREEN))
         assertEquals("k:tab:1", QuickKeys.encode(listOf(QuickKey.Key("tab", QuickKeys.MOD_SHIFT))))
-        assertEquals(QuickKeys.MAX_ENTRIES, QuickKeys.decode((1..25).joinToString("\n") { "k:esc" }, QuickKeys.DEFAULT_SCREEN).size)
+        assertEquals(QuickKeys.MAX_ENTRIES, QuickKeys.decode((1..25).joinToString("\n") { "k:${'a' + it - 1}" }, QuickKeys.DEFAULT_SCREEN).size)
         assertEquals(QuickKeys.MAX_ENTRIES, QuickKeys.encode((1..25).map { QuickKey.Key("esc") }).lines().size)
     }
 
@@ -165,5 +165,22 @@ class QuickKeysTest {
         s.clearQuickTerminal()
         assertNull(kv.get("quick_terminal_keys"))
         assertEquals(QuickKeys.DEFAULT_TERMINAL, s.quickTerminal.first())
+    }
+
+    @Test fun `a key is in a list once, and a shift nobody can tell is dropped`() {
+        val list = listOf(QuickKey.Key("a"), QuickKey.Text("hi"))
+        assertEquals(list, QuickKeys.added(list, QuickKey.Key("a")))
+        assertEquals(list, QuickKeys.added(list, QuickKey.Text("hi")))
+        fun add(name: String, mods: Int) = QuickKeys.added(emptyList(), QuickKey.Key(name, mods)).single() as QuickKey.Key
+        assertEquals(0, add("1", QuickKeys.MOD_SHIFT).mods)
+        assertEquals(0, add("space", QuickKeys.MOD_SHIFT).mods)
+        assertEquals(QuickKeys.MOD_CTRL, add("a", QuickKeys.MOD_CTRL or QuickKeys.MOD_SHIFT).mods)
+        assertEquals(QuickKeys.MOD_SHIFT, add("a", QuickKeys.MOD_SHIFT).mods)
+        assertEquals(QuickKeys.MOD_SHIFT, add("tab", QuickKeys.MOD_SHIFT).mods)
+        assertEquals(listOf(QuickKey.Key("a"), QuickKey.Key("b")), QuickKeys.decode("k:a\nk:a\nk:b", emptyList()))
+    }
+
+    @Test fun `a shortened snippet never ends in half an emoji`() {
+        assertEquals("a".repeat(15) + "\u2026", QuickKeys.chipLabel(QuickKey.Text("a".repeat(15) + "\uD83D\uDE00 and more")))
     }
 }

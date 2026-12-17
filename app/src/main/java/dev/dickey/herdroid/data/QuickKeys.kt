@@ -91,7 +91,7 @@ object QuickKeys {
 
     /** What a chip shows: the label, a snippet cut to [MAX_SNIPPET_LABEL] characters with an ellipsis. */
     fun chipLabel(key: QuickKey): String =
-        if (key is QuickKey.Text && key.value.length > MAX_SNIPPET_LABEL) key.value.take(MAX_SNIPPET_LABEL) + "\u2026" else label(key)
+        if (key is QuickKey.Text && key.value.length > MAX_SNIPPET_LABEL) key.value.take(MAX_SNIPPET_LABEL).trimEnd { it.isHighSurrogate() } + "\u2026" else label(key)
 
     /** What a chip says to a screen reader: the whole snippet, the arrows as words. */
     fun chipSpeech(key: QuickKey): String = when (key) {
@@ -118,8 +118,12 @@ object QuickKeys {
         return if (i < 0) list else list.toMutableList().also { it.removeAt(i) }
     }
 
-    /** [list] with [key] appended; a full list changes nothing. */
-    fun added(list: List<QuickKey>, key: QuickKey): List<QuickKey> = if (list.size < MAX_ENTRIES) list + key else list
+    /** [list] with [key] appended. A full list changes nothing, nor does a key that is there already: rows are told apart by their key. */
+    fun added(list: List<QuickKey>, key: QuickKey): List<QuickKey> = tidy(key).let { if (list.size < MAX_ENTRIES && it !in list) list + it else list }
+
+    /** Without a Shift that no terminal can tell: on a digit or Space, and next to Ctrl on a letter (herdr-core refuses "ctrl+shift+a"). */
+    private fun tidy(key: QuickKey): QuickKey =
+        if (key is QuickKey.Key && key.mods and MOD_SHIFT != 0 && (key.name == "space" || key.name.length == 1 && (key.name[0].isDigit() || key.mods and MOD_CTRL != 0))) key.copy(mods = key.mods and MOD_SHIFT.inv()) else key
 
     /** The draft with [snippet] appended, on its own space when it would glue to the last word. The reply box only knows its cursor
      * inside itself and puts it after the end when the draft changes from outside (as dictation and attachments do), so a snippet lands at the end. */
@@ -154,7 +158,7 @@ object QuickKeys {
                 }
                 else -> null
             }
-        }.take(MAX_ENTRIES)
+        }.distinct().take(MAX_ENTRIES)
         return parsed.ifEmpty { fallback }
     }
 }
