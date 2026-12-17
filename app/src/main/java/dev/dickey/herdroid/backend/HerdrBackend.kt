@@ -3,11 +3,12 @@ package dev.dickey.herdroid.backend
 import kotlinx.coroutines.flow.StateFlow
 import dev.dickey.herdroid.backend.core.DocRefused
 
+private val NONE_PENDING = kotlinx.coroutines.flow.MutableStateFlow<Set<String>>(emptySet())
 private val NO_LAYOUT = kotlinx.coroutines.flow.MutableStateFlow<SpaceLayout?>(null)
 
 /**
  * One live connection to one Herdr server, whichever kind. The connection manager makes a fresh instance for every connection
- * attempt and owns reconnecting; an instance never reconnects itself. Implemented: [dev.dickey.herdroid.backend.core.CoreBackend]
+ * attempt and owns reconnecting; an instance never reconnects itself ([CombinedBackend] does the same for its two servers, on one login). Implemented: [dev.dickey.herdroid.backend.core.CoreBackend]
  * (herdr-core over `connect`) and [dev.dickey.herdroid.backend.tui.TuiBackend] (the Herdr TUI's JSON lines over its Unix socket).
  */
 interface HerdrBackend {
@@ -18,6 +19,12 @@ interface HerdrBackend {
 
     /** True once [agents] holds a real first snapshot. Until then an empty list means "not known", not "no agents". */
     val ready: StateFlow<Boolean> get() = kotlinx.coroutines.flow.MutableStateFlow(true)
+
+    /**
+     * Id prefixes of servers behind this connection that gave no snapshot yet although [ready] is true (one of two is down). An agent with
+     * such an id that is missing from [agents] is not known to be gone. A prefix is taken off only after [agents] holds that server's list.
+     */
+    val pending: StateFlow<Set<String>> get() = NONE_PENDING
 
     /**
      * The machine's spaces as read from its `herdr-app` document, kept current. Null where the server keeps none (the Herdr TUI), until the

@@ -296,4 +296,24 @@ class ConnectionManagerTest {
         advanceTimeBy(600); runCurrent()
         assertEquals(2, attempts)
     }
+
+    @Test fun `agents of a server that has not answered yet are kept after a reconnect until it does`() = runTest {
+        val a = Agent("m1", "core:t1", "docs"); val t = Agent("m1", "tui:p1", "web"); val gone = Agent("m1", "core:t2", "old")
+        val first = object : HerdrBackend by ScriptedBackend("m1", listOf(a, t, gone), null) {
+            override suspend fun run() { kotlinx.coroutines.delay(1_000); throw LinkLost("x") }
+        }
+        val list = MutableStateFlow(listOf(a)); val waiting = MutableStateFlow(setOf("tui:"))
+        val second = object : HerdrBackend by ScriptedBackend("m1", emptyList(), null) {
+            override val agents: StateFlow<List<Agent>> = list
+            override val pending: StateFlow<Set<String>> = waiting
+        }
+        val made = ArrayDeque(listOf<HerdrBackend>(first, second))
+        val cm = ConnectionManager(backgroundScope, store(), { made.removeFirst() })
+        fun ids() = cm.status.value["m1"]!!.agents.map { it.id }
+        cm.start(); runCurrent(); assertEquals(3, ids().size)
+        advanceTimeBy(2_001); runCurrent()
+        assertEquals(listOf("core:t1", "tui:p1"), ids())
+        waiting.value = emptySet(); runCurrent()
+        assertEquals("it answered without that agent: now it is gone", listOf("core:t1"), ids())
+    }
 }

@@ -53,11 +53,12 @@ class SshBackendFactory(
         try {
             val link = SshTuiLink(session)
             val kind = if (machine.server == BackendKind.Auto) BackendDetector.detect(session, link) else machine.server
-            fun tui() = TuiBackend(machine.id, link, ptyOpener = dev.dickey.herdroid.backend.PtyOpener { cmd, c, r -> if (cmd.contains(" observe ")) openOwnedBytes(::pooled, machine, cmd) else openOwnedPty(::pooled, machine, cmd, c, r) })
+            fun tui(link: SshTuiLink) = TuiBackend(machine.id, link, ptyOpener = dev.dickey.herdroid.backend.PtyOpener { cmd, c, r -> if (cmd.contains(" observe ")) openOwnedBytes(::pooled, machine, cmd) else openOwnedPty(::pooled, machine, cmd, c, r) })
             fun core() = CoreBackend(machine.id, CoreLinkOpener { session.exec(CoreCommand.command) }, byteOpener = dev.dickey.herdroid.backend.ByteLinkOpener { session.execBytes(CoreCommand.command) })
             val inner: HerdrBackend = when (kind) {
-                BackendKind.Tui -> tui()
-                BackendKind.Both -> dev.dickey.herdroid.backend.CombinedBackend(core(), tui())
+                BackendKind.Tui -> tui(link)
+                // A fresh link per TUI attempt: one that failed stays on the bridge route, which not every host has.
+                BackendKind.Both -> dev.dickey.herdroid.backend.CombinedBackend({ core() }, { tui(SshTuiLink(session)) }, loginOpen = { session.isOpen })
                 else -> core()
             }
             return SessionBackend(inner, session) { poolOf(machine, "main").invalidate() }

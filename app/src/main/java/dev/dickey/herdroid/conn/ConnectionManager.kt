@@ -244,6 +244,14 @@ class ConnectionManager(
 
     private fun set(id: String, f: (MachineStatus) -> MachineStatus) = _status.update { it + (id to f(it[id] ?: MachineStatus())) }
 
+    /** Shows [b]'s agents, and keeps the last known ones of a server behind it that has not answered yet ([HerdrBackend.pending]). */
+    private fun takeAgents(id: String, b: HerdrBackend) = set(id) { s ->
+        val pending = b.pending.value   // read before the agents: a prefix leaves it only once they are in the list
+        val now = b.agents.value
+        val kept = if (pending.isEmpty()) emptyList() else s.agents.filter { a -> pending.any { a.id.startsWith(it) } && now.none { it.id == a.id } }
+        s.copy(agents = now + kept, synced = true)
+    }
+
     private suspend fun loop(m: Machine) {
         var attempt = 0
         var authRefusals = 0   // consecutive refusals since the last time this machine was up
@@ -258,8 +266,9 @@ class ConnectionManager(
                 backend = b
                 val feeder = scope.launch(start = CoroutineStart.UNDISPATCHED) {
                     // An empty list before the first snapshot means "not known yet": keep the last agents rather than blank the inbox.
-                    launch(start = CoroutineStart.UNDISPATCHED) { b.agents.collect { a -> if (b.ready.value) set(m.id) { it.copy(agents = a, synced = true) } } }
-                    launch(start = CoroutineStart.UNDISPATCHED) { b.ready.collect { r -> if (r) { val a = b.agents.value; set(m.id) { it.copy(agents = a, synced = true) } } } }
+                    launch(start = CoroutineStart.UNDISPATCHED) { b.agents.collect { if (b.ready.value) takeAgents(m.id, b) } }
+                    launch(start = CoroutineStart.UNDISPATCHED) { b.ready.collect { r -> if (r) takeAgents(m.id, b) } }
+                    launch(start = CoroutineStart.UNDISPATCHED) { b.pending.collect { if (b.ready.value) takeAgents(m.id, b) } }
                     launch(start = CoroutineStart.UNDISPATCHED) { b.layout.collect { l -> if (l != null) set(m.id) { it.copy(layout = l) } } }
                     launch(start = CoroutineStart.UNDISPATCHED) { b.latencyMs.collect { l -> set(m.id) { it.copy(latencyMs = l) } } }
                     // Actions (notification buttons, screens) may only use the backend once it holds a snapshot: before that its rows are stale.

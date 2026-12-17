@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Chat shows Claude's automatic notes as a small grey line, not as your messages.
+- On a machine with both Herdr servers, one failing no longer interrupts the other.
 
 ## 0.26.1
 
