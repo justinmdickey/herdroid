@@ -52,7 +52,7 @@ fun UserBubble(m: UserMsg, modifier: Modifier = Modifier) {
                 .clip(RoundedCornerShape(18.dp, 18.dp, 4.dp, 18.dp)).background(Accent.copy(alpha = 0.18f)).padding(horizontal = 14.dp, vertical = 10.dp),
         ) {
             androidx.compose.foundation.layout.Column {
-                if (m.text.isNotBlank()) SelectionContainer { Text(m.text, style = ChatBody) }
+                if (m.text.isNotBlank()) SelectionContainer { Text(dev.dickey.herdroid.ui.links.rememberLinked(m.text), style = ChatBody) }
                 if (m.images.isNotEmpty()) ImageStrip(m.images, Modifier.padding(top = if (m.text.isBlank()) 0.dp else 8.dp))
                 val labels = if (m.images.isEmpty()) m.attachments else m.attachments.filter { it != "Image" }
                 if (labels.isNotEmpty()) Text(

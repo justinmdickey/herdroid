@@ -1,7 +1,11 @@
 package dev.dickey.herdroid.ui.terminal
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import dev.dickey.herdroid.backend.Agent
@@ -44,6 +48,14 @@ class TerminalMainViewTest {
         rule.setContent { TerminalContent(ui(blocked(), notice = true), TerminalCallbacks(onDismissNotice = { dismissed++ })) {} }
         rule.onNodeWithText("Sized to your phone", substring = true).performClick()
         assertEquals(1, dismissed)
+    }
+
+    @Test fun `watching, a tap on a link does not offer to take control, any other tap does`() {
+        rule.setContent { TerminalContent(ui(null, viewOnly = true), TerminalCallbacks(linkAt = { x, _ -> x < 100f })) { androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().testTag("view")) } }
+        rule.onNodeWithTag("view").performTouchInput { down(androidx.compose.ui.geometry.Offset(50f, 50f)); up() }
+        rule.onNodeWithText("Take control?").assertDoesNotExist()
+        rule.onNodeWithTag("view").performTouchInput { down(androidx.compose.ui.geometry.Offset(150f, 50f)); up() }
+        rule.onNodeWithText("Take control?").assertExists()
     }
 
     @Test fun `Jump to bottom shows only while scrolled up and snaps back when tapped`() {

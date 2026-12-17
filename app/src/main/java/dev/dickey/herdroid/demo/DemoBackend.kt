@@ -104,7 +104,7 @@ class DemoBackend(private val machineId: String, private val nowMs: () -> Long =
             when (a.state) {
                 AgentState.Blocked -> if (a.kind == BlockedKind.Question) DemoPrompts.region else if (a.id == "t6") DemoPrompts.push else DemoPrompts.script
                 AgentState.Working -> "● Reading docs/install.md\n● Rewriting the prerequisites section\n\n  Thinking...\n"
-                AgentState.Done -> "● All tests pass\n\n  212 passed, 0 failed in 41s\n\n> \n"
+                AgentState.Done -> "● All tests pass\n\n  212 passed, 0 failed in 41s\n  Report: https://example.com/runs/212\n  Next: Server/t1 can deploy, t5 has the notes.\n\n> \n"
                 else -> "$ \n"
             },
         )

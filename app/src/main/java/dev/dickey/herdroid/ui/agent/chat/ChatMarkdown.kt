@@ -16,6 +16,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,7 +39,10 @@ import com.mikepenz.markdown.compose.elements.MarkdownCodeFence
 import com.mikepenz.markdown.m3.Markdown
 import com.mikepenz.markdown.m3.markdownColor
 import com.mikepenz.markdown.m3.markdownTypography
+import com.mikepenz.markdown.model.ReferenceLinkHandlerImpl
 import com.mikepenz.markdown.model.markdownPadding
+import dev.dickey.herdroid.ui.links.LocalLinks
+import dev.dickey.herdroid.ui.links.rememberLinked
 import dev.dickey.herdroid.ui.theme.AccentText
 import dev.dickey.herdroid.ui.theme.Hairline
 import dev.dickey.herdroid.ui.theme.Inter
@@ -56,6 +60,11 @@ internal val ChatMono get() = TextStyle(fontFamily = FontFamily.Monospace, color
 fun ChatMarkdown(text: String, modifier: Modifier = Modifier) {
     val body = ChatBody
     val heading = body.copy(fontWeight = FontWeight.Bold)
+    val inlineCode = body.copy(fontFamily = FontFamily.Monospace, fontSize = 13.5.sp, background = Track)
+    val linkStyle = TextLinkStyles(SpanStyle(color = AccentText, textDecoration = TextDecoration.Underline))
+    val links = LocalLinks.current
+    val references = remember(text) { ReferenceLinkHandlerImpl() }
+    val annotator = remember(text, links, references, AccentText, TextPrimary) { chatLinks(text, links, linkStyle, inlineCode.toSpanStyle(), references) }
     Markdown(
         content = text,
         colors = markdownColor(text = TextPrimary, codeBackground = Raised, inlineCodeBackground = Track, dividerColor = Hairline, tableBackground = Raised),
@@ -63,10 +72,11 @@ fun ChatMarkdown(text: String, modifier: Modifier = Modifier) {
             h1 = heading.copy(fontSize = 21.sp, lineHeight = 28.sp), h2 = heading.copy(fontSize = 18.sp, lineHeight = 25.sp), h3 = heading.copy(fontSize = 16.sp, lineHeight = 23.sp),
             h4 = heading, h5 = heading, h6 = heading,
             text = body, paragraph = body, ordered = body, bullet = body, list = body,
-            code = ChatMono, inlineCode = body.copy(fontFamily = FontFamily.Monospace, fontSize = 13.5.sp, background = Track),
+            code = ChatMono, inlineCode = inlineCode,
             quote = body.copy(color = TextSecondary), table = body.copy(fontSize = 14.sp, lineHeight = 20.sp),
-            textLink = TextLinkStyles(SpanStyle(color = AccentText, textDecoration = TextDecoration.Underline)),
+            textLink = linkStyle,
         ),
+        annotator = annotator, referenceLinkHandler = references,
         padding = markdownPadding(block = 3.dp, codeBlock = PaddingValues(horizontal = 12.dp, vertical = 10.dp)),
         components = markdownComponents(
             codeFence = { m -> MarkdownCodeFence(m.content, m.node, m.typography.code) { code, lang, _ -> ChatCodeBlock(code, lang) } },
@@ -88,7 +98,7 @@ fun ChatCodeBlock(code: String, language: String?, modifier: Modifier = Modifier
                 modifier = Modifier.clickable { copyText(ctx, code) }.padding(horizontal = 12.dp, vertical = 10.dp).semantics { role = Role.Button; contentDescription = "Copy code" },
             )
         }
-        Text(code.trimEnd(), style = ChatMono, modifier = Modifier.horizontalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, bottom = 12.dp), softWrap = false)
+        Text(rememberLinked(code.trimEnd()), style = ChatMono, modifier = Modifier.horizontalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, bottom = 12.dp), softWrap = false)
     }
 }
 
