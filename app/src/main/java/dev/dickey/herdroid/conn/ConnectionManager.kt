@@ -199,16 +199,44 @@ class ConnectionManager(
     private val signedIn = java.util.concurrent.ConcurrentHashMap<String, SignedIn>()
     private fun kickChannel(id: String) = synchronized(kicks) { kicks.getOrPut(id) { kotlinx.coroutines.channels.Channel(kotlinx.coroutines.channels.Channel.CONFLATED) } }
 
+    /** A nudge the 10 s gap turned away, waiting to ask again once the gap ends (see [nudge]). One per machine. */
+    private val nudges = java.util.concurrent.ConcurrentHashMap<String, Job>()
+
+    /** Drops the waiting nudge of [id], if any. A [reconnect], a [stop] or a removed machine leaves none behind to act on the next loop. */
+    private fun dropNudge(id: String) = synchronized(nudges) { nudges.remove(id)?.cancel() }
+
+    /** Drops a waiting nudge unless a newer one has taken its place. */
+    private fun forgetNudge(id: String, self: Job?) = synchronized(nudges) { if (self != null && nudges[id] === self) nudges.remove(id) }
+
     /**
      * The network changed: every machine that is waiting out a backoff tries again now, instead of
-     * sitting on a wait that was meant for a dead network. A machine whose last attempt failed less than 10 s ago is left alone, so a
-     * network that flaps cannot make the app open a login per second.
+     * sitting on a wait that was meant for a dead network. A machine whose last attempt failed less than 10 s ago asks again
+     * once the gap ends, so a network that flaps cannot make the app open a login per second, and a nudge that came too soon
+     * is not forgotten. Called from any thread; a nudge and the ask waiting in its place are one step.
      */
     fun nudge() {
         val now = clock()
-        for (id in status.value.filterValues { it.state == LinkState.Reconnecting }.keys) {
-            if (now - (health[id]?.endedAt ?: 0L) < NUDGE_GAP_MS) continue
-            kickChannel(id).trySend(Unit)
+        for (id in status.value.filterValues { it.state == LinkState.Reconnecting }.keys) synchronized(nudges) {
+            if (now - (health[id]?.endedAt ?: 0L) >= NUDGE_GAP_MS) {
+                kickChannel(id).trySend(Unit)
+                dropNudge(id)   // this one is due now: the waiting ask is the same request, said again
+                continue
+            }
+            // The last attempt is too fresh: ask again when the gap ends. A new nudge replaces the pending ask, so many
+            // nudges inside the gap still mean one extra attempt, not many.
+            nudges[id]?.cancel()
+            nudges[id] = scope.launch {
+                val self = currentCoroutineContext()[Job]
+                // endedAt moves on when the loop retries by itself; the gap is measured from the newest failure.
+                while (true) {
+                    val due = (health[id]?.endedAt ?: 0L) + NUDGE_GAP_MS
+                    if (clock() >= due) break
+                    delay((due - clock()).coerceAtLeast(0))
+                }
+                forgetNudge(id, self)
+                // The machine connected, was removed, or is in another state by now: there is nothing to ask for.
+                if (status.value[id]?.state == LinkState.Reconnecting) kickChannel(id).trySend(Unit)
+            }
         }
     }
 
@@ -272,12 +300,13 @@ class ConnectionManager(
     fun stop() {
         watcher?.cancel(); watcher = null
         jobs.values.forEach { it.second.cancel() }; jobs.clear()
+        synchronized(nudges) { nudges.values.forEach { it.cancel() }; nudges.clear() }
     }
 
     @Synchronized
     private fun sync(list: List<Machine>) {
         val ids = list.map { it.id }.toSet()
-        for ((id, entry) in jobs.toMap()) if (id !in ids) { entry.second.cancel(); jobs.remove(id); live.remove(id); signedIn.remove(id); health.remove(id); _status.update { it - id }; stats.forget(id) }
+        for ((id, entry) in jobs.toMap()) if (id !in ids) { entry.second.cancel(); jobs.remove(id); live.remove(id); signedIn.remove(id); health.remove(id); _status.update { it - id }; stats.forget(id); dropNudge(id) }
         for (m in list) {
             val old = jobs[m.id]
             if (old != null && old.first == m) continue
@@ -294,6 +323,7 @@ class ConnectionManager(
         val m = machines.value.firstOrNull { it.id == id } ?: return
         synchronized(this) {
             jobs[id]?.second?.cancel()
+            dropNudge(id)   // this try answers the nudge already; one must not add another later
             kickChannel(id).tryReceive()   // this is the try that was asked for
             jobs[id] = m to scope.launch { loop(m) }
         }
