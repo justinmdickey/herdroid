@@ -37,7 +37,7 @@ Verified on an emulator against real servers (herdr-core 0.1.23, Herdr TUI 0.9.5
 
 ## Notifications and battery
 
-While alerts are on and a machine is configured, Herdroid runs a foreground service (type `remoteMessaging`: a long-lived link relaying messages from other machines) with a quiet "Watching N machines" notification. Alerts come from the open SSH connection, with a keepalive, not from polling.
+While alerts are on for at least one machine, Herdroid runs a foreground service (type `remoteMessaging`: a long-lived link relaying messages from other machines) with a quiet "Watching N machines" notification. Alerts come from the open SSH connection, with a keepalive, not from polling.
 
 What that means in practice:
 
