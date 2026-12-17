@@ -13,8 +13,15 @@ import dev.dickey.herdroid.backend.detect.ScreenRegions
  * Every harness has fixture screens in `src/test/resources/screens` and a row in docs/HARNESSES.md.
  */
 object ScreenInference {
-    /** What the screen says: [state] and, for a prompt, the line that asked ([message]). */
-    data class Inferred(val state: AgentState, val message: String = "")
+    /**
+     * What the screen says: [state] and, for a prompt, the line that asked ([message]), which prompt it is ([fingerprint]; empty when only
+     * the title says so) and whether a yes or a no is certain to answer it ([answerable]). [promptKey] is set once the prompt is confirmed.
+     */
+    data class Inferred(val state: AgentState, val message: String = "", val fingerprint: String = "", val answerable: Boolean = false, val promptKey: String = "")
+
+    private fun blocked(screen: String, message: String) =
+        if (screen.isBlank()) Inferred(AgentState.Blocked, message)
+        else Inferred(AgentState.Blocked, message, InferredPrompt.fingerprint(screen, message), InferredPrompt.answerable(screen))
 
     private class Rules(val blocked: List<String>, val working: List<String>, val idle: List<String>)
 
@@ -84,11 +91,22 @@ object ScreenInference {
         if (t.isBlank()) return null
         blocked.firstNotNullOfOrNull { it.find(t) }?.let { m ->
             val line = t.lines().firstOrNull { m.value in it }?.trim().orEmpty()
-            return Inferred(AgentState.Blocked, line)
+            return blocked(screen, line)
         }
         if (working.any { it.containsMatchIn(t) }) return Inferred(AgentState.Working)
         if (idle.any { it.containsMatchIn(t) }) return Inferred(AgentState.Idle)
         return null
+    }
+
+    /**
+     * Whether [title] alone proves [program] is working, whatever its screen shows: the rule that matched outranks every rule about the
+     * screen. An idle title proves nothing (Claude keeps its idle star while it asks for permission).
+     */
+    fun titleProvesWorking(program: AgentProgram?, title: String): Boolean {
+        val m = manifestIds[program ?: return false]?.let { AgentManifests[it] } ?: return false
+        val hit = m.evaluate(ScreenRegions.Input("", title.trim())) ?: return false
+        return hit.state == DetectionManifest.State.Working && !hit.skipped && hit.rule.region.trim() == "osc_title" &&
+            m.rules.none { it.region.trim() != "osc_title" && it.priority >= hit.rule.priority }
     }
 
     private fun inferWithManifest(m: DetectionManifest, screen: String, title: String): Inferred? {
@@ -102,7 +120,7 @@ object ScreenInference {
         return when (hit.state) {
             DetectionManifest.State.Working -> Inferred(AgentState.Working)
             DetectionManifest.State.Idle -> Inferred(AgentState.Idle)
-            DetectionManifest.State.Blocked -> Inferred(AgentState.Blocked, question(lines, m.literals(hit.rule), hit.rule.id))
+            DetectionManifest.State.Blocked -> blocked(screen, question(lines, m.literals(hit.rule), hit.rule.id))
             DetectionManifest.State.Unknown -> null
         }
     }
@@ -136,10 +154,16 @@ object InferredStatus {
     /** A row worth reading the screen of: running, no status from the server. */
     fun wantsScreen(r: AgentRow) = r.agent.live && r.agent.state == AgentState.None
 
+    /** A row whose screen can show a status at all: an agent CLI we have rules for, or a shell or runtime that may be wrapping one. */
+    fun canRead(a: Agent): Boolean = a.programKind.let { wrapper(it) || it in ScreenInference.supported }
+
+    /** The terminal does not say which agent it runs, if any; only its screen can. */
+    fun wrapper(p: AgentProgram?) = p == null || p == AgentProgram.Node || p == AgentProgram.Python || p == AgentProgram.Shell
+
     /** The program to read [screen] as: what the terminal says it is, else what its footer gives away (for node/python/unknown wrappers). */
     fun programFor(a: Agent, screen: String): AgentProgram? {
         val p = a.programKind
-        return if (p == null || p == AgentProgram.Node || p == AgentProgram.Python || p == AgentProgram.Shell) ScreenInference.detect(screen) ?: p?.takeIf { it in ScreenInference.supported } else p
+        return if (wrapper(p)) ScreenInference.detect(screen) ?: p?.takeIf { it in ScreenInference.supported } else p
     }
 
     /** One reading: the program and its state, or null when the screen showed nothing. The terminal's title counts too (see [fromTitle]). */
@@ -162,15 +186,22 @@ object InferredStatus {
         return ScreenInference.infer(p, "", t)?.let { p to it }
     }
 
+    /**
+     * The rows every screen, alert and widget sees: [readings] over the terminals that reported nothing. Before the first reading the title
+     * counts, except for a prompt: that waits until the reader has confirmed it, or one prompt would alert twice.
+     */
     fun overlay(rows: List<AgentRow>, readings: Map<AgentRef, Pair<AgentProgram, ScreenInference.Inferred>>): List<AgentRow> {
         return rows.map { r ->
-            val x = readings[r.ref] ?: if (wantsScreen(r)) fromTitle(r.agent) else null
+            val x = readings[r.ref] ?: if (wantsScreen(r)) fromTitle(r.agent)?.takeIf { it.second.state != AgentState.Blocked } else null
             if (x == null || !wantsScreen(r)) r
             else r.copy(agent = r.agent.copy(
                 state = x.second.state, message = x.second.message.ifEmpty { r.agent.message },
-                kind = if (x.second.state == AgentState.Blocked) BlockedKind.Permission else r.agent.kind,
-                app = r.agent.app.ifBlank { x.first.label.lowercase() },
+                kind = if (x.second.state != AgentState.Blocked) r.agent.kind else if (x.second.answerable) BlockedKind.Permission else BlockedKind.Other,
+                app = r.agent.app.ifBlank { appName(x.first) }, promptKey = x.second.promptKey, inferred = true,
             ))
         }
     }
+
+    /** A name for [p] that [AgentProgram.fromName] knows. */
+    private fun appName(p: AgentProgram): String = p.label.lowercase().takeIf { AgentProgram.fromName(it) == p } ?: p.name.lowercase()
 }

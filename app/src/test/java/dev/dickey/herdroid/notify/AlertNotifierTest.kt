@@ -27,6 +27,16 @@ class AlertNotifierTest {
     private fun posted(): Notification =
         shadowOf(context.getSystemService(NotificationManager::class.java)).getNotification(AlertIds.notificationId(row.ref))
 
+    @Test fun `a prompt read off the screen offers Approve and Deny only when they are certain, and never Reply`() {
+        fun labels(kind: BlockedKind): List<String> {
+            AlertNotifier(context).blocked(row.copy(agent = row.agent.copy(inferred = true, kind = kind)), BlockToken(7, 1))
+            return posted().actions.orEmpty().map { it.title.toString() }
+        }
+        assertEquals(listOf("Approve", "Deny"), labels(BlockedKind.Permission))
+        assertEquals(emptyList<String>(), labels(BlockedKind.Other))
+        assertNotNull(posted().contentIntent)
+    }
+
     @Test fun `every button carries the agent and the exact token, and the receiver reads the same token back`() {
         val token = BlockToken(row.agent.turn, 4, row.agent.promptKey.hashCode())
         AlertNotifier(context).blocked(row, token)

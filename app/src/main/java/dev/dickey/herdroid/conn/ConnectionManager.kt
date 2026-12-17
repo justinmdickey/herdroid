@@ -8,6 +8,7 @@ import dev.dickey.herdroid.backend.AgentRow
 import dev.dickey.herdroid.backend.BackendFactory
 import dev.dickey.herdroid.backend.BackendKind
 import dev.dickey.herdroid.backend.HerdrBackend
+import dev.dickey.herdroid.backend.InferredStatus
 import dev.dickey.herdroid.backend.LinkLost
 import dev.dickey.herdroid.backend.RpcFailure
 import dev.dickey.herdroid.backend.Unsupported
@@ -70,6 +71,12 @@ class ConnectionManager(
     private val stableMs: Long = 30_000,
     val stats: ConnectionStats = ConnectionStats(),
     private val clock: () -> Long = System::currentTimeMillis,
+    /** The app is on screen: screens of agents that report no status are read more often (see [StatusReader]). */
+    foreground: StateFlow<Boolean> = MutableStateFlow(true),
+    /** The session on screen: its status is read more often still. */
+    open: StateFlow<AgentRef?> = MutableStateFlow(null),
+    readTiming: ReadTiming = ReadTiming(),
+    uptime: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
     private val _status = MutableStateFlow<Map<String, MachineStatus>>(emptyMap())
     val status: StateFlow<Map<String, MachineStatus>> = _status.asStateFlow()
@@ -83,14 +90,25 @@ class ConnectionManager(
     private val errorLines = MutableStateFlow<Map<AgentRef, String>>(emptyMap())
     private val errorKeys = HashMap<AgentRef, Long?>()
 
-    /** Every agent on every machine, tagged with the machine name. Unsorted: [dev.dickey.herdroid.backend.AgentSort] orders it. */
-    val rows: StateFlow<List<AgentRow>> = combine(machines, status, hidden, errorLines) { ms, st, gone, errs ->
+    /** The rows as the servers report them, statuses we work out ourselves left out. */
+    private val reported: StateFlow<List<AgentRow>> = combine(machines, status, hidden, errorLines) { ms, st, gone, errs ->
         ErrorLine.overlay(ms.flatMap { m ->
             val s = st[m.id]
             val places = dev.dickey.herdroid.backend.Spaces.places(s?.layout, s?.agents.orEmpty())
             s?.agents.orEmpty().map { AgentRow(it, m.name, places[it.id]) }
         }.filter { it.ref !in gone }, errs)
     }.stateIn(scope, SharingStarted.Eagerly, emptyList())
+
+    private val reader = StatusReader(scope, reported, ::backend, foreground, open, readTiming, uptime)
+
+    /**
+     * Every agent on every machine, tagged with the machine name, with a status worked out by [StatusReader] where the server reports none.
+     * The one list every screen, alert and widget follows. Unsorted: [dev.dickey.herdroid.backend.AgentSort] orders it.
+     */
+    val rows: StateFlow<List<AgentRow>> = combine(reported, reader.readings, InferredStatus::overlay).stateIn(scope, SharingStarted.Eagerly, emptyList())
+
+    /** [ref]'s prompt was answered from this phone (see [StatusReader.answered]). */
+    fun answered(ref: AgentRef) = reader.answered(ref)
 
     /** Each machine's spaces by machine id (absent or null where it has none). */
     val layouts: StateFlow<Map<String, dev.dickey.herdroid.backend.SpaceLayout?>> =
@@ -193,9 +211,11 @@ class ConnectionManager(
         }
     }
     private var watcher: Job? = null
+    private var reading = false
 
     fun start() {
         if (watcher != null) return
+        if (!reading) { reading = true; reader.start() }
         watcher = scope.launch {
             store.machines.collectLatest { list -> sync(list) }
         }

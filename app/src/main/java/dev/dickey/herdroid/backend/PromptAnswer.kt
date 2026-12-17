@@ -75,10 +75,13 @@ data class PromptMenu(val options: List<Option>, val cursor: Int?) {
  * Answers the permission prompt on screen the way a person would. [yes] = Approve, else Deny. Reads the screen fresh, then:
  * a y/n question gets y or n; a menu with a visible cursor gets arrow keys to the yes/no option and Enter; a numbered menu with
  * no cursor gets its digit (Deny: Esc). Afterwards the screen is read again and an unchanged prompt is an error, never a silent no-op.
+ * [expect] looks at the screen the keys are chosen from; when it says no, [PromptChanged] is thrown and nothing is sent.
  * [strict] (the Herdr TUI): anything else throws [PromptChanged]; otherwise the old keys ("1" / Esc) go out.
  */
-suspend fun HerdrBackend.answerPrompt(id: String, yes: Boolean, strict: Boolean = false, settleMs: Long = 600) {
-    val before = readScreen(id, 30).text
+suspend fun HerdrBackend.answerPrompt(id: String, yes: Boolean, strict: Boolean = false, settleMs: Long = 600, expect: ((String) -> Boolean)? = null) {
+    val history = if (expect == null) 30 else 0   // [expect] compares with a plain screen read
+    val before = readScreen(id, history).text
+    if (expect != null && !expect(before)) throw PromptChanged("The prompt changed. Check it before answering.")
     val shape = PromptShape.classify(before)
     val menu = PromptMenu.read(before)
     val keys: List<String> = when {
@@ -93,7 +96,7 @@ suspend fun HerdrBackend.answerPrompt(id: String, yes: Boolean, strict: Boolean 
     sendKeys(id, keys)
     if (shape is PromptShape.Free && !strict) return // nothing recognisable to compare: the plain keys went out
     delay(settleMs)
-    val after = readScreen(id, 30).text
+    val after = readScreen(id, history).text
     if (norm(after) == norm(before)) throw PromptChanged("The prompt did not react. Answer it in the terminal.")
 }
 

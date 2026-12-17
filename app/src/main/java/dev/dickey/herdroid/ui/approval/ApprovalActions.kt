@@ -13,10 +13,13 @@ import dev.dickey.herdroid.backend.approval.expectShown
 import dev.dickey.herdroid.ui.agent.ActionResult
 import dev.dickey.herdroid.ui.agent.AgentActions
 
-/** Approve, only while the screen still shows the prompt the user was looking at. [shown] null = nothing was read: the usual guards alone. */
-suspend fun AgentActions.approveShown(shown: Approval?): ActionResult = stillShown(shown) ?: approve()
+/**
+ * Approve, only while the screen still shows the prompt the user was looking at. [shown] null = nothing was read: the usual guards alone.
+ * [agent] as its row showed it, for the guard on a status that was read off the screen ([dev.dickey.herdroid.backend.answer]).
+ */
+suspend fun AgentActions.approveShown(shown: Approval?, agent: Agent? = null): ActionResult = stillShown(shown) ?: approve(agent)
 
-suspend fun AgentActions.denyShown(shown: Approval?): ActionResult = stillShown(shown) ?: deny()
+suspend fun AgentActions.denyShown(shown: Approval?, agent: Agent? = null): ActionResult = stillShown(shown) ?: deny(agent)
 
 /** One of the prompt's own answers. */
 suspend fun AgentActions.choose(shown: Approval, choice: Choice): ActionResult = run { b -> b.choose(agentId, shown, choice); ActionResult(true) }

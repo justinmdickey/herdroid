@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Agents that report no status now alert you too when they wait for you.
+- No more alerts for the session you are looking at.
+
+## 0.27.0
+
 - Chat shows Claude's automatic notes as a small grey line, not as your messages.
 - On a machine with both Herdr servers, one failing no longer interrupts the other.
 - Move to space works over slow links, can make a new space, and takes agents that have none.
