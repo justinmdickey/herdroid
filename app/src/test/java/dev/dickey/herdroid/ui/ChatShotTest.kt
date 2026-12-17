@@ -100,6 +100,21 @@ class ChatShotTest {
         shot("chat-attaching") { AgentContent(ui(agent(AgentState.Idle), short).copy(draft = "Does it look like this?"), withReplyButtons(attach = dev.dickey.herdroid.ui.reply.AttachUi(busy = true, percent = 40))) }
     }
 
+    private val notes = short.dropLast(1) + listOf(
+        Notice("h1", "build needs approval", t0 + 16_000),
+        Notice("h2", "speed: The cache fix is in. Tests pass, and the slow path is gone now", t0 + 17_000, detail = "The cache fix is in.\nTests pass, and the slow path is gone now."),
+        Notice("h3", "docs: done", t0 + 18_000, detail = "done"),
+    )
+
+    @Test fun chatHerdrNotes() = with(rule) { shot("chat-herdr-notes") { AgentContent(ui(agent(AgentState.Working, task = "Editing Tax.kt"), notes), withReplyButtons()) } }
+
+    @Test fun aNoteWithMoreToSayOpensWithATap() { with(rule) {
+        setContent { dev.dickey.herdroid.ui.theme.HerdroidTheme { AgentContent(ui(agent(AgentState.Idle), notes), AgentCallbacks()) } }
+        onNodeWithText("The cache fix is in.\nTests pass, and the slow path is gone now.").assertDoesNotExist()
+        onNodeWithContentDescription("Show all of it").performClick()   // the only one: the short note has nothing to open
+        onNodeWithText("The cache fix is in.\nTests pass, and the slow path is gone now.").assertExists()
+    } }
+
     private fun pending(vararg texts: String) = texts.fold(dev.dickey.herdroid.backend.chat.PendingSends()) { p, t -> p.start(t, short) }
 
     @Test fun chatSending() = with(rule) {

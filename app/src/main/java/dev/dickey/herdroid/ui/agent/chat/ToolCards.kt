@@ -70,7 +70,7 @@ fun ThinkingRow(t: Thinking, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun Chevron(open: Boolean) =
+internal fun Chevron(open: Boolean) =
     Icon(HerdroidIcons.ChevronDown, null, tint = TextMuted, modifier = Modifier.padding(start = 2.dp).size(16.dp).rotate(if (open) 180f else 0f))
 
 @Composable

@@ -1,6 +1,8 @@
 package dev.dickey.herdroid.ui.agent.chat
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -13,10 +15,20 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.dickey.herdroid.backend.Agent
@@ -78,7 +90,21 @@ fun AgentBubble(m: AgentMsg, agent: Agent?, first: Boolean, modifier: Modifier =
 
 @Composable
 fun NoticeLine(n: Notice, modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Text(n.text, color = TextMuted, fontSize = 12.sp, maxLines = 2) }
+    val detail = n.detail ?: return Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Text(n.text, color = TextMuted, fontSize = 12.sp, maxLines = 2) }
+    var open by rememberSaveable(n.id) { mutableStateOf(false) }
+    var cut by remember(n.id) { mutableStateOf(false) }
+    // Nothing to open when the line already shows every word.
+    val more = open || cut || '\n' in detail
+    androidx.compose.foundation.layout.Column(modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().then(if (more) Modifier.clickable { open = !open }.defaultMinSize(minHeight = 48.dp).semantics { role = Role.Button; contentDescription = if (open) "Show less" else "Show all of it" } else Modifier),
+            horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(n.text, color = TextMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, onTextLayout = { if (it.hasVisualOverflow) cut = true }, modifier = Modifier.weight(1f, fill = false))
+            if (more) Chevron(open)
+        }
+        if (open) SelectionContainer { Text(detail, color = TextSecondary, fontSize = 13.sp, lineHeight = 19.sp, modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)) }
+    }
 }
 
 @Composable

@@ -30,7 +30,8 @@ data class ToolCall(
     val images: List<ImageRef> = emptyList(),
 ) : ChatItem
 
-data class Notice(override val id: String, val text: String, override val atMs: Long? = null) : ChatItem
+/** A grey line. [detail] = the whole text behind it, opened by a tap. */
+data class Notice(override val id: String, val text: String, override val atMs: Long? = null, val detail: String? = null) : ChatItem
 
 /** A content block this client does not know: shown as a chip so nothing disappears silently. */
 data class Unsupported(override val id: String, val kind: String, override val atMs: Long? = null) : ChatItem
