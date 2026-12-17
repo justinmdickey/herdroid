@@ -151,7 +151,7 @@ The repo skill `.claude/skills/release/SKILL.md` has the same procedure as a che
 ## 7. Known traps and lessons
 
 - **R8**: JSch creates ciphers and key exchanges by name (`Class.forName`); termlib's JNI finds members by name; WorkManager's Room DB is reflective; kotlinx.serialization needs its serializers kept. Every block in `app/proguard-rules.pro` exists because a minified build broke without it. After editing it, build the release and run the dex check.
-- **Probe script, stderr and NUL bytes (fixed after 0.26.0, in Unreleased)**: the New session probe ran `head -n 1` on a native agent binary; on a machine whose `sh` is bash (Arch, Fedora, Nix) bash printed a null-byte warning on stderr, and the SSH reader throws away the whole answer when stderr has text. Result: "No agents found here". The probe now silences stderr from its first command and strips NUL bytes. Lesson: any remote script must keep stderr empty on success, and be tried under dash **and** bash.
+- **Probe script, stderr and NUL bytes (fixed in 0.26.1)**: the New session probe ran `head -n 1` on a native agent binary; on a machine whose `sh` is bash (Arch, Fedora, Nix) bash printed a null-byte warning on stderr, and the SSH reader throws away the whole answer when stderr has text. Result: "No agents found here". The probe now silences stderr from its first command and strips NUL bytes. Lesson: any remote script must keep stderr empty on success, and be tried under dash **and** bash.
 - **Exit 127 / 126 and the shebang check**: a launcher script pointing at a missing interpreter looks installed. The probe reads each program's first line, leaves out broken ones, and starts programs by the absolute path it found. A start that dies at once with 127/126 gets a plain message with the first output line, and the machine is re-probed.
 - **Transcript locator** (`TranscriptLocator`): chat reads a session file or database on the remote machine with read-only `sh -c` scripts. Every changing value (folder, id, path, offset) is a separate single-quoted argument of a constant script, never part of the script text. A folder lookup only takes a file written since the terminal started, or a fresh Claude would open the old conversation of the same folder (0.24.0). Database programs (Hermes, Crush, goose) need `python3` on the machine and ignore the "not before" rule.
 - **Duplicate machines**: one Herdr reached by two saved machines, or a core listing other machines, shows every session twice. Handled by the `machine/tN` filter and the Machines warning; keep keys machine-id based.
@@ -180,7 +180,7 @@ The repo skill `.claude/skills/release/SKILL.md` has the same procedure as a che
 
 The live list is the GitHub issues (`parity` label) plus `docs/BACKLOG.md` (a research write-up from 2026-12-15; its checkboxes lag the shipped work, so verify an item against the code and CHANGELOG before starting it).
 
-Unverified or open as of 0.26.0 plus the unreleased fix:
+Unverified or open as of 0.26.1:
 
 - **Move to space** and the `herdr-app` document writes are tested only against the document model and herdr-core, never against a real Herdr desktop app. Test against a throwaway desktop if one is available, otherwise ask the owner to try it and report.
 - **Agents card with several machines** drops the machine name when the space name replaces it (0.26.0). Consider showing "space · machine".
