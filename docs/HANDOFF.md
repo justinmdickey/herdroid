@@ -23,7 +23,7 @@ Source root: `app/src/main/java/dev/dickey/herdroid/`. Tests mirror it under `ap
 | `ssh/` | JSch transport, identity (Ed25519 key in an Android Keystore-encrypted file), host-key trust, `ShellQuote`, `SshApi`. |
 | `data/` | Machines, drafts, settings, recents, `SecretCipher` (Keystore AES-GCM), per-session view choice. |
 | `notify/` | Foreground `WatchService`, `AlertEngine`/`AlertTracker`, notifier with Approve/Deny/Reply actions, roll-up summary. |
-| `ui/` | One folder per screen area: `spaces`, `agents`, `agent` (Chat/Screen), `terminal`, `newsession`, `machines`, `settings`, `shell` (root, session pager), `components`, `theme`, `logo`. |
+| `ui/` | One folder per screen area: `spaces`, `agents`, `agent` (Chat/Screen), `terminal`, `reply` (the reply box both share), `newsession`, `machines`, `settings`, `shell` (root, session pager), `components`, `theme`, `logo`. |
 | `widget/`, `update/`, `voice/`, `demo/`, `attach/` | Glance widget, updater (GitHub release API, PackageInstaller, release notes), dictation, demo backend, photo/file attach. |
 | `org/connectbot/terminal/` | Vendored ConnectBot termlib glue (Apache-2.0; libvterm MIT). Its JNI finds Kotlin members by name, so it is kept whole in R8. |
 
@@ -45,6 +45,7 @@ One SSH session per machine carries the events/RPC channel. The live terminal op
 - Screens are stateless `*Content` composables fed plain data (so Roborazzi needs no container) plus a thin `*Route` that wires the app container (`AppContainer`, manual DI, no Hilt).
 - Logic with branches lives in pure Kotlin files (`*Logic`, `Spaces.kt`, `AgentSort.kt`, ...) with JVM tests. Composables only draw. Effect and `remember` keys must be value-equal.
 - Bottom tabs: Spaces (first), Agents, Machines, Settings. Opening an agent goes to Chat (agent screen) or the live terminal, whichever was last used for that session (remembered per session; the Chat/Screen choice per program kind too).
+- The reply box is one thing used by Chat and the live terminal: `ui/reply/Composer.kt` draws it, `rememberReplyBox` wires the draft, guarded send, dictation, attachments and slash commands. Change it there, never in one screen; what only one screen has (the strip of terminal switches, the editor button, 48 dp buttons) is a field of `ComposerUi` or `ComposerCallbacks`.
 - Colours only from `ui/theme`. See section 8 for the design rules.
 
 ## 3. The Herdr data model

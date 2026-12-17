@@ -19,9 +19,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import dev.dickey.herdroid.LocalContainer
 import dev.dickey.herdroid.backend.AgentRef
-import dev.dickey.herdroid.backend.AgentState
 import dev.dickey.herdroid.backend.Seen
 import dev.dickey.herdroid.conn.LinkState
+import dev.dickey.herdroid.ui.reply.ComposeSheet
+import dev.dickey.herdroid.ui.reply.rememberReplyBox
 import dev.dickey.herdroid.backend.chat.ChatReport
 import dev.dickey.herdroid.backend.chat.ChatSnapshot
 import dev.dickey.herdroid.backend.chat.ChatStatus
@@ -86,6 +87,8 @@ fun AgentRoute(ref: AgentRef, onBack: () -> Unit, onTerminal: () -> Unit = {}, o
         while (connected) { refresh(); delay(2_500) }
     }
 
+    fun clearNotice() { notice = null; needsForce = false }
+
     fun act(block: suspend () -> ActionResult, after: (ActionResult) -> Unit = {}) {
         scope.launch {
             val r = block()
@@ -96,8 +99,9 @@ fun AgentRoute(ref: AgentRef, onBack: () -> Unit, onTerminal: () -> Unit = {}, o
         }
     }
 
-    // The reply (draft, send, guard) is shared with the compose sheet and the live terminal.
-    val reply = rememberReplyState(ref, actions, { row?.agent?.state == AgentState.Blocked }, afterSend = { refresh() })
+    // The reply box (draft, send, guard, dictation, attachments, slash commands) is shared with the compose sheet and the live terminal.
+    val box = rememberReplyBox(ref, row?.agent, actions, afterSend = { refresh() })
+    val reply = box.reply
     var composing by rememberSaveable(ref) { mutableStateOf(false) }
     if (composing) ComposeSheet(row?.agent?.name ?: "Reply", reply, connected, onClose = { composing = false })
 
@@ -115,8 +119,8 @@ fun AgentRoute(ref: AgentRef, onBack: () -> Unit, onTerminal: () -> Unit = {}, o
     viewing?.let { v -> CompositionLocalProvider(LocalChatImages provides imageHost) { ImageViewer(v, onDismiss = { viewing = null }) } }
     CompositionLocalProvider(LocalChatImages provides imageHost) { AgentContent(
         AgentUi(
-            row, screen, connected, reply.draft, if (reply.sending) "Sending…" else reply.notice ?: notice, (reply.needsForce || needsForce) && !reply.sending, now, reply.sending, canTerminal = canTerminal,
-            chat = if (chatEnabled && chat.status == ChatStatus.Ready && (chat.items.isNotEmpty() || chat.newConversation)) chat.items else null, showChat = chatShown, chatDegraded = chatEnabled && chat.degraded,
+            row, screen, connected, reply.draft, if (reply.sending) "Sending…" else box.notice ?: notice, (reply.needsForce || needsForce) && !reply.sending, now, reply.sending, canTerminal = canTerminal,
+            chat = if (chatEnabled && chat.status == ChatStatus.Ready && (chat.items.isNotEmpty() || chat.newConversation)) chat.items else null, showChat = chatShown, chatDegraded = chatEnabled && chat.degraded, slash = box.slash,
             canMove = row?.space != null && c.connections.layouts.value[ref.machineId] != null,
         ),
         AgentCallbacks(
@@ -125,11 +129,7 @@ fun AgentRoute(ref: AgentRef, onBack: () -> Unit, onTerminal: () -> Unit = {}, o
             onMove = { moving = true },
             onSpace = { row?.space?.let { onSpace(dev.dickey.herdroid.backend.SpaceRef(ref.machineId, it.spaceId)) } },
             onToggleChat = { val next = !chatShown; showChat = next; scope.launch { c.settings.setChatChoice(programKey, next) } },
-            onDraft = { reply.onDraft(it); if (notice != null) { notice = null; needsForce = false } },
-            onSend = { reply.send(false) },
-            onSendAnyway = { reply.send(true) },
-            onDismissNotice = { reply.dismissNotice(); notice = null; needsForce = false },
-            onCompose = { composing = true },
+            reply = box.callbacks(connected, REPLY_TARGET, onExpand = { composing = true }, onDraft = ::clearNotice, onDismissNotice = ::clearNotice),
             onKey = { k -> act({ actions.keys(k) }) },
             onApprove = { act({ actions.approve() }, after = { if (it.ok) c.next.after(ref) }) },
             onDeny = { act({ actions.deny() }, after = { if (it.ok) c.next.after(ref) }) },

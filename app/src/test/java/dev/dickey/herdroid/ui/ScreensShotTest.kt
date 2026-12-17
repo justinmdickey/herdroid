@@ -364,7 +364,7 @@ class ScreensShotTest {
 
     @Test fun agentBlocked() = with(rule) {
         val row = demoRows().first { it.agent.state == AgentState.Blocked && it.agent.kind == BlockedKind.Permission }
-        shot("agent") { AgentContent(AgentUi(row, screenText, connected = true, draft = "", nowMs = now), AgentCallbacks()) }
+        shot("agent") { AgentContent(AgentUi(row, screenText, connected = true, draft = "", nowMs = now), withReplyButtons()) }
     }
 
     /** A Claude Code screen read from a 120-column laptop terminal: padded rows, empty top, Powerline status line, 16/256/truecolour. */
@@ -382,7 +382,7 @@ class ScreensShotTest {
 
     @Test fun agentWideColourScreen() = with(rule) {
         val row = demoRows().first { it.agent.state == AgentState.Blocked && it.agent.kind == BlockedKind.Permission }
-        shot("agent-wide-colour") { AgentContent(AgentUi(row, wideScreen, connected = true, draft = "", nowMs = now), AgentCallbacks()) }
+        shot("agent-wide-colour") { AgentContent(AgentUi(row, wideScreen, connected = true, draft = "", nowMs = now), withReplyButtons()) }
         Unit
     }
 
@@ -409,13 +409,13 @@ class ScreensShotTest {
     @Test fun agentGuard() = with(rule) {
         val row = demoRows().first { it.agent.kind == BlockedKind.Question }
         shot("agent-guard") {
-            AgentContent(AgentUi(row, "Which region should the bucket use?\n  eu-west-1 or us-east-1?\n", true, "use eu-west-1", "Waiting on an answer. Send anyway?", needsForce = true, nowMs = now), AgentCallbacks())
+            AgentContent(AgentUi(row, "Which region should the bucket use?\n  eu-west-1 or us-east-1?\n", true, "use eu-west-1", "Waiting on an answer. Send anyway?", needsForce = true, nowMs = now), withReplyButtons())
         }
     }
 
     @Test fun agentOffline() = with(rule) {
         val row = demoRows().first { it.agent.state == AgentState.Working }
-        shot("agent-offline") { AgentContent(AgentUi(row, "● Reading docs/install.md\n", connected = false, draft = "", nowMs = now), AgentCallbacks()) }
+        shot("agent-offline") { AgentContent(AgentUi(row, "● Reading docs/install.md\n", connected = false, draft = "", nowMs = now), withReplyButtons(connected = false)) }
     }
 
     @Test fun machines() = with(rule) {
@@ -438,7 +438,7 @@ class ScreensShotTest {
         val rows = demoRows().take(3)
         val ui = dev.dickey.herdroid.ui.terminal.TerminalUi(
             "build", "Laptop", dev.dickey.herdroid.ui.terminal.TermState.Live, agent = rows[0].agent,
-            composer = dev.dickey.herdroid.ui.terminal.ComposerUi(draft = "Fix the failing test\nthen run the suite", working = false, chips = rows, current = rows[0].ref),
+            composer = dev.dickey.herdroid.ui.reply.ComposerUi(draft = "Fix the failing test\nthen run the suite", working = false, chips = rows, current = rows[0].ref),
         )
         shot("terminal-composer") { dev.dickey.herdroid.ui.terminal.TerminalContent(ui, dev.dickey.herdroid.ui.terminal.TerminalCallbacks()) { } }
         onNodeWithContentDescription("Send").assertExists(); Unit
@@ -450,9 +450,9 @@ class ScreensShotTest {
         val picked = mutableListOf<String>()
         val ui = dev.dickey.herdroid.ui.terminal.TerminalUi(
             "build", "Laptop", dev.dickey.herdroid.ui.terminal.TermState.Live, agent = rows[0].agent,
-            composer = dev.dickey.herdroid.ui.terminal.ComposerUi(draft = "/re", chips = rows, current = rows[0].ref, keysShown = false, slash = dev.dickey.herdroid.backend.SlashCommands.filter(all, "re")),
+            composer = dev.dickey.herdroid.ui.reply.ComposerUi(draft = "/re", chips = rows, current = rows[0].ref, keysShown = false, slash = dev.dickey.herdroid.backend.SlashCommands.filter(all, "re")),
         )
-        val cbs = dev.dickey.herdroid.ui.terminal.TerminalCallbacks(composer = dev.dickey.herdroid.ui.terminal.ComposerCallbacks(onPickSlash = { picked += it.name }))
+        val cbs = dev.dickey.herdroid.ui.terminal.TerminalCallbacks(composer = dev.dickey.herdroid.ui.reply.ComposerCallbacks(onPickSlash = { picked += it.name }))
         shot("terminal-slash-picker") { dev.dickey.herdroid.ui.terminal.TerminalContent(ui, cbs) { } }
         onNodeWithText("/review-pr").performClick()
         org.junit.Assert.assertEquals(listOf("review-pr"), picked); Unit
@@ -462,7 +462,7 @@ class ScreensShotTest {
         val rows = demoRows().take(3)
         val ui = dev.dickey.herdroid.ui.terminal.TerminalUi(
             "build", "Laptop", dev.dickey.herdroid.ui.terminal.TermState.Live, agent = rows[0].agent,
-            composer = dev.dickey.herdroid.ui.terminal.ComposerUi(working = true, keysShown = false, chips = rows, current = rows[1].ref),
+            composer = dev.dickey.herdroid.ui.reply.ComposerUi(working = true, keysShown = false, chips = rows, current = rows[1].ref),
         )
         shot("terminal-composer-stop") { dev.dickey.herdroid.ui.terminal.TerminalContent(ui, dev.dickey.herdroid.ui.terminal.TerminalCallbacks()) { } }
         onNodeWithContentDescription("Stop the agent").assertExists(); Unit
@@ -472,7 +472,7 @@ class ScreensShotTest {
         val rows = demoRows().take(3)
         val ui = dev.dickey.herdroid.ui.terminal.TerminalUi(
             "build", "Laptop", dev.dickey.herdroid.ui.terminal.TermState.Live, agent = rows[0].agent,
-            composer = dev.dickey.herdroid.ui.terminal.ComposerUi(typeInTerminal = true, keysShown = false, chips = rows, current = rows[0].ref),
+            composer = dev.dickey.herdroid.ui.reply.ComposerUi(typeInTerminal = true, keysShown = false, chips = rows, current = rows[0].ref),
         )
         shot("terminal-typing") { dev.dickey.herdroid.ui.terminal.TerminalContent(ui, dev.dickey.herdroid.ui.terminal.TerminalCallbacks()) { } }
         onNodeWithText("Typing in terminal · tap to write a message").assertExists(); Unit
@@ -482,7 +482,7 @@ class ScreensShotTest {
         val rows = demoRows().take(2)
         val ui = dev.dickey.herdroid.ui.terminal.TerminalUi(
             "build", "Laptop", dev.dickey.herdroid.ui.terminal.TermState.Live, agent = rows[0].agent, viewOnly = true, canSwitch = true,
-            composer = dev.dickey.herdroid.ui.terminal.ComposerUi(draft = "", chips = rows, current = rows[0].ref, keysShown = false),
+            composer = dev.dickey.herdroid.ui.reply.ComposerUi(draft = "", chips = rows, current = rows[0].ref, keysShown = false),
         )
         shot("terminal-watching") { dev.dickey.herdroid.ui.terminal.TerminalContent(ui, dev.dickey.herdroid.ui.terminal.TerminalCallbacks()) { } }
         onNodeWithText("Watching").assertExists(); Unit
@@ -497,9 +497,9 @@ class ScreensShotTest {
         val rows = demoRows().take(2)
         val ui = dev.dickey.herdroid.ui.terminal.TerminalUi(
             "build", "Laptop", dev.dickey.herdroid.ui.terminal.TermState.Live, agent = rows[0].agent,
-            composer = dev.dickey.herdroid.ui.terminal.ComposerUi(draft = "Open the", chips = rows, current = rows[0].ref, keysShown = false),
+            composer = dev.dickey.herdroid.ui.reply.ComposerUi(draft = "Open the", chips = rows, current = rows[0].ref, keysShown = false),
         )
-        val cbs = dev.dickey.herdroid.ui.terminal.TerminalCallbacks(composer = dev.dickey.herdroid.ui.terminal.ComposerCallbacks(micSlot = { dev.dickey.herdroid.voice.MicButton(dev.dickey.herdroid.voice.MicUi(dev.dickey.herdroid.voice.MicPhase.Listening, 0.7f), true) {} }))
+        val cbs = dev.dickey.herdroid.ui.terminal.TerminalCallbacks(composer = dev.dickey.herdroid.ui.reply.ComposerCallbacks(micSlot = { dev.dickey.herdroid.voice.MicButton(dev.dickey.herdroid.voice.MicUi(dev.dickey.herdroid.voice.MicPhase.Listening, 0.7f), true) {} }))
         shot("composer-listening") { dev.dickey.herdroid.ui.terminal.TerminalContent(ui, cbs) { } }
         onNodeWithContentDescription("Stop dictating").assertExists(); Unit
     }

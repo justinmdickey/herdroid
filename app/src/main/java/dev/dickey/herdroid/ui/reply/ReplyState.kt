@@ -1,4 +1,4 @@
-package dev.dickey.herdroid.ui.agent
+package dev.dickey.herdroid.ui.reply
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -12,6 +12,9 @@ import androidx.compose.runtime.setValue
 import dev.dickey.herdroid.LocalContainer
 import dev.dickey.herdroid.backend.AgentRef
 import dev.dickey.herdroid.data.DraftStore
+import dev.dickey.herdroid.ui.agent.AgentActions
+import dev.dickey.herdroid.ui.agent.draftAfterSend
+import dev.dickey.herdroid.ui.agent.sendGuard
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch

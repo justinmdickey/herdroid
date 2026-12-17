@@ -1,4 +1,4 @@
-package dev.dickey.herdroid.ui.terminal
+package dev.dickey.herdroid.ui.reply
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -76,6 +76,9 @@ fun composerAction(draft: String, working: Boolean): ComposerAction = when {
     else -> ComposerAction.Idle
 }
 
+/** The way into the full-height editor shows once the field has this many lines: before that the box is enough, and from here there is room above Send. */
+const val EXPAND_LINES = 4
+
 /** The agents offered as chips to hop between sessions: the live ones, in list order, never a finished terminal. */
 fun hopChips(rows: List<AgentRow>): List<AgentRow> = rows.filter { it.agent.live }
 
@@ -97,6 +100,12 @@ data class ComposerUi(
     val focusOnOpen: Boolean = false,
     /** The slash commands matching what is typed ("/co"), best first; empty = no picker. */
     val slash: List<dev.dickey.herdroid.backend.SlashCommand> = emptyList(),
+    /** The strip under the field (typing into the terminal, quick keys): only a terminal has it. */
+    val strip: Boolean = true,
+    /** The field takes text while the connection is down, so a message can be written and sent later. Send still waits. */
+    val typeOffline: Boolean = false,
+    /** Touch size of Send / Stop. */
+    val target: androidx.compose.ui.unit.Dp = 44.dp,
 )
 
 class ComposerCallbacks(
@@ -116,12 +125,14 @@ class ComposerCallbacks(
     val micSlot: (@Composable () -> Unit)? = null,
     /** The paperclip in the row under the field (attach a photo or file), null = none. */
     val attachSlot: (@Composable () -> Unit)? = null,
+    /** Open the full-height editor, offered from [EXPAND_LINES] lines on; null = not offered. */
+    val onExpand: (() -> Unit)? = null,
 )
 
 /**
- * The composer docked under the terminal: a rounded multi-line field that grows to six lines, Send or Stop, small toggles for the
- * keyboard and the quick keys, and a row of agent chips under it. It is part of the column, so the terminal above shrinks to
- * make room and the keyboard lifts both.
+ * The reply box docked under the chat and the live terminal: a rounded multi-line field that grows to six lines with attach, dictate
+ * and Send or Stop in it. Under the terminal it also has small toggles for the keyboard and the quick keys, and a row of agent chips.
+ * It is part of the column, so the view above shrinks to make room and the keyboard lifts both.
  */
 @Composable
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
@@ -145,25 +156,35 @@ fun Composer(ui: ComposerUi, cb: ComposerCallbacks, keys: (@Composable () -> Uni
         if (ui.slash.isNotEmpty() && !ui.typeInTerminal) SlashPicker(ui.slash, cb.onPickSlash, Modifier.padding(bottom = 6.dp))
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Raised).border(1.dp, Track, RoundedCornerShape(22.dp))) {
             if (ui.typeInTerminal) TypingBar(cb.onToggleTyping) else {
+            var lines by remember { mutableStateOf(1) }
+            Box {
             Row(Modifier.fillMaxWidth().padding(start = if (cb.attachSlot != null) 4.dp else 16.dp, end = 6.dp, top = 6.dp), verticalAlignment = Alignment.Bottom) {
                 cb.attachSlot?.invoke()
-                Box(Modifier.weight(1f).heightIn(min = 40.dp).padding(vertical = 9.dp).padding(start = if (cb.attachSlot != null) 4.dp else 0.dp), contentAlignment = Alignment.CenterStart) {
+                // One line of text sits level with the buttons.
+                val fieldMin = if (ui.target > 44.dp) ui.target else 40.dp
+                Box(Modifier.weight(1f).heightIn(min = fieldMin).padding(vertical = 9.dp).padding(start = if (cb.attachSlot != null) 4.dp else 0.dp), contentAlignment = Alignment.CenterStart) {
                     if (ui.draft.isEmpty()) Text("Message agent", color = TextMuted, fontSize = 15.sp)
                     BasicTextField(
-                        value = ui.draft, onValueChange = cb.onDraft, enabled = ui.connected,
-                        maxLines = 6,
+                        value = ui.draft, onValueChange = cb.onDraft, enabled = ui.connected || ui.typeOffline,
+                        maxLines = 6, onTextLayout = { lines = it.lineCount },
                         textStyle = TextStyle(color = TextPrimary, fontSize = 15.sp, lineHeight = 21.sp), cursorBrush = SolidColor(AccentText),
                         modifier = Modifier.fillMaxWidth().focusRequester(focus).onFocusChanged { cb.onFocusChange(it.isFocused) }.semantics { contentDescription = "Message agent" },
                     )
                 }
                 cb.micSlot?.invoke()
-                ActionButton(composerAction(ui.draft, ui.working), ui.connected && !ui.sending, cb)
+                ActionButton(composerAction(ui.draft, ui.working), ui.connected && !ui.sending, ui.target, cb)
+            }
+            if (cb.onExpand != null && lines >= EXPAND_LINES) Box(
+                Modifier.align(Alignment.TopEnd).padding(end = 6.dp).size(48.dp).clip(CircleShape).clickable(onClick = cb.onExpand)
+                    .semantics { contentDescription = "Open the full-height editor"; role = Role.Button },
+                contentAlignment = Alignment.Center,
+            ) { Icon(HerdroidIcons.Expand, null, tint = TextSecondary, modifier = Modifier.size(20.dp)) }
             }
             Spacer(Modifier.height(4.dp))
             }
         }
         // One 36 dp strip: the two switches as icons, then the quick keys when they are on.
-        Row(Modifier.fillMaxWidth().height(36.dp).padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (ui.strip) Row(Modifier.fillMaxWidth().height(36.dp).padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             StripIcon(HerdroidIcons.Keyboard, "Type in terminal", ui.typeInTerminal, cb.onToggleTyping)
             StripIcon(HerdroidIcons.Keys, "Quick keys", ui.keysShown, cb.onToggleKeys)
             if (ui.keysShown && keys != null) {
@@ -189,18 +210,22 @@ private fun StripIcon(icon: ImageVector, desc: String, on: Boolean, onClick: () 
 }
 
 @Composable
-private fun ActionButton(action: ComposerAction, enabled: Boolean, cb: ComposerCallbacks) {
+private fun ActionButton(action: ComposerAction, enabled: Boolean, target: androidx.compose.ui.unit.Dp, cb: ComposerCallbacks) {
     val (icon, fill, desc, click) = when (action) {
         ComposerAction.Stop -> ActionLook(HerdroidIcons.Stop, Error, "Stop the agent", cb.onStop)
         else -> ActionLook(HerdroidIcons.ArrowUp, Accent, "Send", cb.onSend)
     }
     val live = enabled && action != ComposerAction.Idle
     Box(
-        Modifier.defaultMinSize(minWidth = 44.dp, minHeight = 44.dp).padding(2.dp).clip(CircleShape).background(if (live) fill else Track)
+        Modifier.defaultMinSize(minWidth = target, minHeight = target).clip(CircleShape)
             .then(if (live) Modifier.clickable(onClick = click) else Modifier)
             .semantics { contentDescription = desc; role = Role.Button },
         contentAlignment = Alignment.Center,
-    ) { Icon(icon, null, tint = if (live) OnAccent else TextMuted, modifier = Modifier.size(20.dp)) }
+    ) {
+        Box(Modifier.size(40.dp).clip(CircleShape).background(if (live) fill else Track), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = if (live) OnAccent else TextMuted, modifier = Modifier.size(20.dp))
+        }
+    }
 }
 
 private data class ActionLook(val icon: ImageVector, val fill: androidx.compose.ui.graphics.Color, val desc: String, val click: () -> Unit)

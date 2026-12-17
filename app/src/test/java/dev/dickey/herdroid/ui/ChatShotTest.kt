@@ -83,21 +83,29 @@ class ChatShotTest {
         add(tool(7, "Bash", "./gradlew test", status = ToolStatus.Running, output = null))
     }
 
-    @Test fun chatShort() = with(rule) { shot("chat-short") { AgentContent(ui(agent(AgentState.Idle), short), AgentCallbacks()) } }
+    @Test fun chatShort() = with(rule) { shot("chat-short") { AgentContent(ui(agent(AgentState.Idle), short), withReplyButtons()) } }
 
-    @Test fun chatRich() = with(rule) { shot("chat-rich") { AgentContent(ui(agent(AgentState.Idle), rich), AgentCallbacks()) } }
+    @Test fun chatRich() = with(rule) { shot("chat-rich") { AgentContent(ui(agent(AgentState.Idle), rich), withReplyButtons()) } }
 
-    @Test fun chatToolHeavy() = with(rule) { shot("chat-tools") { AgentContent(ui(agent(AgentState.Working, task = "Running the tests"), heavy), AgentCallbacks()) } }
+    @Test fun chatToolHeavy() = with(rule) { shot("chat-tools") { AgentContent(ui(agent(AgentState.Working, task = "Running the tests"), heavy), withReplyButtons()) } }
 
-    @Test fun chatWorking() = with(rule) { shot("chat-working") { AgentContent(ui(agent(AgentState.Working, task = "Editing Tax.kt"), short.dropLast(1)), AgentCallbacks()) } }
+    @Test fun chatWorking() = with(rule) { shot("chat-working") { AgentContent(ui(agent(AgentState.Working, task = "Editing Tax.kt"), short.dropLast(1)), withReplyButtons()) } }
 
     @Test fun chatPendingApproval() = with(rule) {
         val items = short.dropLast(1) + tool(9, "Bash", "rm -rf build/", status = ToolStatus.Running, output = null)
-        shot("chat-approval") { AgentContent(ui(agent(AgentState.Blocked, BlockedKind.Permission, "Run: rm -rf build/"), items, screen = "Do you want to proceed?\n  ❯ 1. Yes\n    2. No\n"), AgentCallbacks()) }
+        shot("chat-approval") { AgentContent(ui(agent(AgentState.Blocked, BlockedKind.Permission, "Run: rm -rf build/"), items, screen = "Do you want to proceed?\n  ❯ 1. Yes\n    2. No\n"), withReplyButtons()) }
+    }
+
+    @Test fun chatAttaching() = with(rule) {
+        shot("chat-attaching") { AgentContent(ui(agent(AgentState.Idle), short).copy(draft = "Does it look like this?"), withReplyButtons(attach = dev.dickey.herdroid.ui.reply.AttachUi(busy = true, percent = 40))) }
+    }
+
+    @Test fun chatLongDraft() = with(rule) {
+        shot("chat-long-draft") { AgentContent(ui(agent(AgentState.Working, task = "Editing Tax.kt"), short).copy(draft = "Also check:\n- refunds\n- credit notes\n- the yearly export\nThen run all tests."), withReplyButtons()) }
     }
 
     @Test fun fallbackShowsTheScreen() = with(rule) {
-        shot("chat-fallback") { AgentContent(ui(agent(AgentState.Working, task = "Editing"), null, screen = "● Editing build config\n\n  Bash(ls)\n", degraded = true), AgentCallbacks()) }
+        shot("chat-fallback") { AgentContent(ui(agent(AgentState.Working, task = "Editing"), null, screen = "● Editing build config\n\n  Bash(ls)\n", degraded = true), withReplyButtons()) }
     }
 
     @Test fun theToggleSwitchesBetweenChatAndScreen() { with(rule) {

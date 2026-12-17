@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Chat has the same reply box as the live terminal: attach, dictate, slash commands and Stop.
 - Chat shows Claude's automatic notes as a small grey line, not as your messages.
 - On a machine with both Herdr servers, one failing no longer interrupts the other.
 

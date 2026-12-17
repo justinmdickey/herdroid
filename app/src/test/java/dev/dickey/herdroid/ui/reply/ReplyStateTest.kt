@@ -1,4 +1,4 @@
-package dev.dickey.herdroid.ui.agent
+package dev.dickey.herdroid.ui.reply
 
 import dev.dickey.herdroid.backend.Agent
 import dev.dickey.herdroid.backend.AgentRef
@@ -10,6 +10,7 @@ import dev.dickey.herdroid.backend.ServerInfo
 import dev.dickey.herdroid.backend.StartSpec
 import dev.dickey.herdroid.data.DraftStore
 import dev.dickey.herdroid.data.MemoryKv
+import dev.dickey.herdroid.ui.agent.AgentActions
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.runCurrent

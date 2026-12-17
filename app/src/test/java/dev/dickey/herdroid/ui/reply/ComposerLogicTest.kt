@@ -1,4 +1,4 @@
-package dev.dickey.herdroid.ui.terminal
+package dev.dickey.herdroid.ui.reply
 
 import dev.dickey.herdroid.backend.Agent
 import dev.dickey.herdroid.backend.AgentRow
