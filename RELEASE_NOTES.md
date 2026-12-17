@@ -1,6 +1,6 @@
 # Release notes
 
-## Unreleased
+## 0.32.0
 
 - Browse an agent's folder and read its files.
 - Helpers stay open in the lists. Only you fold them, and the app remembers it.

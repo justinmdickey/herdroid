@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.32.0
 
 - Files: browse the folder of an agent (Files in its menu) or of a space, and read text files with line numbers. Read only: nothing is written, and nothing outside the folder is opened, also not through a link.
 - Files shows at most 500 entries of a folder, and 256 KB or 10,000 lines of a file, and says so when something is cut. A folder with more than 20,000 files is not listed.
