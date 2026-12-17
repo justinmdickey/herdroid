@@ -453,4 +453,35 @@ class CoreBackendTest {
         val d = async { r.backend.startAgent(StartSpec(StartWhat.Program(listOf("true")))) }; runCurrent()
         assertTrue(d.await().startsWith("t"))
     }
+
+    @Test fun `corePid reads the pid from the status`() = runTest {
+        val r = Rig(this); r.start()
+        r.server.pid = 4242
+        assertEquals(4242L, r.backend.corePid())
+    }
+
+    @Test fun `a restart the core answers is Accepted`() = runTest {
+        val r = Rig(this); r.start()
+        assertEquals(dev.dickey.herdroid.backend.CoreRestart.Accepted, r.backend.restartCore())
+        assertEquals(1, r.server.calls.count { it.first == "server.restart" })
+        assertEquals("the fake's new core has a new pid", 1001L, r.server.pid)
+    }
+
+    @Test fun `a restart whose answer is lost with the core going away is still Accepted`() = runTest {
+        val r = Rig(this); r.server.restartEnds = true; r.start()
+        assertEquals(dev.dickey.herdroid.backend.CoreRestart.Accepted, r.backend.restartCore())
+        assertTrue("the run ends with the core", r.result.await() is LinkLost)
+    }
+
+    @Test fun `a refused restart carries the core's message`() = runTest {
+        val r = Rig(this); r.server.restartRefused = "busy"; r.start()
+        assertEquals("restart refused: busy", (r.backend.restartCore() as dev.dickey.herdroid.backend.CoreRestart.Refused).message)
+    }
+
+    @Test fun `a restart with no answer is NoAnswer, not a failure`() = runTest {
+        val r = Rig(this); r.server.holdRestart = kotlinx.coroutines.CompletableDeferred(); r.start()
+        val d = async { r.backend.restartCore(timeoutMs = 1_000) }
+        advanceTimeBy(1_001); runCurrent()
+        assertEquals(dev.dickey.herdroid.backend.CoreRestart.NoAnswer, d.await())
+    }
 }

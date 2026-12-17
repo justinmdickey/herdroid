@@ -74,6 +74,11 @@ object CoreCommand {
         "else echo \"herdr-core not found on PATH\" >&2; exit 127; fi"
 
     val command: String = "sh -c '$SCRIPT'"
+
+    /** `hc server restart` over a fresh exec channel: the same restart from the command line, for a core that does not answer. Its stderr joins its stdout, so a refusal's words are readable. */
+    val SERVER_RESTART: String = "sh -c 'PATH=\"\$HOME/.local/bin:\$HOME/.cargo/bin:/usr/local/bin:\$PATH\"; " +
+        "if command -v hc >/dev/null 2>&1; then exec hc server restart 2>&1; " +
+        "else echo \"hc not found on PATH\"; exit 127; fi'"
 }
 
 /** Remote commands for the Herdr TUI backend. Each runs under `sh -c` so a fish login shell does not matter. */

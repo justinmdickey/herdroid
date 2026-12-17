@@ -58,6 +58,8 @@ data class MachineStatus(
     /** For [LinkState.NeedsTrust] and [LinkState.KeyChanged]: what the host showed. */
     val fingerprint: String = "",
     val offeredHostKey: String = "",
+    /** A restart of the machine's core is under way: the card says "Restarting" and the drop it causes counts as no failure. */
+    val restarting: Boolean = false,
 )
 
 /**
@@ -165,6 +167,52 @@ class ConnectionManager(
     private val jobs = HashMap<String, Pair<Machine, Job>>()
     private val live = HashMap<String, HerdrBackend>()
     private val kicks = HashMap<String, kotlinx.coroutines.channels.Channel<Unit>>()
+
+    /**
+     * One restart of a machine's core, from the tap until a new core answers (or [restartGiveUpMs] pass). [consumed] is set by the
+     * connection loop when the drop the restart causes goes through it: that drop is expected, so it counts no failure, shows no
+     * error and reconnects at once.
+     */
+    private class RestartWatch(val startedAt: Long) {
+        @Volatile var oldPid: Long? = null
+        @Volatile var consumed = false
+    }
+    private val restarts = java.util.concurrent.ConcurrentHashMap<String, RestartWatch>()
+
+    /**
+     * Restarts the core of machine [id] (`server.restart`; a hung core gets `hc server restart` over SSH from the backend).
+     * Runs in [scope], so it survives the screen that asked. [onDone] gets null when a new core answers with a different pid,
+     * or the one line to show: the refusal's message, or "The core did not come back". A second tap while one runs does nothing.
+     */
+    fun restartCore(machineId: String, onDone: (String?) -> Unit) {
+        synchronized(restarts) { if (restarts.containsKey(machineId)) return }
+        restarts[machineId] = RestartWatch(clock())
+        set(machineId) { it.copy(restarting = true) }
+        scope.launch { runRestart(machineId, onDone) }
+    }
+
+    private suspend fun runRestart(machineId: String, onDone: (String?) -> Unit) {
+        val watch = restarts[machineId] ?: return
+        suspend fun done(message: String?) {
+            restarts.remove(machineId)
+            set(machineId) { it.copy(restarting = false) }
+            onDone(message)
+        }
+        val b = awaitBackend(machineId, 5_000)
+        if (b == null) { done("The machine is not connected."); return }
+        watch.oldPid = runCatching { b.corePid(restartCallMs) }.getOrNull()
+        val answer = try { b.restartCore(restartCallMs) } catch (e: CancellationException) { throw e } catch (e: Exception) {
+            dev.dickey.herdroid.backend.CoreRestart.Refused(e.message ?: "The core refused the restart.")
+        }
+        if (answer is dev.dickey.herdroid.backend.CoreRestart.Refused) { done(answer.message); return }
+        // The answer can get lost with the core going away, so success is the fact: a core that answers again and is a new one.
+        while (clock() - watch.startedAt < restartGiveUpMs) {
+            delay(restartPollMs)
+            val pid = backend(machineId)?.let { runCatching { it.corePid(restartPollMs * 2) }.getOrNull() }
+            if (pid != null && pid != watch.oldPid) { done(null); return }
+        }
+        done("The core did not come back")
+    }
 
     /**
      * How one machine's attempts have gone. It outlives the loop, so a [reconnect] (a probe that failed, a pull-to-refresh, a return to the
@@ -306,7 +354,7 @@ class ConnectionManager(
     @Synchronized
     private fun sync(list: List<Machine>) {
         val ids = list.map { it.id }.toSet()
-        for ((id, entry) in jobs.toMap()) if (id !in ids) { entry.second.cancel(); jobs.remove(id); live.remove(id); signedIn.remove(id); health.remove(id); _status.update { it - id }; stats.forget(id); dropNudge(id) }
+        for ((id, entry) in jobs.toMap()) if (id !in ids) { entry.second.cancel(); jobs.remove(id); live.remove(id); signedIn.remove(id); health.remove(id); _status.update { it - id }; stats.forget(id); dropNudge(id); restarts.remove(id) }
         for (m in list) {
             val old = jobs[m.id]
             if (old != null && old.first == m) continue
@@ -365,6 +413,7 @@ class ConnectionManager(
         var quiet = false   // a refused sign-in tried again by itself stays shown as refused until it works
         while (true) {
             var up = false
+            var expected = false   // this attempt's drop was the core restart: it costs nothing and waits no backoff
             val fresh = first; first = false
             settle(h)   // the link of a loop this one replaced may have been a good one
             if (!quiet) set(m.id) { it.copy(state = if (it.agents.isEmpty() && fresh) LinkState.Connecting else LinkState.Reconnecting, detail = "", synced = false) }
@@ -410,9 +459,17 @@ class ConnectionManager(
             } catch (e: Unsupported) {
                 set(m.id) { it.copy(state = LinkState.Failed, detail = e.message.orEmpty()) }; return
             } catch (e: Exception) {
-                val why = (e as? LinkLost)?.message ?: (e as? RpcFailure)?.message ?: e.message.orEmpty()
-                stats.dropped(m.id, why)
-                set(m.id) { it.copy(state = LinkState.Reconnecting, detail = why, latencyMs = null, synced = false) }
+                // A drop the core restart caused is expected: no failure counted, no error shown, and the next attempt comes at once.
+                val w = restarts[m.id]
+                if (w != null && !w.consumed) {
+                    w.consumed = true
+                    expected = true
+                    set(m.id) { it.copy(state = LinkState.Reconnecting, detail = "", latencyMs = null, synced = false) }
+                } else {
+                    val why = (e as? LinkLost)?.message ?: (e as? RpcFailure)?.message ?: e.message.orEmpty()
+                    stats.dropped(m.id, why)
+                    set(m.id) { it.copy(state = LinkState.Reconnecting, detail = why, latencyMs = null, synced = false) }
+                }
             } finally {
                 synchronized(live) { if (live[m.id] === backend) live.remove(m.id) }
                 runCatching { backend?.close() }
@@ -423,6 +480,8 @@ class ConnectionManager(
             if (refused) {
                 quiet = true
                 delay(stretched(refusedMs, h.refused++))
+            } else if (expected) {
+                delay(restartReconnectMs)   // reconnect at once: the core is coming back on its own
             } else {
                 // Waits out the backoff, or ends it early when the network came back or the app returned to the front (see [nudge], [opened]).
                 // That never makes the backoff start over: only a link that stayed up does that.
@@ -458,6 +517,14 @@ class ConnectionManager(
 }
 
 private const val NUDGE_GAP_MS = 10_000L
+/** How long the core's answer to a restart may take before the command line does it instead. */
+private const val restartCallMs = 5_000L
+/** How long a restart waits for a new core to answer before it says so. */
+private const val restartGiveUpMs = 30_000L
+/** How often the new core is asked for its pid while a restart runs. */
+private const val restartPollMs = 500L
+/** The pause before the reconnect the restart caused; short, so the phone comes back at once. */
+private const val restartReconnectMs = 250L
 private const val OPEN_GAP_MS = 5_000L
 private const val PROBE_GAP_MS = 5_000L
 private const val AUTH_RETRY_GAP_MS = 120_000L

@@ -182,6 +182,10 @@ class CombinedBackend(
 
     override suspend fun templates() = core.running().templates()
 
+    /** A restart belongs to herdr-core alone; the TUI side keeps running through it. */
+    override suspend fun corePid(timeoutMs: Long): Long? = core.running().corePid(timeoutMs)
+    override suspend fun restartCore(timeoutMs: Long): CoreRestart = core.running().restartCore(timeoutMs)
+
     override val canAttach: Boolean get() = sides.any { it.backend.canAttach }
     override suspend fun attach(id: String, cols: Int, rows: Int, control: Boolean): TerminalSession {
         val side = sideOf(id)

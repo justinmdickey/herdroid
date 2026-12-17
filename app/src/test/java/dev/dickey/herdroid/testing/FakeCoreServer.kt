@@ -58,6 +58,16 @@ class FakeCoreServer(private val scope: CoroutineScope) {
     var helloFramed: Boolean = true
     /** When set, `terminal.send` is held until this completes, like a core waiting out a desk draft. */
     var holdSend: CompletableDeferred<Unit>? = null
+    /** When set, every request is held until it completes: a core that answers nothing. */
+    var holdAll: CompletableDeferred<Unit>? = null
+    /** `server.status` reports this as `pid`; a `server.restart` gives the new core a different one. */
+    var pid = 1000L
+    /** When set, `server.restart` answers with this error kind instead of stopping the core. */
+    var restartRefused: String? = null
+    /** When set, `server.restart` is held until it completes: the answer is lost or never comes. */
+    var holdRestart: CompletableDeferred<Unit>? = null
+    /** When true, the core goes away right after answering `server.restart` (its streams close). */
+    var restartEnds = false
     /** Every request received: method to params, in order. */
     val calls = mutableListOf<Pair<String, JsonObject>>()
     var opens = 0
@@ -168,11 +178,13 @@ class FakeCoreServer(private val scope: CoroutineScope) {
             val params = req["params"] as? JsonObject ?: JsonObject(emptyMap())
             calls += method to params
             if (method == "terminal.send") holdSend?.await()
+            holdAll?.await()
             p.serverWrite(respond(p, id, method, params))
+            if (method == "server.restart" && restartEnds) p.closeFromServer()
         }
     }
 
-    private fun respond(p: MemoryPipe, id: JsonElement, method: String, params: JsonObject): String {
+    private suspend fun respond(p: MemoryPipe, id: JsonElement, method: String, params: JsonObject): String {
         fun ok(result: JsonElement) = buildJsonObject { put("jsonrpc", "2.0"); put("id", id); put("result", result) }.toString()
         fun err(kind: String, msg: String, code: Int = -32000) = buildJsonObject {
             put("jsonrpc", "2.0"); put("id", id)
@@ -188,7 +200,13 @@ class FakeCoreServer(private val scope: CoroutineScope) {
             })
             "events.subscribe" -> { subscribers += p; ok(buildJsonObject { put("seq", seq); put("terminals", JsonArray(terminals.values.toList())) }) }
             "terminal.list" -> ok(buildJsonObject { put("terminals", JsonArray(terminals.values.toList())); put("hidden_finished", 0) })
-            "server.status" -> ok(buildJsonObject { })
+            "server.status" -> ok(buildJsonObject { put("pid", pid) })
+            "server.restart" -> {
+                restartRefused?.let { return err(it, "restart refused: $it") }
+                holdRestart?.await()
+                pid++
+                ok(buildJsonObject { put("stopped", true) })
+            }
             "terminal.read" -> ok(buildJsonObject { put("text", screen); put("complete", true); put("how", "screen") })
             "terminal.send" -> {
                 val t = terminals[params["terminal"]!!.jsonPrimitive.content] ?: return err("not_found", "no terminal")

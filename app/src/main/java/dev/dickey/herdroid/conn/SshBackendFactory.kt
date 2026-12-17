@@ -148,12 +148,26 @@ private class SessionBackend(private val inner: HerdrBackend, private val sessio
 
     override suspend fun readOutput(command: String, maxBytes: Int, timeoutMs: Long): ByteArray? = execBytesLimited(session, command, maxBytes, timeoutMs)
 
+    /**
+     * A hung core may never answer `server.restart`. Then the same restart runs from the command line over this login's own
+     * exec channel (`hc server restart`), like every other remote command here; its answer decides nothing, the new core's pid does.
+     */
+    override suspend fun restartCore(timeoutMs: Long): dev.dickey.herdroid.backend.CoreRestart {
+        val r = try { inner.restartCore(timeoutMs) } catch (e: CancellationException) { throw e } catch (e: Exception) {
+            dev.dickey.herdroid.backend.CoreRestart.Refused(e.message ?: "The core refused the restart.")
+        }
+        if (r !is dev.dickey.herdroid.backend.CoreRestart.NoAnswer) return r
+        return if (execLines(session, CoreCommand.SERVER_RESTART, 40, SHELL_RESTART_MS) != null) dev.dickey.herdroid.backend.CoreRestart.Accepted else r
+    }
+
     override suspend fun upload(dir: String, name: String, input: java.io.InputStream, onProgress: (Long) -> Unit): String = session.upload(dir, name, input, onProgress)
 
     override fun close() {
         runCatching { inner.close() }
         session.discard()   // the link ended: its login is not reused for the next one (it may be the reason it ended)
     }
+
+    private companion object { const val SHELL_RESTART_MS = 10_000L }
 }
 
 /**

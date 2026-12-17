@@ -236,6 +236,24 @@ class CoreBackend(
         kotlinx.coroutines.withTimeoutOrNull(timeoutMs) { client().call("server.status"); true } ?: false
     } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { false }
 
+    /** The core's process id from `server.status`; a restart gives the new core a different one. Null when it cannot answer. */
+    override suspend fun corePid(timeoutMs: Long): Long? = try {
+        val r = client().call("server.status", timeoutMs = timeoutMs) as? JsonObject
+        (r?.get("pid") as? JsonPrimitive)?.longOrNull
+    } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }
+
+    /** `server.restart`: the programs keep running, the connection drops when the core goes away. A hang or a lost answer is [CoreRestart.NoAnswer]. */
+    override suspend fun restartCore(timeoutMs: Long): dev.dickey.herdroid.backend.CoreRestart = try {
+        client().call("server.restart", timeoutMs = timeoutMs)
+        dev.dickey.herdroid.backend.CoreRestart.Accepted
+    } catch (e: CallTimeout) {
+        dev.dickey.herdroid.backend.CoreRestart.NoAnswer
+    } catch (e: LinkLost) {
+        dev.dickey.herdroid.backend.CoreRestart.NoAnswer
+    } catch (e: RpcFailure) {
+        dev.dickey.herdroid.backend.CoreRestart.Refused(e.message?.ifBlank { "The core refused the restart." } ?: "The core refused the restart.")
+    }
+
     override suspend fun readScreen(id: String, historyLines: Int): ScreenText {
         val r = client().callAs<ReadDto>("terminal.read", buildJsonObject {
             put("terminal", id)
