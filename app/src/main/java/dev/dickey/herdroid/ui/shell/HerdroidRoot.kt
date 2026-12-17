@@ -56,15 +56,9 @@ import dev.dickey.herdroid.backend.AgentProgram
 import dev.dickey.herdroid.ui.agent.AgentActions
 import dev.dickey.herdroid.ui.agent.DelayedEnd
 import dev.dickey.herdroid.ui.agents.AgentFilter
-import dev.dickey.herdroid.ui.approval.approveShown
-import dev.dickey.herdroid.ui.approval.denyShown
 import dev.dickey.herdroid.backend.approval.withUnread
 import dev.dickey.herdroid.ui.agents.MachineChip
-import dev.dickey.herdroid.ui.agent.SessionActionDialogs
-import dev.dickey.herdroid.ui.agent.SessionStage
 import dev.dickey.herdroid.ui.agents.AgentsContent
-import dev.dickey.herdroid.ui.agents.RowActions
-import dev.dickey.herdroid.backend.AgentRow
 import dev.dickey.herdroid.ui.newsession.NewSessionRoute
 import dev.dickey.herdroid.ui.machines.KeyChangedDialog
 import dev.dickey.herdroid.ui.machines.MachineEditScreen
@@ -283,10 +277,6 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
     var foldedRaw by rememberSaveable { mutableStateOf("") }
     val folded = foldedRaw.split('\n').filter { it.isNotEmpty() }.toSet()
     var trust by remember { mutableStateOf<Machine?>(null) }
-    // Long-press on a list row: the session whose peek sheet is up, and which of its dialogs (rename, end) is over it.
-    var menuFor by remember { mutableStateOf<String?>(null) }
-    var stage by remember { mutableStateOf<SessionStage?>(null) }
-    rows.firstOrNull { it.ref.encode() == menuFor }?.let { r -> SessionActionDialogs(r, stage, { stage = it; if (it == null) menuFor = null }, onEnded = { stage = null; menuFor = null }) }
     var changed by remember { mutableStateOf<Machine?>(null) }
     // "Change server" sheet for a machine, and the "use the other one" hints for machines whose chosen server is silent.
     var serverFor by remember { mutableStateOf<Machine?>(null) }
@@ -322,26 +312,10 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
         )
     }
 
-    // Act from the list: answer a permission without opening the agent; Reply opens the compose sheet over the list.
-    var replyFor by remember { mutableStateOf<AgentRef?>(null) }
-    replyFor?.let { r -> dev.dickey.herdroid.ui.agent.ListReplySheet(r, onSent = {}, onClose = { replyFor = null }) }
-    // The peek sheet of a long-pressed card: last lines, ask bar, icon row; pulled all the way up it is the full terminal.
-    menuFor?.let { enc -> AgentRef.decode(enc)?.let { pr ->
-        dev.dickey.herdroid.ui.agent.PeekSheet(
-            pr, onOpen = { menuFor = null; stage = null; openAgent(pr) }, onReply = { menuFor = null; stage = null; replyFor = pr },
-            onStage = { stage = it }, onClose = { menuFor = null; stage = null },
-        )
-    } }
-    val answer: (AgentRow, Boolean) -> Unit = { r, yes ->
-        scope.launch {
-            val a = AgentActions({ c.connections.backend(r.ref.machineId) }, r.ref.agentId)
-            val asks = c.approvals.all.value[r.ref]
-            val res = if (yes) a.approveShown(asks, r.agent) else a.denyShown(asks, r.agent)
-            if (!res.ok) { dev.dickey.herdroid.ui.agent.sayOnList(context, res.notice ?: "Failed"); c.approvals.refresh(r.ref) } else c.next.after(r.ref)
-        }
-    }
-    val approvals by c.approvals.all.collectAsState()
-    val rowActions = remember { RowActions(onApprove = { answer(it, true) }, onDeny = { answer(it, false) }, onReply = { replyFor = it.ref }) }
+    // Act from a list: answer without opening the agent, reply, and the peek sheet of a long-pressed row.
+    val openFromTab: (AgentRef) -> Unit = { r -> underSpace = null; openAgent(r) }
+    val acts = dev.dickey.herdroid.ui.agents.listActions(openFromTab)
+    val approvals = c.approvals.all.collectAsState().value.withUnread(rows)
 
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -349,11 +323,12 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
                 Tab.Spaces -> dev.dickey.herdroid.ui.spaces.SpacesContent(
                     groups = board.groups, hasMachines = machines.isNotEmpty(), git = git,
                     onOpenSpace = { pushed = "space:" + it.encode() },
-                    onOpenAgent = { r -> underSpace = null; openAgent(r) },
+                    onOpenAgent = openFromTab,
                     onNewSpace = { launcherSpace = "new"; launcher = true },
                     onAddMachine = { tab = Tab.Machines; pushed = "machine:new" },
                     onDemo = { scope.launch { addDemo(c) } },
                     onRefresh = { scope.launch { c.connections.retryNow() } },
+                    helpers = board.view?.helpers.orEmpty(), approvals = approvals, actions = acts.answers, onMore = acts.onMore,
                 )
                 Tab.Agents -> AgentsContent(
                     view = view, needsYou = AgentSort.needsYou(rows), nowMs = now, previews = previews,
@@ -368,8 +343,8 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
                     onNewSession = { launcherSpace = null; launcher = true },
                     onRefresh = { scope.launch { c.connections.retryNow() } },
                     marked = exited, markNonce = exitNonce,
-                    onMore = { menuFor = it.ref.encode(); stage = null },
-                    actions = rowActions, approvals = approvals.withUnread(rows),
+                    onMore = acts.onMore,
+                    actions = acts.answers, approvals = approvals,
                     onSwipeEnd = { r ->
                         val finished = !r.agent.live
                         finishedRefs = if (finished) finishedRefs + r.ref else finishedRefs - r.ref
@@ -407,7 +382,7 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
                 )
                 Tab.Settings -> SettingsRoute(onShowKey = { pushed = "key" }, onDiagnostics = { pushed = "diagnostics" }, onSubPage = { settingsSub = it })
             }
-            if (tab == Tab.Agents) dev.dickey.herdroid.ui.agent.NextPill(c.next, onHop = openAgent, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 76.dp))
+            if (tab == Tab.Agents || tab == Tab.Spaces) dev.dickey.herdroid.ui.agent.NextPill(c.next, onHop = openFromTab, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = if (tab == Tab.Agents) 76.dp else 12.dp))
             if (tab == Tab.Agents && view is InboxView.Items) NewSessionFab(Modifier.align(Alignment.BottomEnd).padding(16.dp)) { launcherSpace = null; launcher = true }
             val fabUp by androidx.compose.animation.core.animateDpAsState(if (tab == Tab.Agents && view is InboxView.Items) 88.dp else 12.dp, label = "snackbarLift")
             androidx.compose.material3.SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = fabUp)) { d ->

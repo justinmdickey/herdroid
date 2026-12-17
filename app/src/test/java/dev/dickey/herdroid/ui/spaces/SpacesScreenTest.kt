@@ -1,6 +1,16 @@
 package dev.dickey.herdroid.ui.spaces
 
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.performTouchInput
+import dev.dickey.herdroid.backend.Agent
+import dev.dickey.herdroid.backend.AgentState
+import dev.dickey.herdroid.backend.approval.ApprovalSamples
+import dev.dickey.herdroid.ui.agents.RowActions
+import dev.dickey.herdroid.ui.theme.HerdroidTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -66,6 +76,59 @@ class SpacesScreenTest {
         onNodeWithText("No space").assertIsDisplayed()
         onAllNodesWithText("No space").assertCountEquals(1)
     } }
+
+    private val ask = ApprovalSamples.shortCommand()
+
+    @Test fun `a waiting agent is answered from the Spaces tab, a helper too`() { with(rule) {
+        val b = board(); val got = mutableListOf<String>()
+        fun ref(id: String) = AgentRef("demo-a", id)
+        val asks = mapOf(ref("t1") to ask, ref("t6") to ApprovalSamples.script())
+        shot("spaces-waiting") {
+            SpacesContent(b.groups, true, emptyMap(), {}, { got += "open:" + it.agentId }, {}, {}, {}, helpers = b.view!!.helpers, approvals = asks,
+                actions = RowActions({ got += "approve:" + it.agent.id }, { got += "deny:" + it.agent.id }, { got += "reply:" + it.agent.id }), onMore = { got += "more:" + it.agent.id })
+        }
+        onAllNodesWithText("Approve").assertCountEquals(1)
+        onNodeWithText("Approve").performClick()
+        onNodeWithText("Review").performClick()   // the helper's script is cut and has a risky line
+        onNodeWithText("api-refactor").performTouchInput { longClick() }
+        onNodeWithText("publish").performClick()
+        assertEquals(listOf("approve:t1", "open:t6", "more:t1", "open:t6"), got)
+        onNodeWithText("Rewrite the install guide").assertDoesNotExist()   // an agent that does not wait is one line
+    } }
+
+    @Test fun `not certain has no Approve on the Spaces tab or in a space`() { with(rule) {
+        val b = board(); val asks = mapOf(AgentRef("demo-a", "t1") to ask.copy(certain = false))
+        val acts = RowActions({}, {}, {})
+        var inside by mutableStateOf(false)
+        setContent { HerdroidTheme {
+            if (inside) SpaceContent(b.groups.first(), b.view, null, t0, {}, {}, {}, actions = acts, approvals = asks)
+            else SpacesContent(b.groups.take(1), true, emptyMap(), {}, {}, {}, {}, {}, approvals = asks, actions = acts)
+        } }
+        for (i in listOf(false, true)) {
+            inside = i; waitForIdle()
+            onNodeWithText("May not be the current request").assertExists()
+            onNodeWithText("Approve").assertDoesNotExist()
+        }
+    } }
+
+    @Test fun `inside a space a waiting agent is answered, and a long press asks for its sheet`() { with(rule) {
+        val b = board(); val got = mutableListOf<String>()
+        shot("space-waiting") {
+            SpaceContent(b.groups.first(), b.view, GitInfo("main", 3), t0, {}, { got += "open" }, {}, onMore = { got += "more" },
+                actions = RowActions({ got += "approve" }, { got += "deny" }, {}), approvals = mapOf(AgentRef("demo-a", "t1") to ask))
+        }
+        onNodeWithText("Approve").performClick(); onNodeWithText("Deny").performClick()
+        onNodeWithText("api-refactor").performTouchInput { longClick() }
+        assertEquals(listOf("approve", "deny", "more"), got)
+    } }
+
+    @Test fun `a card lists five agents, and every one that waits`() {
+        fun row(id: String, state: AgentState = AgentState.Working) = AgentRow(Agent("m", id, id, state = state), "Laptop")
+        val rows = (1..8).map { row("a$it", if (it == 7) AgentState.Blocked else AgentState.Working) }
+        val helpers = mapOf(rows[7].ref to listOf(row("h1"), row("h2", AgentState.Blocked)), AgentRef("m", "h1") to listOf(row("h3", AgentState.Blocked), rows[7]))
+        assertEquals(listOf("a1", "a2", "a3", "a4", "a5", "a7", "a8", "h3", "h2"), SpaceLines.of(rows, helpers).map { it.row.agent.id })
+        assertEquals(listOf("h3", "h2"), SpaceLines.of(rows, helpers).filter { it.helper }.map { it.row.agent.id })
+    }
 
     @Test fun `one machine shows no machine label and git sits under the space name`() { with(rule) {
         val g = board().groups.filter { it.machineId == "demo-a" || it.id == null }

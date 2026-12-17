@@ -1,7 +1,9 @@
 package dev.dickey.herdroid.ui.spaces
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +23,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,8 +40,13 @@ import dev.dickey.herdroid.backend.GitInfo
 import dev.dickey.herdroid.backend.GitStatusCache
 import dev.dickey.herdroid.backend.SpaceGroup
 import dev.dickey.herdroid.backend.SpaceRef
+import dev.dickey.herdroid.backend.approval.Approval
 import dev.dickey.herdroid.ui.Format
+import dev.dickey.herdroid.ui.agents.CardActions
+import dev.dickey.herdroid.ui.agents.LocalApprovals
 import dev.dickey.herdroid.ui.agents.PullRefresh
+import dev.dickey.herdroid.ui.agents.RequestText
+import dev.dickey.herdroid.ui.agents.RowActions
 import dev.dickey.herdroid.ui.components.DiffStat
 import dev.dickey.herdroid.ui.components.EmptyState
 import dev.dickey.herdroid.ui.components.IconAction
@@ -54,13 +63,11 @@ import dev.dickey.herdroid.ui.theme.TextPrimary
 import dev.dickey.herdroid.ui.theme.TextSecondary
 import dev.dickey.herdroid.ui.theme.Warning
 
-/** How many agents one space card lists before "N more". */
-private const val CARD_ROWS = 5
-
 /**
  * The Spaces tab: three levels at a glance. The machine is a small muted label above its spaces (only when there is more than one machine);
  * each space is a card whose header is the heaviest thing on screen (folder, 17 sp name, count, how many wait); the agents are plain
- * 48 dp rows inside the card. The last card, "No space", holds sessions that belong to none.
+ * 48 dp rows inside the card, and one that waits on you also says what it asks and can be answered there ([actions], [approvals]), a helper
+ * ([helpers]) too. The last card, "No space", holds sessions that belong to none.
  */
 @Composable
 fun SpacesContent(
@@ -73,7 +80,12 @@ fun SpacesContent(
     onAddMachine: () -> Unit,
     onDemo: () -> Unit,
     onRefresh: (() -> Unit)? = null,
-) {
+    helpers: Map<AgentRef, List<AgentRow>> = emptyMap(),
+    approvals: Map<AgentRef, Approval> = emptyMap(),
+    actions: RowActions? = null,
+    /** Long-press on an agent. */
+    onMore: ((AgentRow) -> Unit)? = null,
+) = CompositionLocalProvider(LocalApprovals provides approvals) {
     Column(Modifier.fillMaxSize()) {
         val waiting = groups.sumOf { it.needsYou }
         ScreenHeader(if (waiting > 0) "Spaces · $waiting waiting" else "Spaces") {
@@ -105,7 +117,7 @@ fun SpacesContent(
                         val newMachine = g.id != null && (i == 0 || groups[i - 1].machineId != g.machineId)
                         if (showMachines && newMachine) item(key = "machine-" + g.machineId) { MachineLabel(g.machineName, first = i == 0) }
                         item(key = "space-" + (g.ref?.encode() ?: "none")) {
-                            SpaceCard(g, git[GitStatusCache.key(g.machineId, g.dir)], showMachine = showMachines, onOpenSpace = onOpenSpace, onOpenAgent = onOpenAgent)
+                            SpaceCard(g, helpers, git[GitStatusCache.key(g.machineId, g.dir)], showMachines, actions, onMore, onOpenSpace, onOpenAgent)
                         }
                     }
                 }
@@ -124,7 +136,10 @@ private fun MachineLabel(name: String, first: Boolean) {
 }
 
 @Composable
-private fun SpaceCard(g: SpaceGroup, git: GitInfo?, showMachine: Boolean, onOpenSpace: (SpaceRef) -> Unit, onOpenAgent: (AgentRef) -> Unit) {
+private fun SpaceCard(
+    g: SpaceGroup, helpers: Map<AgentRef, List<AgentRow>>, git: GitInfo?, showMachine: Boolean, actions: RowActions?, onMore: ((AgentRow) -> Unit)?,
+    onOpenSpace: (SpaceRef) -> Unit, onOpenAgent: (AgentRef) -> Unit,
+) {
     val ref = g.ref
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Surface)) {
         // The header: heavier than anything under it (Raised fill, 17 sp name, folder icon, chevron).
@@ -150,21 +165,29 @@ private fun SpaceCard(g: SpaceGroup, git: GitInfo?, showMachine: Boolean, onOpen
             if (ref != null) Icon(HerdroidIcons.ChevronRight, null, tint = TextMuted, modifier = Modifier.padding(horizontal = 8.dp).size(20.dp))
         }
         if (g.rows.isEmpty()) Text("No agents", color = TextMuted, fontSize = 14.sp, modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 12.dp))
-        g.rows.take(CARD_ROWS).forEach { r -> AgentLine(r, showMachine && g.id == null) { onOpenAgent(r.ref) } }
-        val more = g.rows.size - CARD_ROWS
+        val lines = SpaceLines.of(g.rows, helpers)
+        lines.forEach { l -> key(l.row.ref) { AgentLine(l, showMachine && g.id == null, actions, onMore?.let { m -> { m(l.row) } }) { onOpenAgent(l.row.ref) } } }
+        val more = g.rows.size - lines.count { !it.helper }
         if (more > 0 && ref != null) Text("$more more", color = AccentText, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.fillMaxWidth().clickable { onOpenSpace(ref) }.defaultMinSize(minHeight = 48.dp).padding(start = 16.dp, top = 13.dp))
     }
 }
 
-/** One agent inside a space card: 48 dp, logo, name, state. Nothing else. */
+/** One agent inside a space card: 48 dp, logo, name, state. Under it, only while it waits on you, what it asks for and the answers. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun AgentLine(r: AgentRow, showMachine: Boolean, onClick: () -> Unit) {
-    val a = r.agent
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).defaultMinSize(minHeight = 48.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        AgentLogo(a, size = 28.dp, stateDot = false)
-        Spacer(Modifier.width(12.dp))
-        Text(Format.displayName(a), color = TextPrimary, fontSize = 15.sp, lineHeight = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        Spacer(Modifier.width(8.dp))
-        Text(Format.stateLabel(a) + if (showMachine) " · " + r.machineName else "", color = stateColor(a.state), fontSize = 13.sp, maxLines = 1, softWrap = false)
+private fun AgentLine(l: SpaceLine, showMachine: Boolean, actions: RowActions?, onLongClick: (() -> Unit)?, onClick: () -> Unit) {
+    val a = l.row.agent
+    Column(Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(start = if (l.helper) 32.dp else 16.dp, end = 16.dp, top = if (l.waits) 4.dp else 0.dp)) {
+        Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = if (l.waits) 40.dp else 48.dp), verticalAlignment = Alignment.CenterVertically) {
+            AgentLogo(a, size = 28.dp, stateDot = false)
+            Spacer(Modifier.width(12.dp))
+            Text(Format.displayName(a), color = TextPrimary, fontSize = 15.sp, lineHeight = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Spacer(Modifier.width(8.dp))
+            Text(Format.stateLabel(a) + if (showMachine) " · " + l.row.machineName else "", color = stateColor(a.state), fontSize = 13.sp, maxLines = 1, softWrap = false)
+        }
+        if (l.waits) Column(Modifier.padding(start = 40.dp, bottom = 12.dp)) {
+            RequestText(l.row)
+            if (actions != null) CardActions(l.row, actions, onClick)
+        }
     }
 }

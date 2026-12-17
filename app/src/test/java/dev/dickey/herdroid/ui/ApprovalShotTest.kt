@@ -8,6 +8,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeRight
 import dev.dickey.herdroid.backend.Agent
 import dev.dickey.herdroid.backend.AgentRow
 import dev.dickey.herdroid.backend.InboxView
@@ -91,10 +93,13 @@ class ApprovalShotTest {
     }
 
     @Test fun list() = with(rule) {
-        val rows = listOf(AgentRow(ApprovalSamples.agent(), "Laptop"), AgentRow(ApprovalSamples.agent().copy(id = "t2", name = "planner"), "Laptop"))
-        val asks = mapOf(rows[0].ref to ApprovalSamples.script(), rows[1].ref to ApprovalSamples.plan())
-        shot("approval-list") { AgentsContent(InboxView.of(rows, true, false), 2, t0 + 60_000, onOpen = {}, onAddMachine = {}, onDemo = {}, actions = RowActions({}, {}, {}), approvals = asks) }
-        assertEquals(1, onAllNodesWithText("Approve").fetchSemanticsNodes().size)   // a plan has no plain yes: it opens instead
+        val rows = listOf(AgentRow(ApprovalSamples.agent(), "Laptop"), AgentRow(ApprovalSamples.agent().copy(id = "t2", name = "planner"), "Laptop"), AgentRow(ApprovalSamples.agent().copy(id = "t3", name = "tests"), "Laptop"), AgentRow(ApprovalSamples.agent().copy(id = "t4", name = "make"), "Laptop"))
+        val asks = mapOf(rows[0].ref to ApprovalSamples.script(), rows[1].ref to ApprovalSamples.plan(), rows[2].ref to ApprovalSamples.shortCommand(), rows[3].ref to ApprovalSamples.plainQuestion())
+        shot("approval-list") { AgentsContent(InboxView.of(rows, true, false), 4, t0 + 60_000, onOpen = {}, onAddMachine = {}, onDemo = {}, actions = RowActions({}, {}, {}), approvals = asks) }
+        assertEquals(1, onAllNodesWithText("Approve").fetchSemanticsNodes().size)   // a plan has no plain yes, and nobody can be sure of the plain question: those open instead
+        assertEquals(1, onAllNodesWithText("Review").fetchSemanticsNodes().size)   // the script is cut and has a risky line
+        onNodeWithText("Program says: Run: make test").assertExists()
+        Unit
     }
 
     @Test fun theAnswersAreButtonsWithTheirWords() { with(rule) {
@@ -104,6 +109,24 @@ class ApprovalShotTest {
         onNodeWithContentDescription("Approve").performClick(); onNodeWithContentDescription("Deny").performClick()
         assertEquals(listOf("Yes, and don't ask again for ./gradlew test commands in /home/user/work/billing", "yes", "no"), got)
     } }
+
+    @Test fun reviewOpensTheAgentAndNothingApprovesIt() { with(rule) {
+        val rows = listOf(AgentRow(ApprovalSamples.agent(), "Laptop"))
+        val got = mutableListOf<String>()
+        setContent { HerdroidTheme { AgentsContent(InboxView.of(rows, true, false), 1, t0 + 60_000, onOpen = { got += "open" }, onAddMachine = {}, onDemo = {}, onSwipeEnd = {},
+            actions = RowActions({ got += "approve" }, { got += "deny" }, {}), approvals = mapOf(rows[0].ref to ApprovalSamples.script())) } }
+        onNodeWithText("Approve").assertDoesNotExist()
+        onNodeWithText("Review").performClick(); onNodeWithText("Deny").performClick()
+        onNodeWithText("billing").performTouchInput { swipeRight() }
+        waitForIdle()
+        assertEquals(listOf("open", "deny"), got)
+    } }
+
+    @Test fun plainQuestion() = with(rule) {
+        shot("approval-plain") { AgentContent(ui(ApprovalSamples.plainQuestion(), "Run"), AgentCallbacks()) }
+        onNodeWithText("Program says: Run: make test").assertIsDisplayed()
+        Unit
+    }
 
     @Test fun notCertainHasNoApproveInTheList() { with(rule) {
         val rows = listOf(AgentRow(ApprovalSamples.agent(), "Laptop"))

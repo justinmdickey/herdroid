@@ -8,9 +8,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -28,9 +30,14 @@ import dev.dickey.herdroid.backend.GitStatusCache
 import dev.dickey.herdroid.backend.InboxView
 import dev.dickey.herdroid.backend.SpaceGroup
 import dev.dickey.herdroid.backend.SpaceRef
-import dev.dickey.herdroid.backend.Spaces
+import dev.dickey.herdroid.backend.approval.Approval
+import dev.dickey.herdroid.backend.approval.withUnread
+import dev.dickey.herdroid.ui.agent.NextPill
+import dev.dickey.herdroid.ui.agents.LocalApprovals
+import dev.dickey.herdroid.ui.agents.RowActions
 import dev.dickey.herdroid.ui.agents.RowMark
 import dev.dickey.herdroid.ui.agents.agentItems
+import dev.dickey.herdroid.ui.agents.listActions
 import dev.dickey.herdroid.ui.components.EmptyState
 import dev.dickey.herdroid.ui.components.IconAction
 import dev.dickey.herdroid.ui.components.ScreenHeader
@@ -55,7 +62,9 @@ fun SpaceContent(
     onOpen: (AgentRef) -> Unit,
     onNewSession: () -> Unit,
     onMore: ((AgentRow) -> Unit)? = null,
-) {
+    actions: RowActions? = null,
+    approvals: Map<AgentRef, Approval> = emptyMap(),
+) = CompositionLocalProvider(LocalApprovals provides approvals) {
     Column(Modifier.fillMaxSize()) {
         ScreenHeader(group.name, subtitle = spaceSubtitle(group.machineName, git), onBack = onBack) {
             IconAction(HerdroidIcons.Plus, "New session in ${group.name}", onClick = onNewSession)
@@ -77,7 +86,7 @@ fun SpaceContent(
                 order.clear()
                 val scoped = view.copy(reporting = group.rows, other = emptyList())
                 group.rows.forEach { r ->
-                    agentItems(r, 0, scoped, open, toggle, nowMs, emptyMap(), onMore, onOpen, null, emptyMap(), null, showMachine = false, mark = RowMark(null, 0), order = order)
+                    agentItems(r, 0, scoped, open, toggle, nowMs, emptyMap(), onMore, onOpen, null, emptyMap(), actions, place = null, mark = RowMark(null, 0), order = order)
                 }
             }
         }
@@ -100,9 +109,10 @@ fun SpaceRoute(ref: SpaceRef, onBack: () -> Unit, onOpen: (AgentRef) -> Unit, on
     LaunchedEffect(key) { while (group.dir.isNotBlank()) { c.git.refresh(group.machineId, group.dir, maxAgeMs = 25_000); kotlinx.coroutines.delay(30_000) } }
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); kotlinx.coroutines.delay(15_000) } }
-    var moveFor by remember { mutableStateOf<AgentRef?>(null) }
-    moveFor?.let { MoveToSpace(it) { moveFor = null } }
-    SpaceContent(group, board.view, gitMap[key], now, onBack, onOpen, { onNewSession(ref) }, onMore = { r ->
-        if (Spaces.canMove(r, c.connections.backend(r.ref.machineId)?.keepsSpaces(r.ref.agentId) == true)) moveFor = r.ref
-    })
+    val approvals by c.approvals.all.collectAsState()
+    val acts = listActions(onOpen)
+    Box(Modifier.fillMaxSize()) {
+        SpaceContent(group, board.view, gitMap[key], now, onBack, onOpen, { onNewSession(ref) }, onMore = acts.onMore, actions = acts.answers, approvals = approvals.withUnread(rows))
+        NextPill(c.next, onHop = onOpen, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp))
+    }
 }
