@@ -17,6 +17,11 @@ if ! docker volume inspect "$VOLUME" >/dev/null 2>&1; then
   docker volume create "$VOLUME" >/dev/null
   docker run --rm --user 0:0 -v "$VOLUME":/h "$IMAGE" chown "$OWNER" /h
 fi
+# One build at a time: two containers cannot share the Gradle cache, and two builds need too much memory. Held until Gradle ends.
+if command -v flock >/dev/null; then
+  exec 9>"${TMPDIR:-/tmp}/docker-gradle-$(id -u).lock"
+  flock -n 9 || { echo "waiting for another build to finish"; flock 9; }
+fi
 exec docker run --rm --init --memory="${MEM:-8g}" --cpus="${CPUS:-8}" --user "$OWNER" \
   -e HOME=/home/builder -e GRADLE_USER_HOME=/home/builder/.gradle -v "$VOLUME":/home/builder -v "$PWD":/work -w /work "$IMAGE" \
   ./gradlew -Dorg.gradle.jvmargs='-Xmx4g -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8' \
