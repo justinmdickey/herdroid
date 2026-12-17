@@ -217,7 +217,6 @@ Unverified or open as of 0.26.1:
 - **Non-Claude chat parsers** (Codex, Pi, Hermes, Qwen, Gemini, Kimi, Aider, Crush, goose) were written from public source, not real sessions. Settings, Diagnostics marks them "verified from source, no real capture". Fix them when real sessions disagree; capture a real session (scrubbed) as a fixture when you can.
 - Chat left-overs: **Load earlier** (paging), a **stale conversation** when a new session starts in the same folder (partly fixed in 0.24.0; Hermes, Crush, goose and TUI without a session id remain), **OpenCode** (and OpenHands) chat, and a Kitty-image **tap** to open the viewer (termlib has no hook).
 - **Pinch to zoom** in the terminal, touch scrollback, long-press select and copy, close and reopen, Approve from a notification on the TUI, other Herdr versions, Windows hosts, SSH certificates and jump hosts: never verified on a real phone (README Status says so; parts of that paragraph may be stale).
-- Wire `scripts/check-release-dex.sh` into `ci.yml` (it is not run by CI today) with `WorkDatabase_Impl`, `HerdroidWidgetReceiver` and the three manifest components (section 6).
 - Real marks for the harness logos where licences allow (`docs/ICONS.md`).
 
 ## 10. How to work here
