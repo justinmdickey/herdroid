@@ -2,6 +2,7 @@ package dev.dickey.herdroid.data
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import dev.dickey.herdroid.backend.SortMode
+import dev.dickey.herdroid.testing.closeStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -24,7 +25,7 @@ class ChatChoiceTest {
         val s = Settings(DataStoreKv(PreferenceDataStoreFactory.create(scope = a) { file }))
         assertNull(s.chatChoice("Pi").first())
         s.setChatChoice("Pi", false); s.setChatChoice("Claude", true)
-        a.cancel()
+        a.closeStore()
         val b = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val t = Settings(DataStoreKv(PreferenceDataStoreFactory.create(scope = b) { file }))
         assertEquals(false, t.chatChoice("Pi").first()); assertEquals(true, t.chatChoice("Claude").first()); assertNull(t.chatChoice("Codex").first())
