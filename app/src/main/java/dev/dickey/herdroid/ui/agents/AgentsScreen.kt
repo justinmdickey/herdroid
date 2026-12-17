@@ -110,6 +110,9 @@ fun AgentsContent(
     /** Folder groups the user folded (keys from [FolderGroup.key]). */
     folded: Set<String> = emptySet(),
     onFold: ((String) -> Unit)? = null,
+    /** Parents whose helpers the user folded (keys from [AgentRef.encode]); null = kept here for this screen only. */
+    helperFolds: Set<String>? = null,
+    onHelperFold: ((String) -> Unit)? = null,
     /** Pull down on the list = retry every machine now. Null = no pull-to-refresh. */
     onRefresh: (() -> Unit)? = null,
     /** The session the user just left: scrolled into view when off screen, pulsed once, and marked until another one opens. */
@@ -123,9 +126,8 @@ fun AgentsContent(
     val order = remember { ArrayList<String>() }   // item keys in list order, filled while the list builds its items
     val mark = RowMark(marked?.encode(), markNonce)
     ScrollToMarked(listState, order, mark)
-    // Helpers start folded (the desktop's default); the chevron on a parent unfolds it.
-    var open by remember { mutableStateOf(emptySet<String>()) }
-    val toggle: (String) -> Unit = { k -> open = if (k in open) open - k else open + k }
+    // Helpers are open unless the user folded the parent; the fold is kept by the caller (one set for every list).
+    val (folds, toggle) = rememberHelperFolds(helperFolds, onHelperFold)
     val place = RowPlace(manyMachines = machines.size > 1)
     Column(Modifier.fillMaxSize()) {
         var sortMenu by remember { mutableStateOf(false) }
@@ -174,7 +176,7 @@ fun AgentsContent(
                         tracked(order, "folder-" + g.key) {
                             FolderHeader(g, git[g.key], closed, Modifier.animateItem()) { onFold?.invoke(g.key) }
                         }
-                        if (!closed) g.rows.forEach { r -> agentItems(r, 0, view, open, toggle, nowMs, previews, onMore, onOpen, onSwipeEnd, emptyMap(), actions, place = null, mark = mark, order = order) }   // the header already shows the folder's changes
+                        if (!closed) g.rows.forEach { r -> agentItems(r, 0, view, folds, toggle, nowMs, previews, onMore, onOpen, onSwipeEnd, emptyMap(), actions, place = null, mark = mark, order = order) }   // the header already shows the folder's changes
                     }
                     return@LazyColumn
                 }
@@ -183,7 +185,7 @@ fun AgentsContent(
                     if (sort == SortMode.Grouped && !r.agent.pinned && (i == 0 || view.reporting[i - 1].agent.pinned || view.reporting[i - 1].machineName != r.machineName)) {
                         tracked(order, "machine-" + r.machineName + "-" + i) { Text(r.machineName, color = TextMuted, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp, top = if (i == 0) 4.dp else 8.dp)) }
                     }
-                    agentItems(r, 0, view, open, toggle, nowMs, previews, onMore, onOpen, onSwipeEnd, git, actions, place, mark = mark, order = order)
+                    agentItems(r, 0, view, folds, toggle, nowMs, previews, onMore, onOpen, onSwipeEnd, git, actions, place, mark = mark, order = order)
                 }
                 if (view.other.isNotEmpty()) {
                     tracked(order, "other-header") {
@@ -192,7 +194,7 @@ fun AgentsContent(
                             modifier = Modifier.padding(start = 4.dp, top = if (view.reporting.isEmpty()) 4.dp else 12.dp),
                         )
                     }
-                    view.other.forEach { r -> agentItems(r, 0, view, open, toggle, nowMs, previews, onMore, onOpen, onSwipeEnd, git, actions, place, mark = mark, order = order) }
+                    view.other.forEach { r -> agentItems(r, 0, view, folds, toggle, nowMs, previews, onMore, onOpen, onSwipeEnd, git, actions, place, mark = mark, order = order) }
                 }
             } }
         }
@@ -213,9 +215,16 @@ fun PullRefresh(onRefresh: (() -> Unit)?, content: @Composable () -> Unit) {
     ) { content() }
 }
 
+/** The folded parents and the switch for one: the caller's, or (without one) a set of this screen's own. */
+@Composable
+fun rememberHelperFolds(folds: Set<String>?, onFold: ((String) -> Unit)?): Pair<Set<String>, (String) -> Unit> {
+    var own by remember { mutableStateOf(emptySet<String>()) }
+    return if (folds != null && onFold != null) folds to onFold else own to { k -> own = if (k in own) own - k else own + k }
+}
+
 /** One row of the list and, when it is unfolded, its helpers below it, each one step further in. */
 internal fun androidx.compose.foundation.lazy.LazyListScope.agentItems(
-    r: AgentRow, depth: Int, view: InboxView.Items, open: Set<String>, toggle: (String) -> Unit, nowMs: Long,
+    r: AgentRow, depth: Int, view: InboxView.Items, folds: Set<String>, toggle: (String) -> Unit, nowMs: Long,
     previews: Map<String, String>, onMore: ((AgentRow) -> Unit)?, onOpen: (AgentRef) -> Unit, onSwipeEnd: ((AgentRow) -> Unit)?,
     git: Map<String, GitInfo>, actions: RowActions?, place: RowPlace?, mark: RowMark, order: MutableList<String>,
 ) {
@@ -224,7 +233,7 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.agentItems(
     val longClick = onMore?.let { m -> { m(r) } }
     val diff = git[GitStatusCache.key(r.agent.machineId, r.agent.cwd)]?.takeIf { it.added > 0 || it.removed > 0 }
     tracked(order, key) {
-        val nest = HelperLine(kids.size, view.promoted[r.ref], key in open) { toggle(key) }
+        val nest = HelperLine(kids.size, view.promoted[r.ref], key !in folds) { toggle(key) }
         Box(Modifier.animateItem()) {
             SwipeToEnd(r, onSwipeEnd, actions) {
                 Box(Modifier.rowMark(mark, key)) {
@@ -234,7 +243,7 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.agentItems(
             }
         }
     }
-    if (key in open) kids.forEach { agentItems(it, depth + 1, view, open, toggle, nowMs, previews, onMore, onOpen, onSwipeEnd, git, actions, place, mark, order) }
+    if (key !in folds) kids.forEach { agentItems(it, depth + 1, view, folds, toggle, nowMs, previews, onMore, onOpen, onSwipeEnd, git, actions, place, mark, order) }
 }
 
 /**

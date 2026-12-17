@@ -280,6 +280,7 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
             delay(30_000)
         }
     }
+    val helperFolds by c.settings.foldedHelpers.collectAsState(initial = emptySet())
     var foldedRaw by rememberSaveable { mutableStateOf("") }
     val folded = foldedRaw.split('\n').filter { it.isNotEmpty() }.toSet()
     var trust by remember { mutableStateOf<Machine?>(null) }
@@ -334,13 +335,13 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
                     onAddMachine = { tab = Tab.Machines; pushed = "machine:new" },
                     onDemo = { scope.launch { addDemo(c) } },
                     onRefresh = { scope.launch { c.connections.retryNow() } },
-                    helpers = board.view?.helpers.orEmpty(), approvals = approvals, actions = acts.answers, onMore = acts.onMore,
+                    helpers = board.view?.helpers.orEmpty(), approvals = approvals, actions = acts.answers, onMore = acts.onMore, helperFolds = helperFolds,
                 )
                 Tab.Agents -> AgentsContent(
                     view = view, needsYou = AgentSort.needsYou(rows), nowMs = now, previews = previews,
                     filter = filter, canFilter = rows.isNotEmpty(), machines = machines.map { MachineChip(it.id, it.name) },
                     sort = sortMode, onSort = { m -> scope.launch { c.settings.setSortMode(m) } },
-                    git = git, folded = folded, onFold = { k -> foldedRaw = (if (k in folded) folded - k else folded + k).joinToString("\n") },
+                    git = git, folded = folded, helperFolds = helperFolds, onHelperFold = { k -> scope.launch { c.settings.toggleHelperFold(k) } }, onFold = { k -> foldedRaw = (if (k in folded) folded - k else folded + k).joinToString("\n") },
                     onFilter = { f -> fQuery = f.query; fNeeds = f.needsYouOnly; fMachine = f.machineId },
                     // The live terminal is the main view where the server can attach; the agent screen is the second view (and the fallback).
                     onOpen = openAgent,
