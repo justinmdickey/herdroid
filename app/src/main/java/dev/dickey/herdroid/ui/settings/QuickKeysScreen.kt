@@ -36,6 +36,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.dickey.herdroid.LocalContainer
@@ -60,8 +61,9 @@ enum class QuickKeyList { Screen, Terminal }
 data class QuickKeysUi(val screen: List<QuickKey>, val terminal: List<QuickKey>)
 
 class QuickKeysCallbacks(
-    val onMove: (QuickKeyList, Int, Int) -> Unit = { _, _, _ -> },
-    val onRemove: (QuickKeyList, Int) -> Unit = { _, _ -> },
+    /** [entry] moved to index [to]; the route applies it to the stored list and ignores it when the entry is gone. */
+    val onMove: (QuickKeyList, QuickKey, Int) -> Unit = { _, _, _ -> },
+    val onRemove: (QuickKeyList, QuickKey) -> Unit = { _, _ -> },
     val onAdd: (QuickKeyList, QuickKey) -> Unit = { _, _ -> },
     val onReset: (QuickKeyList) -> Unit = {},
 )
@@ -73,15 +75,18 @@ fun QuickKeysRoute(onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     val screen by c.settings.quickScreen.collectAsState(initial = QuickKeys.DEFAULT_SCREEN)
     val terminal by c.settings.quickTerminal.collectAsState(initial = QuickKeys.DEFAULT_TERMINAL)
-    fun list(which: QuickKeyList) = if (which == QuickKeyList.Screen) screen else terminal
-    fun save(which: QuickKeyList, l: List<QuickKey>) = scope.launch { if (which == QuickKeyList.Screen) c.settings.setQuickScreen(l) else c.settings.setQuickTerminal(l) }
+    // Every edit names the entry and lands on the list the settings hold, under its own lock: two fast taps apply in order,
+    // and one whose entry is gone changes nothing instead of touching the wrong row.
+    fun edit(which: QuickKeyList, change: (List<QuickKey>) -> List<QuickKey>) = scope.launch {
+        if (which == QuickKeyList.Screen) c.settings.editQuickScreen(change) else c.settings.editQuickTerminal(change)
+    }
     QuickKeysContent(
         QuickKeysUi(screen, terminal),
         QuickKeysCallbacks(
-            onMove = { which, from, to -> val l = list(which).toMutableList(); l.add(to, l.removeAt(from)); save(which, l) },
-            onRemove = { which, i -> val l = list(which).toMutableList(); l.removeAt(i); save(which, l) },
-            onAdd = { which, k -> if (list(which).size < QuickKeys.MAX_ENTRIES) save(which, list(which) + k) },
-            onReset = { which -> save(which, if (which == QuickKeyList.Screen) QuickKeys.DEFAULT_SCREEN else QuickKeys.DEFAULT_TERMINAL) },
+            onMove = { which, entry, to -> edit(which) { QuickKeys.moved(it, entry, to) } },
+            onRemove = { which, entry -> edit(which) { QuickKeys.removed(it, entry) } },
+            onAdd = { which, k -> edit(which) { QuickKeys.added(it, k) } },
+            onReset = { which -> scope.launch { if (which == QuickKeyList.Screen) c.settings.clearQuickScreen() else c.settings.clearQuickTerminal() } },
         ),
         onBack,
     )
@@ -114,10 +119,10 @@ private fun listSection(title: String, list: List<QuickKey>, which: QuickKeyList
                 Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 16.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(QuickKeys.label(k), color = TextPrimary, fontSize = 16.sp, maxLines = 1, modifier = Modifier.weight(1f))
-                IconAction(HerdroidIcons.ArrowUp, "Move up", enabled = i > 0) { cb.onMove(which, i, i - 1) }
-                IconAction(HerdroidIcons.ArrowDown, "Move down", enabled = i < list.size - 1) { cb.onMove(which, i, i + 1) }
-                IconAction(HerdroidIcons.Close, "Remove ${QuickKeys.label(k)}") { cb.onRemove(which, i) }
+                Text(QuickKeys.label(k), color = TextPrimary, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                IconAction(HerdroidIcons.ArrowUp, "Move ${QuickKeys.chipSpeech(k)} up", enabled = i > 0) { cb.onMove(which, k, i - 1) }
+                IconAction(HerdroidIcons.ArrowDown, "Move ${QuickKeys.chipSpeech(k)} down", enabled = i < list.size - 1) { cb.onMove(which, k, i + 1) }
+                IconAction(HerdroidIcons.Close, "Remove ${QuickKeys.chipSpeech(k)}") { cb.onRemove(which, k) }
             }
         }
         ActionRow("Add key", enabled = list.size < QuickKeys.MAX_ENTRIES) { onAddTap(which) }
@@ -134,25 +139,35 @@ private val DIGITS = ('0'..'9').map { it.toString() }
 internal fun AddKeyDialog(which: QuickKeyList, onAdd: (QuickKey) -> Unit, onDismiss: () -> Unit) {
     var mods by remember { mutableStateOf(0) }
     var snippet by remember { mutableStateOf<String?>(null) }
+    val text = snippet
     AlertDialog(
         onDismissRequest = onDismiss, containerColor = Raised,
         title = { Text("Add key", color = TextPrimary, fontWeight = FontWeight.SemiBold) },
         text = {
-            val text = snippet
             if (text != null) {
                 Column {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        Text(
+                            "Back", color = AccentText, fontSize = 13.sp, fontWeight = FontWeight.Medium,
+                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { snippet = null }.padding(horizontal = 8.dp, vertical = 4.dp)
+                                .semantics { role = Role.Button; contentDescription = "Back to the keys" },
+                        )
+                    }
+                    // A pasted line break becomes a space: a snippet is one line everywhere.
                     BasicTextField(
-                        value = text, onValueChange = { if (it.length <= QuickKeys.MAX_TEXT) snippet = it },
+                        value = text,
+                        onValueChange = { if (it.length <= QuickKeys.MAX_TEXT) snippet = it.replace('\n', ' ').replace('\r', ' ') },
                         singleLine = true, textStyle = androidx.compose.ui.text.TextStyle(color = TextPrimary, fontSize = 16.sp),
                         cursorBrush = androidx.compose.ui.graphics.SolidColor(AccentText),
                         modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                        decorationBox = { inner -> Box { if (text.isEmpty()) Text("Text", color = TextMuted, fontSize = 16.sp); inner() } },
                     )
                     Text(if (text.isBlank()) "Up to ${QuickKeys.MAX_TEXT} characters" else "${text.length} of ${QuickKeys.MAX_TEXT}", color = TextMuted, fontSize = 13.sp)
                 }
             } else {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     if (which == QuickKeyList.Terminal) {
-                        KeyGrid(listOf("Ctrl (sticky)" to QuickKey.StickyCtrl, "Paste" to QuickKey.Paste)) { k -> onAdd(k) }
+                        KeyGrid(listOf("Ctrl, then a key" to QuickKey.StickyCtrl, "Paste" to QuickKey.Paste)) { k -> onAdd(k) }
                     }
                     ActionRow("Text snippet\u2026") { snippet = "" }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -166,15 +181,21 @@ internal fun AddKeyDialog(which: QuickKeyList, onAdd: (QuickKey) -> Unit, onDism
                 }
             }
         },
-        confirmButton = { },
+        confirmButton = {
+            // "Add" sits where the dialog's confirm goes and only takes a snippet that passes the rules.
+            if (text != null) Text(
+                "Add", color = AccentText, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(enabled = QuickKeys.valid(QuickKey.Text(text))) {
+                    onAdd(QuickKey.Text(text))
+                }.padding(horizontal = 12.dp, vertical = 10.dp)
+                    .semantics { role = Role.Button; contentDescription = "Add the snippet" },
+            )
+        },
         dismissButton = {
             Text(
-                if (snippet != null) "Add" else "Done", color = AccentText, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable {
-                    val t = snippet
-                    if (t != null) { val k = QuickKey.Text(t); if (QuickKeys.valid(k)) onAdd(k) else onDismiss() } else onDismiss()
-                }.padding(horizontal = 12.dp, vertical = 10.dp)
-                    .semantics { role = Role.Button; contentDescription = if (snippet != null) "Add the snippet" else "Close" },
+                if (text != null) "Cancel" else "Done", color = if (text != null) TextSecondary else AccentText, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { onDismiss() }.padding(horizontal = 12.dp, vertical = 10.dp)
+                    .semantics { role = Role.Button; contentDescription = if (text != null) "Cancel" else "Close" },
             )
         },
     )
@@ -192,16 +213,17 @@ private fun ModChip(label: String, on: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** Chips for a set of (label, key) pairs; tapping one hands the key over. */
+/** Chips for a set of (label, key) pairs; tapping one hands the key over. 48 dp tall, 4 dp between the rows. */
 @Composable
 private fun KeyGrid(entries: List<Pair<String, QuickKey>>, onPick: (QuickKey) -> Unit) {
     FlowRow(
         Modifier.fillMaxWidth().padding(horizontal = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         entries.forEach { (label, key) ->
             Box(
-                Modifier.defaultMinSize(minWidth = 44.dp, minHeight = 44.dp).clip(RoundedCornerShape(10.dp)).border(1.dp, Track, RoundedCornerShape(10.dp))
+                Modifier.defaultMinSize(minWidth = 44.dp, minHeight = 48.dp).clip(RoundedCornerShape(10.dp)).border(1.dp, Track, RoundedCornerShape(10.dp))
                     .clickable { onPick(key) }.padding(horizontal = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
