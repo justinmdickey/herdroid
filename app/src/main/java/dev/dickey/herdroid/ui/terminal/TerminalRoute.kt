@@ -25,6 +25,9 @@ import dev.dickey.herdroid.backend.LinkLost
 import dev.dickey.herdroid.data.TERM_FONT_DEFAULT
 import dev.dickey.herdroid.data.TERM_FONT_MAX
 import dev.dickey.herdroid.data.TERM_FONT_MIN
+import dev.dickey.herdroid.ui.approval.approveShown
+import dev.dickey.herdroid.ui.approval.choose
+import dev.dickey.herdroid.ui.approval.denyShown
 import dev.dickey.herdroid.ui.theme.TerminalPalette
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -127,8 +130,17 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)
     row?.let { dev.dickey.herdroid.ui.agent.SessionActionDialogs(it, stage, { s -> stage = s }, onEnded = onBack) }
     if (composing) dev.dickey.herdroid.ui.reply.ComposeSheet(row?.agent?.let { Format.displayName(it) } ?: "Reply", reply, state == TermState.Live, onClose = { composing = false })
 
+    val approvals by c.approvals.all.collectAsState()
+    val asks = approvals[ref]
+    val waiting = row?.agent?.state == dev.dickey.herdroid.backend.AgentState.Blocked
+    LaunchedEffect(ref, waiting) { if (waiting) c.approvals.watch(ref) }
+    // An answer that did not go out says so, with the reason.
+    fun answer(send: suspend () -> dev.dickey.herdroid.ui.agent.ActionResult) {
+        scope.launch { val r = send(); if (r.ok) c.next.after(ref) else { dev.dickey.herdroid.ui.agent.toastOnMain(context, r.notice ?: "Could not answer"); c.approvals.refresh(ref) } }
+    }
+
     TerminalContent(
-        TerminalUi(row?.agent?.let { Format.displayName(it) } ?: "Terminal", row?.machineName, state, ctrl, fontSp, canCopy = true, viewOnly = canView && !control, canSwitch = canView, agent = row?.agent, showResizeNotice = control && !noticeSeen, scrolledUp = scrollHandle.scrolledUp, hasDraft = reply.draft.isNotBlank(),
+        TerminalUi(row?.agent?.let { Format.displayName(it) } ?: "Terminal", row?.machineName, state, ctrl, fontSp, canCopy = true, viewOnly = canView && !control, canSwitch = canView, agent = row?.agent, showResizeNotice = control && !noticeSeen, scrolledUp = scrollHandle.scrolledUp, hasDraft = reply.draft.isNotBlank(), approval = asks,
             composer = dev.dickey.herdroid.ui.reply.ComposerUi(
                 draft = reply.draft, connected = state == TermState.Live, working = row?.agent?.state == dev.dickey.herdroid.backend.AgentState.Working,
                 sending = reply.sending, notice = box.notice, needsForce = reply.needsForce, keysShown = keysShown, typeInTerminal = typeInTerminal,
@@ -163,8 +175,9 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)
             onReconnect = { pump.reconnect() },
             onTakeControl = { control = true; pump.reconnect() },
             onViewOnly = { control = false; pump.reconnect() },
-            onApprove = { scope.launch { if (actions.approve(row?.agent).ok) c.next.after(ref) } },
-            onDeny = { scope.launch { if (actions.deny(row?.agent).ok) c.next.after(ref) } },
+            onApprove = { answer { actions.approveShown(asks, row?.agent) } },
+            onDeny = { answer { actions.denyShown(asks, row?.agent) } },
+            onChoose = { o -> if (asks != null) answer { actions.choose(asks, o) } },
             onDismissNotice = { scope.launch { c.settings.setResizeNoticeSeen() } },
             onAgentScreen = onAgentScreen,
             onRename = if (row != null) ({ stage = dev.dickey.herdroid.ui.agent.SessionStage.Rename }) else null,

@@ -51,11 +51,14 @@ import dev.dickey.herdroid.LocalContainer
 import dev.dickey.herdroid.backend.AgentRef
 import dev.dickey.herdroid.backend.AgentRow
 import dev.dickey.herdroid.backend.AgentState
-import dev.dickey.herdroid.backend.BlockedKind
 import dev.dickey.herdroid.backend.Seen
 import dev.dickey.herdroid.conn.LinkState
 import dev.dickey.herdroid.ui.Format
-import dev.dickey.herdroid.ui.components.AskBar
+import dev.dickey.herdroid.ui.approval.ApprovalCard
+import dev.dickey.herdroid.ui.approval.approveShown
+import dev.dickey.herdroid.ui.approval.choose
+import dev.dickey.herdroid.ui.approval.denyShown
+import dev.dickey.herdroid.ui.approval.openApproval
 import dev.dickey.herdroid.ui.components.StatePill
 import dev.dickey.herdroid.ui.components.stateColor
 import dev.dickey.herdroid.ui.logo.AgentLogo
@@ -86,6 +89,7 @@ object PeekLines {
 class PeekCallbacks(
     val onApprove: () -> Unit = {},
     val onDeny: () -> Unit = {},
+    val onChoose: (dev.dickey.herdroid.backend.approval.Choice) -> Unit = {},
     val onReply: () -> Unit = {},
     val onPin: () -> Unit = {},
     val onUnread: () -> Unit = {},
@@ -99,7 +103,7 @@ class PeekCallbacks(
  * the room the drag up into the full terminal travels through.
  */
 @Composable
-fun PeekContent(row: AgentRow, lines: List<String>, connected: Boolean, cb: PeekCallbacks, now: Long = System.currentTimeMillis()) {
+fun PeekContent(row: AgentRow, lines: List<String>, connected: Boolean, cb: PeekCallbacks, now: Long = System.currentTimeMillis(), approval: dev.dickey.herdroid.backend.approval.Approval? = null) {
     val a = row.agent
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxWidth().fillMaxHeight(0.44f).padding(top = 4.dp)) {
@@ -112,6 +116,10 @@ fun PeekContent(row: AgentRow, lines: List<String>, connected: Boolean, cb: Peek
                 }
                 if (a.live) StatePill(Format.stateLabel(a), stateColor(a.state))
             }
+            val blocked = a.state == AgentState.Blocked && a.live
+            val asks = if (blocked) openApproval(a, approval) else null
+            // The peek is half a screen: a prompt that was read off the terminal takes its place.
+            if (asks == null || !asks.detailed || !asks.certain)
             // A fixed-size window onto the screen: it takes whatever room is left, shows the newest lines at its bottom and never moves the buttons.
             Box(
                 Modifier.fillMaxWidth().weight(1f).padding(horizontal = 12.dp, vertical = 8.dp).clip(RoundedCornerShape(12.dp))
@@ -125,8 +133,7 @@ fun PeekContent(row: AgentRow, lines: List<String>, connected: Boolean, cb: Peek
                     modifier = Modifier.wrapContentHeight(Alignment.Bottom, unbounded = true).semantics { contentDescription = "Last lines of the terminal" },
                 )
             }
-            val blocked = a.state == AgentState.Blocked && a.live
-            if (blocked && a.kind == BlockedKind.Permission) AskBar(a.message.ifBlank { a.task }, connected, cb.onApprove, cb.onDeny)
+            if (asks != null) ApprovalCard(asks, connected, cb.onApprove, cb.onDeny, cb.onChoose, Modifier.weight(if (asks.detailed) 4f else 2f, fill = false), maxLines = 2)
             else if (blocked) ReplyRow(a.message.ifBlank { a.task }, connected, cb.onReply)
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                 if (Seen.unreadTarget(a) != null) PeekIcon(HerdroidIcons.Unread, "Mark unread", connected, onClick = cb.onUnread)
@@ -184,6 +191,9 @@ fun PeekSheet(ref: AgentRef, onOpen: () -> Unit, onReply: () -> Unit, onStage: (
     val row = rows.firstOrNull { it.ref == ref }
     val connected = status[ref.machineId]?.state == LinkState.Connected
     val actions = remember(ref) { AgentActions({ c.connections.backend(ref.machineId) }, ref.agentId) }
+    val approvals by c.approvals.all.collectAsState()
+    val asks = approvals[ref]
+    LaunchedEffect(ref, connected, row?.agent?.state == AgentState.Blocked) { if (connected && row?.agent?.state == AgentState.Blocked) c.approvals.watch(ref) }
     var lines by remember(ref) { mutableStateOf<List<String>>(emptyList()) }
     LaunchedEffect(ref, connected, row?.agent?.live) {
         while (connected && row?.agent?.live != false) {
@@ -209,14 +219,16 @@ fun PeekSheet(ref: AgentRef, onOpen: () -> Unit, onReply: () -> Unit, onStage: (
             PeekContent(
                 r, lines, connected,
                 PeekCallbacks(
-                    onApprove = { scope.launch { if (actions.approve(r.agent).ok) { c.next.after(ref); onClose() } else say("Could not approve") } },
-                    onDeny = { scope.launch { if (actions.deny(r.agent).ok) { c.next.after(ref); onClose() } else say("Could not deny") } },
+                    onApprove = { scope.launch { val res = actions.approveShown(asks, r.agent); if (res.ok) { c.next.after(ref); onClose() } else { say(res.notice ?: "Could not approve"); c.approvals.refresh(ref) } } },
+                    onDeny = { scope.launch { val res = actions.denyShown(asks, r.agent); if (res.ok) { c.next.after(ref); onClose() } else { say(res.notice ?: "Could not deny"); c.approvals.refresh(ref) } } },
+                    onChoose = { o -> scope.launch { val res = asks?.let { actions.choose(it, o) } ?: return@launch; if (res.ok) { c.next.after(ref); onClose() } else { say(res.notice ?: "Could not answer"); c.approvals.refresh(ref) } } },
                     onReply = onReply,
                     onPin = { scope.launch { val res = actions.setPinned(!r.agent.pinned); if (!res.ok) say(res.notice ?: "Could not change the pin") else onClose() } },
                     onUnread = { scope.launch { val t = Seen.unreadTarget(r.agent); if (t != null) { val res = actions.setSeen(t); if (!res.ok) say(res.notice ?: "Could not mark it unread") else onClose() } } },
                     onRename = { onStage(SessionStage.Rename) },
                     onEnd = { onStage(SessionStage.End) },
                 ),
+                approval = asks,
             )
         }
     }

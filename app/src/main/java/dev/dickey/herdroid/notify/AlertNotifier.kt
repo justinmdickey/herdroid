@@ -16,6 +16,7 @@ import dev.dickey.herdroid.MainActivity
 import dev.dickey.herdroid.R
 import dev.dickey.herdroid.backend.AgentRef
 import dev.dickey.herdroid.backend.AgentRow
+import dev.dickey.herdroid.backend.approval.Approval
 
 /** Ids and extras shared by the notifier, the receiver and the activity. Every intent here is explicit and every component not exported. */
 object AlertIds {
@@ -52,8 +53,11 @@ object AlertIds {
     }
 }
 
+/** Marks an alert that still waits for an answer, unlike one that says what a tap did. */
+private const val WAITING = "herdroid.waiting"
+
 /** The notification manager end of [AlertSink]: builds the alert, its Approve / Deny / Reply buttons and the tap. */
-class AlertNotifier(private val context: Context, private val showDetails: () -> Boolean = { true }) : AlertSink {
+class AlertNotifier(private val context: Context, private val asks: (AgentRef) -> Approval? = { null }, private val showDetails: () -> Boolean = { true }) : AlertSink {
     private val nm = context.getSystemService(NotificationManager::class.java)
 
     private fun allowed(): Boolean = Build.VERSION.SDK_INT < 33 ||
@@ -109,9 +113,14 @@ class AlertNotifier(private val context: Context, private val showDetails: () ->
         val ref = row.ref
         val id = AlertIds.notificationId(ref)
         val title = AlertText.title(row)
-        val b = base(ref, id, title, if (note.isBlank()) AlertText.body(row) else AlertText.body(row) + "\n" + note).setPriority(NotificationCompat.PRIORITY_HIGH)
+        val a = asks(ref)
+        val named = ApprovalAlerts.name(row, a)
+        fun noted(t: String) = if (note.isBlank()) t else t + "\n" + note
+        val b = base(ref, id, title, noted(AlertText.body(named))).setPriority(NotificationCompat.PRIORITY_HIGH)
+        b.addExtras(android.os.Bundle().apply { putBoolean(WAITING, true) })
+        if (a != null) b.setStyle(NotificationCompat.BigTextStyle().bigText(noted(AlertText.expanded(named, a))))
         fun action(label: String, pi: PendingIntent) = NotificationCompat.Action.Builder(0, label, pi).setAuthenticationRequired(true)
-        if (AlertText.canApprove(row)) {
+        if (AlertText.canApprove(row, a)) {
             b.addAction(action("Approve", receiver(AlertIds.ACTION_APPROVE, ref, token, title, id * 4 + 1, mutable = false)).build())
             b.addAction(action("Deny", receiver(AlertIds.ACTION_DENY, ref, token, title, id * 4 + 2, mutable = false)).build())
         }
@@ -122,6 +131,13 @@ class AlertNotifier(private val context: Context, private val showDetails: () ->
                 .build(),
         )
         post(id, b.build())
+    }
+
+    /** Fills in an alert that is still up. One that was swiped away, or that already says what a tap did, stays as it is. */
+    fun update(row: AgentRow, token: BlockToken) {
+        val up = nm.activeNotifications.firstOrNull { it.id == AlertIds.notificationId(row.ref) } ?: return
+        if (!up.notification.extras.getBoolean(WAITING)) return
+        blocked(row, token)
     }
 
     override fun finished(row: AgentRow) {

@@ -40,7 +40,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.dickey.herdroid.backend.AgentRow
 import dev.dickey.herdroid.backend.AgentState
-import dev.dickey.herdroid.backend.BlockedKind
 import dev.dickey.herdroid.backend.Seen
 import dev.dickey.herdroid.ui.Format
 import dev.dickey.herdroid.ui.components.IconAction
@@ -101,6 +100,8 @@ data class AgentUi(
     val pending: List<dev.dickey.herdroid.backend.chat.PendingSend> = emptyList(),
     /** "Move to space" is offered ([dev.dickey.herdroid.backend.Spaces.canMove]). */
     val canMove: Boolean = false,
+    /** What the open prompt asks for; null = not read yet, or there is none. */
+    val approval: dev.dickey.herdroid.backend.approval.Approval? = null,
 )
 
 class AgentCallbacks(
@@ -108,6 +109,8 @@ class AgentCallbacks(
     val onKey: (String) -> Unit = {},
     val onApprove: () -> Unit = {},
     val onDeny: () -> Unit = {},
+    /** One of the prompt's own answers. */
+    val onChoose: (dev.dickey.herdroid.backend.approval.Choice) -> Unit = {},
     val onInterrupt: () -> Unit = {},
     val onRename: () -> Unit = {},
     val onMarkUnread: () -> Unit = {},
@@ -180,9 +183,11 @@ fun AgentContent(ui: AgentUi, cb: AgentCallbacks, pill: @Composable () -> Unit =
         else if (chatOn && ui.chat != null) dev.dickey.herdroid.ui.agent.chat.ChatPane(ui.chat, row?.agent, ui.nowMs, Modifier.weight(1f).fillMaxWidth(), ui.zone, ui.pending)
         else FittedScreen(ui.screen, Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp))
         if (!ui.connected) dev.dickey.herdroid.ui.components.OfflineStrip()
-        val permission = row?.agent?.let { it.state == AgentState.Blocked && it.kind == BlockedKind.Permission } == true
-        if (permission && row != null) dev.dickey.herdroid.ui.components.AskBar(row.agent.message.ifBlank { row.agent.task }, ui.connected, cb.onApprove, cb.onDeny)
-        QuickKeyPanel(NumberedPrompt.digits(ui.screen), ui.connected, cb.onKey)
+        val asks = row?.agent?.let { dev.dickey.herdroid.ui.approval.openApproval(it, ui.approval) }
+        if (asks != null) dev.dickey.herdroid.ui.approval.ApprovalCard(asks, ui.connected, cb.onApprove, cb.onDeny, cb.onChoose)
+        val answers = asks != null && dev.dickey.herdroid.ui.approval.answersShown(ui.approval)
+        // With every answer on the card the keys add little: on a small screen that room goes to the conversation.
+        if (!(answers && dev.dickey.herdroid.ui.approval.tightScreen())) QuickKeyPanel(if (answers) emptyList() else NumberedPrompt.digits(ui.screen), ui.connected, cb.onKey)
         pill()
         Composer(
             ComposerUi(

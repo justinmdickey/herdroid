@@ -10,7 +10,7 @@ object ToolSummary {
     fun of(name: String, args: JsonObject): String {
         val lower = name.lowercase()
         val s = when (lower) {
-            "bash", "shell", "exec_command", "local_shell", "run_command", "container.exec" -> command(args)
+            "bash", "shell", "exec_command", "local_shell", "run_command", "container.exec" -> str(args, "description") ?: commandOf(args)?.let(::firstStep)
             "read", "edit", "write", "multiedit", "notebookedit", "view", "read_file", "write_file", "edit_file" -> base(str(args, "file_path", "path", "notebook_path", "filename"))
             "grep", "glob", "search", "ls" -> str(args, "pattern", "query", "path")
             "task", "agent" -> str(args, "description", "prompt")
@@ -27,14 +27,18 @@ object ToolSummary {
     /** The text shown expanded as the call's input. */
     fun inputText(name: String, args: JsonObject): String {
         val lower = name.lowercase()
-        val cmd = if (lower in setOf("bash", "shell", "exec_command", "local_shell", "run_command", "container.exec")) command(args) else null
+        val cmd = if (lower in setOf("bash", "shell", "exec_command", "local_shell", "run_command", "container.exec")) commandOf(args) else null
         val text = cmd ?: if (args.size == 1) (args.values.first() as? JsonPrimitive)?.takeIf { it.isString }?.content else null
         return ChatLimits.clip(text ?: args.entries.joinToString("\n") { (k, v) -> k + ": " + flat(v) }, ChatLimits.INPUT)
     }
 
     private fun flat(v: JsonElement): String = if (v is JsonPrimitive) v.content else v.toString()
 
-    private fun command(a: JsonObject): String? {
+    /** Past the variables and `cd` a script starts with, which say nothing about what it does. */
+    private fun firstStep(command: String): String = dev.dickey.herdroid.backend.approval.CommandPreview.read(command).steps.firstOrNull()?.text ?: command
+
+    /** The command of a shell call, whole. */
+    fun commandOf(a: JsonObject): String? {
         val c = a["command"] ?: a["cmd"] ?: return null
         if (c is JsonArray) {
             val parts = c.map { (it as? JsonPrimitive)?.content.orEmpty() }

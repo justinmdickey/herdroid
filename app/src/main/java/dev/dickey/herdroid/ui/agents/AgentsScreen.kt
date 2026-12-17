@@ -114,7 +114,9 @@ fun AgentsContent(
     marked: AgentRef? = null,
     /** Changes each time a session is left, so leaving the same one twice pulses twice. */
     markNonce: Int = 0,
-) {
+    /** What each waiting agent asks for. */
+    approvals: Map<AgentRef, dev.dickey.herdroid.backend.approval.Approval> = emptyMap(),
+) = androidx.compose.runtime.CompositionLocalProvider(LocalApprovals provides approvals) {
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     val order = remember { ArrayList<String>() }   // item keys in list order, filled while the list builds its items
     val mark = RowMark(marked?.encode(), markNonce)
@@ -363,7 +365,9 @@ fun AgentCard(row: AgentRow, nowMs: Long, onLongClick: (() -> Unit)? = null, dep
                     )
                     if (diff != null) { Spacer(Modifier.width(8.dp)); DiffStat(diff) }
                 }
-                val body = Format.taskLine(if (loud) a.message.ifBlank { a.task } else a.task)
+                val asks = if (a.state == AgentState.Blocked) LocalApprovals.current[row.ref] else null
+                if (asks != null) { Spacer(Modifier.height(4.dp)); dev.dickey.herdroid.ui.approval.ApprovalBrief(asks) }
+                val body = if (asks != null) "" else Format.taskLine(if (loud) a.message.ifBlank { a.task } else a.task)
                 if (body.isNotBlank()) {
                     Spacer(Modifier.height(4.dp))
                     Text(body, color = if (a.state == AgentState.Error && a.message.isNotBlank()) Error else if (loud) TextPrimary else TextSecondary, fontSize = 14.sp, lineHeight = 20.sp, maxLines = if (loud) 2 else 1, overflow = TextOverflow.Ellipsis)
@@ -375,6 +379,9 @@ fun AgentCard(row: AgentRow, nowMs: Long, onLongClick: (() -> Unit)? = null, dep
     }
 }
 
+/** The open prompts of the rows in the list, so a card finds its own without every layer in between handing them on. */
+private val LocalApprovals = androidx.compose.runtime.compositionLocalOf<Map<AgentRef, dev.dickey.herdroid.backend.approval.Approval>> { emptyMap() }
+
 /** What the list can do to a row without opening it. */
 class RowActions(val onApprove: (AgentRow) -> Unit, val onDeny: (AgentRow) -> Unit, val onReply: (AgentRow) -> Unit)
 
@@ -383,11 +390,13 @@ class RowActions(val onApprove: (AgentRow) -> Unit, val onDeny: (AgentRow) -> Un
 private fun CardActions(row: AgentRow, actions: RowActions) {
     val a = row.agent
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val asked = LocalApprovals.current[row.ref]
+    val ready = dev.dickey.herdroid.ui.approval.settled(asked?.let { listOf(it.screenKey, it.title, it.full) })
     when {
-        asksPermission(a) -> Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-            CardButton("Deny", Error, null) { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Reject); actions.onDeny(row) }
+        asksPermission(a) && asked?.quick != false -> Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+            CardButton("Deny", Error, null) { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Reject); if (ready) actions.onDeny(row) }
             Spacer(Modifier.width(8.dp))
-            CardButton("Approve", Success, Success.copy(alpha = 0.16f)) { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm); actions.onApprove(row) }
+            CardButton("Approve", Success, Success.copy(alpha = 0.16f)) { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm); if (ready) actions.onApprove(row) }
         }
         a.state == AgentState.Blocked && a.kind == BlockedKind.Question -> Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.End) {
             CardButton("Reply", AccentText, Accent.copy(alpha = 0.16f)) { actions.onReply(row) }
@@ -409,7 +418,8 @@ private fun CardButton(label: String, color: androidx.compose.ui.graphics.Color,
 @Composable
 private fun SwipeToEnd(row: AgentRow, onEnd: ((AgentRow) -> Unit)?, actions: RowActions?, content: @Composable () -> Unit) {
     if (onEnd == null) { content(); return }
-    val canApprove = actions != null && row.agent.live && asksPermission(row.agent)
+    val asked = LocalApprovals.current[row.ref]
+    val canApprove = actions != null && row.agent.live && asksPermission(row.agent) && asked?.quick != false && dev.dickey.herdroid.ui.approval.settled(asked?.let { listOf(it.screenKey, it.title, it.full) })
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val state = androidx.compose.material3.rememberSwipeToDismissBoxState(
         confirmValueChange = { v ->

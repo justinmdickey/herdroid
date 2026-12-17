@@ -145,6 +145,14 @@ class AlertActionsTest {
         assertEquals(listOf("approve:t1", "deny:t1"), b.calls)
     }
 
+    @Test fun `nothing is sent when the screen shows another prompt than the alert says`() = runTest {
+        val b = Recording()   // its screen is empty
+        val actions = AlertActions({ blocked }, { token }, { b }, shown = { dev.dickey.herdroid.backend.approval.ApprovalSamples.script() })
+        assertEquals(AlertOutcome.Changed, actions.perform(AlertAction.Approve, ref, token))
+        assertEquals(AlertOutcome.Changed, actions.perform(AlertAction.Deny, ref, token))
+        assertEquals(emptyList<String>(), b.calls)
+    }
+
     @Test fun `nothing is sent when the agent moved on`() = runTest {
         val b = Recording()
         // no longer blocked

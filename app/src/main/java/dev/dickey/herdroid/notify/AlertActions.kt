@@ -10,7 +10,8 @@ import dev.dickey.herdroid.backend.HerdrBackend
 import dev.dickey.herdroid.backend.LinkLost
 import dev.dickey.herdroid.backend.PromptChanged
 import dev.dickey.herdroid.backend.SendResult
-import dev.dickey.herdroid.backend.answer
+import dev.dickey.herdroid.backend.approval.Approval
+import dev.dickey.herdroid.backend.approval.answerShown
 
 enum class AlertAction { Approve, Deny, Reply }
 
@@ -30,7 +31,7 @@ sealed interface AlertOutcome {
 /**
  * What a notification button does. It never trusts the notification: before any key goes out it checks that the agent is
  * still blocked, still in the same episode ([BlockToken]), and, for Approve/Deny, still asking a permission question.
- * A prompt that was read off the screen is read again at that moment and must still be the same one ([answer]); it takes no Reply.
+ * A prompt that was read off the screen is read again at that moment and must still be the same one ([answerShown]); it takes no Reply.
  * Otherwise it sends nothing and says it changed.
  */
 class AlertActions(
@@ -39,6 +40,8 @@ class AlertActions(
     private val backendOf: (machineId: String) -> HerdrBackend?,
     /** Told after an Approve or Deny went out. */
     private val onAnswered: (AgentRef) -> Unit = {},
+    /** What the alert says is asked: the screen must still show that. */
+    private val shown: (AgentRef) -> Approval? = { null },
 ) {
     suspend fun perform(action: AlertAction, ref: AgentRef, token: BlockToken, text: String = ""): AlertOutcome {
         val row = rowOf(ref) ?: return AlertOutcome.Changed
@@ -50,8 +53,8 @@ class AlertActions(
         val b = backendOf(ref.machineId) ?: return AlertOutcome.NotConnected
         return try {
             when (action) {
-                AlertAction.Approve -> { b.answer(a, yes = true); onAnswered(ref) }
-                AlertAction.Deny -> { b.answer(a, yes = false); onAnswered(ref) }
+                AlertAction.Approve -> { b.answerShown(ref.agentId, a, shown(ref), yes = true); onAnswered(ref) }
+                AlertAction.Deny -> { b.answerShown(ref.agentId, a, shown(ref), yes = false); onAnswered(ref) }
                 // The agent is blocked on purpose and the check above is the guard, so the send is forced.
                 AlertAction.Reply -> (b.sendText(ref.agentId, text.trim(), force = true) as? SendResult.Refused)?.let { return AlertOutcome.Failed(it.message) }
             }

@@ -22,6 +22,9 @@ import dev.dickey.herdroid.backend.AgentRef
 import dev.dickey.herdroid.backend.AgentState
 import dev.dickey.herdroid.backend.Seen
 import dev.dickey.herdroid.conn.LinkState
+import dev.dickey.herdroid.ui.approval.approveShown
+import dev.dickey.herdroid.ui.approval.choose
+import dev.dickey.herdroid.ui.approval.denyShown
 import dev.dickey.herdroid.ui.reply.ComposeSheet
 import dev.dickey.herdroid.ui.reply.SendEcho
 import dev.dickey.herdroid.ui.reply.rememberReplyBox
@@ -103,6 +106,9 @@ fun AgentRoute(ref: AgentRef, onBack: () -> Unit, onTerminal: () -> Unit = {}, o
         while (connected) { refresh(); delay(2_500) }
     }
 
+    val approvals by c.approvals.all.collectAsState()
+    val asks = approvals[ref]
+    LaunchedEffect(ref, connected, row?.agent?.state == AgentState.Blocked) { if (connected && row?.agent?.state == AgentState.Blocked) c.approvals.watch(ref) }
     fun clearNotice() { notice = null; needsForce = false }
 
     fun act(block: suspend () -> ActionResult, after: (ActionResult) -> Unit = {}) {
@@ -142,6 +148,7 @@ fun AgentRoute(ref: AgentRef, onBack: () -> Unit, onTerminal: () -> Unit = {}, o
             row, screen, connected, reply.draft, sendingLine ?: box.notice ?: notice, (reply.needsForce || needsForce) && !reply.sending, now, reply.sending, canTerminal = canTerminal,
             chat = chatItems, showChat = chatShown, chatLoading = body == AgentBody.Loading, chatDegraded = chatEnabled && chat.degraded, slash = box.slash, pending = echo.pending.list,
             canMove = dev.dickey.herdroid.backend.Spaces.canMove(row, c.connections.backend(ref.machineId)?.keepsSpaces(ref.agentId) == true),
+            approval = asks,
         ),
         AgentCallbacks(
             onBack = onBack,
@@ -151,8 +158,9 @@ fun AgentRoute(ref: AgentRef, onBack: () -> Unit, onTerminal: () -> Unit = {}, o
             onToggleChat = { val next = !chatShown; showChat = next; scope.launch { c.settings.setChatChoice(programKey, next) } },
             reply = box.callbacks(connected, REPLY_TARGET, onExpand = { composing = true }, onDraft = ::clearNotice, onDismissNotice = ::clearNotice),
             onKey = { k -> act({ actions.keys(k) }) },
-            onApprove = { act({ actions.approve(row?.agent) }, after = { if (it.ok) c.next.after(ref) }) },
-            onDeny = { act({ actions.deny(row?.agent) }, after = { if (it.ok) c.next.after(ref) }) },
+            onApprove = { act({ actions.approveShown(asks, row?.agent) }, after = { if (it.ok) c.next.after(ref) else scope.launch { c.approvals.refresh(ref) } }) },
+            onDeny = { act({ actions.denyShown(asks, row?.agent) }, after = { if (it.ok) c.next.after(ref) else scope.launch { c.approvals.refresh(ref) } }) },
+            onChoose = { o -> if (asks != null) act({ actions.choose(asks, o) }, after = { if (it.ok) c.next.after(ref) else scope.launch { c.approvals.refresh(ref) } }) },
             onInterrupt = { act({ actions.interrupt() }) },
             onRename = { stage = SessionStage.Rename },
             onMarkUnread = { row?.agent?.let(Seen::unreadTarget)?.let { t -> act({ actions.setSeen(t) }) } },

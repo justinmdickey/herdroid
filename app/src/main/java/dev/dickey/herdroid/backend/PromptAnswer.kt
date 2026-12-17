@@ -11,8 +11,8 @@ import kotlinx.coroutines.delay
 data class PromptMenu(val options: List<Option>, val cursor: Int?) {
     data class Option(val number: Int, val text: String)
 
-    /** Index of the option Approve means: the first one that reads as a yes. */
-    val yes: Int? get() = options.indexOfFirst { YES.containsMatchIn(it.text) }.takeIf { it >= 0 }
+    /** Index of the option Approve means: the first one that reads as a yes for this once. Null when every yes lasts ([lasts]). */
+    val yes: Int? get() = options.indexOfFirst { YES.containsMatchIn(it.text) && !lasts(it.text) }.takeIf { it >= 0 }
 
     /** Index of the option Deny means: the last one that reads as a no ("No, exit", "No, and tell ..."). */
     val no: Int? get() = options.indexOfLast { !YES.containsMatchIn(it.text) && NO.containsMatchIn(it.text) }.takeIf { it >= 0 }
@@ -25,15 +25,20 @@ data class PromptMenu(val options: List<Option>, val cursor: Int?) {
     }
 
     companion object {
-        private val OPT = Regex("""^[\s│┃|]*([❯›>▶])?\s*(\d{1,2})[.)]\s+(.*)$""")
+        private val OPT = Regex("""^[\s│┃|]*([❯›>▶●])?\s*(\d{1,2})[.)]\s+(.*)$""")
         private val YES = Regex("""(?i)^(yes|allow|approve|proceed|accept|ok\b|okay|trust)""")
         private val NO = Regex("""(?i)\b(no|deny|reject|cancel|don'?t|do not|exit|decline)\b""")
 
         private val CURSOR = Regex("""^(\s*)[❯›▶>](\s+)(\S.*)$""")
+        private val LASTING = Regex("""(?i)don['’]?t ask|do not ask|\balways\b|auto-?\s?(accept|approve|mode)|allow all|all edits|bypass|(this|the|entire|whole) session|remember|every time|from now on""")
+
+        /** The option [text] allows more than this one request: later ones too, without asking. */
+        fun lasts(text: String): Boolean = LASTING.containsMatchIn(text)
+
         private val HINT = Regex("""(?i)enter to (confirm|select|continue)|↑/↓|esc to (cancel|exit)""")
 
         /** The menu at the bottom of [screen]: numbered (starts at 1) or, as in Claude Code's trust screen, unnumbered with a ❯ cursor and an "enter to confirm" hint. */
-        fun read(screen: String): PromptMenu? = numbered(screen) ?: plain(screen)
+        fun read(screen: String, lookBack: Int = 16): PromptMenu? = numbered(screen, lookBack) ?: plain(screen)
 
         /** Options with no numbers: the lines right around the ❯ line that start in the same column, with a hint line under them. */
         private fun plain(screen: String): PromptMenu? {
@@ -51,8 +56,8 @@ data class PromptMenu(val options: List<Option>, val cursor: Int?) {
             return PromptMenu(opts, ci - a)
         }
 
-        private fun numbered(screen: String): PromptMenu? {
-            val tail = screen.lines().map { it.trimEnd() }.filter { it.isNotBlank() }.takeLast(16)
+        private fun numbered(screen: String, lookBack: Int): PromptMenu? {
+            val tail = screen.lines().map { it.trimEnd() }.filter { it.isNotBlank() }.takeLast(lookBack)
             val found = tail.mapIndexedNotNull { i, l -> OPT.find(l)?.let { Triple(i, it.groupValues[2].toInt(), it) } }
             val start = found.indexOfLast { it.second == 1 }
             if (start < 0) return null
@@ -82,7 +87,9 @@ suspend fun HerdrBackend.answerPrompt(id: String, yes: Boolean, strict: Boolean 
     val keys: List<String> = when {
         shape is PromptShape.YesNo -> listOf(if (yes) "y" else "n")
         menu != null && (if (yes) menu.yes else menu.no) != null ->
-            menu.keysTo((if (yes) menu.yes else menu.no)!!) ?: listOf(if (yes) "1" else "esc")
+            menu.keysTo((if (yes) menu.yes else menu.no)!!) ?: listOf(if (yes) menu.options[menu.yes!!].number.toString() else "esc")
+        // A menu without a plain yes: "1" would pick a lasting permission, or an answer nobody chose.
+        menu != null && yes -> throw PromptChanged("There is no plain yes here. Pick one of the answers.")
         strict -> throw PromptChanged("The agent is no longer asking a yes or no question")
         else -> listOf(if (yes) "1" else "esc")
     }

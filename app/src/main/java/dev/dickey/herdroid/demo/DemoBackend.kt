@@ -79,7 +79,7 @@ class DemoBackend(private val machineId: String, private val nowMs: () -> Long =
     /** The chat view's two commands, answered from [DemoTranscript]: where the file is, then its bytes. */
     override suspend fun readOutput(command: String, maxBytes: Int, timeoutMs: Long): ByteArray? {
         val id = DemoTranscript.agentIn(command)
-        val bytes = DemoTranscript.with(said[id].orEmpty().filter { it.first <= nowMs() })
+        val bytes = DemoTranscript.with(said[id].orEmpty().filter { it.first <= nowMs() }, push = id == "t6")
         if (command.contains("wc -c")) {
             val offset = command.trim().split(' ').takeLast(3).first().trim('\'').toLongOrNull() ?: -1
             val size = bytes.size.toLong()
@@ -102,7 +102,7 @@ class DemoBackend(private val machineId: String, private val nowMs: () -> Long =
         screens[id]?.let { return ScreenText(it) }
         return ScreenText(
             when (a.state) {
-                AgentState.Blocked -> "● Editing build config\n\n  Bash(rm -rf build/)\n\n  Do you want to proceed?\n  ❯ 1. Yes\n    2. Yes, and don't ask again\n    3. No, and tell Claude what to do differently (esc)\n"
+                AgentState.Blocked -> if (a.kind == BlockedKind.Question) DemoPrompts.region else if (a.id == "t6") DemoPrompts.push else DemoPrompts.script
                 AgentState.Working -> "● Reading docs/install.md\n● Rewriting the prerequisites section\n\n  Thinking...\n"
                 AgentState.Done -> "● All tests pass\n\n  212 passed, 0 failed in 41s\n\n> \n"
                 else -> "$ \n"
@@ -123,7 +123,7 @@ class DemoBackend(private val machineId: String, private val nowMs: () -> Long =
 
     override suspend fun sendKeys(id: String, keys: List<String>) {
         val a = find(id) ?: return
-        if (a.state == AgentState.Blocked && keys.firstOrNull() in setOf("1", "2", "3", "enter")) {
+        if (a.state == AgentState.Blocked && keys.lastOrNull() in setOf("1", "2", "3", "enter", "esc")) {
             set(id) { it.copy(state = AgentState.Working, kind = null, message = "", sinceMs = nowMs()) }
             screens[id] = "● Continuing\n\n  Thinking...\n"
         }
