@@ -64,9 +64,12 @@ fun SpaceContent(
     onMore: ((AgentRow) -> Unit)? = null,
     actions: RowActions? = null,
     approvals: Map<AgentRef, Approval> = emptyMap(),
+    /** Opens the changes of the space's folder; null hides the button. */
+    onChanges: (() -> Unit)? = null,
 ) = CompositionLocalProvider(LocalApprovals provides approvals) {
     Column(Modifier.fillMaxSize()) {
         ScreenHeader(group.name, subtitle = spaceSubtitle(group.machineName, git), onBack = onBack) {
+            if (onChanges != null) IconAction(HerdroidIcons.Changes, "Changes", onClick = onChanges)
             IconAction(HerdroidIcons.Plus, "New session in ${group.name}", onClick = onNewSession)
         }
         if (view == null || group.rows.isEmpty()) {
@@ -95,7 +98,7 @@ fun SpaceContent(
 
 /** The space screen wired to the app: reads the rows and layouts itself, so it stays right while agents come and go. */
 @Composable
-fun SpaceRoute(ref: SpaceRef, onBack: () -> Unit, onOpen: (AgentRef) -> Unit, onNewSession: (SpaceRef) -> Unit) {
+fun SpaceRoute(ref: SpaceRef, onBack: () -> Unit, onOpen: (AgentRef) -> Unit, onNewSession: (SpaceRef) -> Unit, onChanges: (String) -> Unit = {}) {
     val c = LocalContainer.current
     val rows by c.connections.rows.collectAsState()
     val layouts by c.connections.layouts.collectAsState()
@@ -112,7 +115,9 @@ fun SpaceRoute(ref: SpaceRef, onBack: () -> Unit, onOpen: (AgentRef) -> Unit, on
     val approvals by c.approvals.all.collectAsState()
     val acts = listActions(onOpen)
     Box(Modifier.fillMaxSize()) {
-        SpaceContent(group, board.view, gitMap[key], now, onBack, onOpen, { onNewSession(ref) }, onMore = acts.onMore, actions = acts.answers, approvals = approvals.withUnread(rows))
+        SpaceContent(group, board.view, gitMap[key], now, onBack, onOpen, { onNewSession(ref) }, onMore = acts.onMore, actions = acts.answers, approvals = approvals.withUnread(rows),
+            // Only once git answered for the folder: many spaces have none.
+            onChanges = if (gitMap[key] != null) ({ onChanges(group.dir) }) else null)
         NextPill(c.next, onHop = onOpen, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp))
     }
 }

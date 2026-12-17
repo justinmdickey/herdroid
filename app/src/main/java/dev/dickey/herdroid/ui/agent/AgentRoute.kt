@@ -43,7 +43,7 @@ const val SCREEN_HISTORY_LINES = 400
 
 /** The live Agent screen: reads the agent and its screen from the connection, keeps the draft, runs the actions. */
 @Composable
-fun AgentRoute(ref: AgentRef, onBack: () -> Unit, onTerminal: () -> Unit = {}, onEnded: (String) -> Unit = {}, onHop: (AgentRef) -> Unit = {}, onSpace: (dev.dickey.herdroid.backend.SpaceRef) -> Unit = {}) {
+fun AgentRoute(ref: AgentRef, onBack: () -> Unit, onTerminal: () -> Unit = {}, onEnded: (String) -> Unit = {}, onHop: (AgentRef) -> Unit = {}, onSpace: (dev.dickey.herdroid.backend.SpaceRef) -> Unit = {}, onChanges: (String) -> Unit = {}) {
     val c = LocalContainer.current
     LeaveWhenSessionEnds(ref, onEnded)
     dev.dickey.herdroid.ui.components.HideKeyboardOnLeave()
@@ -109,6 +109,10 @@ fun AgentRoute(ref: AgentRef, onBack: () -> Unit, onTerminal: () -> Unit = {}, o
     val approvals by c.approvals.all.collectAsState()
     val asks = approvals[ref]
     LaunchedEffect(ref, connected, row?.agent?.state == AgentState.Blocked) { if (connected && row?.agent?.state == AgentState.Blocked) c.approvals.watch(ref) }
+    // The numbers next to "Changes": read on opening and when the agent starts or stops, not on a timer.
+    val git by c.git.infos.collectAsState()
+    val folder = row?.agent?.cwd.orEmpty()
+    LaunchedEffect(ref, folder, connected, row?.agent?.state) { if (connected) c.git.refresh(ref.machineId, folder) }
     fun clearNotice() { notice = null; needsForce = false }
 
     fun act(block: suspend () -> ActionResult, after: (ActionResult) -> Unit = {}) {
@@ -148,12 +152,13 @@ fun AgentRoute(ref: AgentRef, onBack: () -> Unit, onTerminal: () -> Unit = {}, o
             row, screen, connected, reply.draft, sendingLine ?: box.notice ?: notice, (reply.needsForce || needsForce) && !reply.sending, now, reply.sending, canTerminal = canTerminal,
             chat = chatItems, showChat = chatShown, chatLoading = body == AgentBody.Loading, chatDegraded = chatEnabled && chat.degraded, slash = box.slash, pending = echo.pending.list,
             canMove = dev.dickey.herdroid.backend.Spaces.canMove(row, c.connections.backend(ref.machineId)?.keepsSpaces(ref.agentId) == true),
-            approval = asks,
+            approval = asks, canChanges = folder.isNotBlank(), git = git[dev.dickey.herdroid.backend.GitStatusCache.key(ref.machineId, folder)],
         ),
         AgentCallbacks(
             onBack = onBack,
             onLiveTerminal = onTerminal,
             onMove = { moving = true },
+            onChanges = { onChanges(folder) },
             onSpace = { row?.space?.let { onSpace(dev.dickey.herdroid.backend.SpaceRef(ref.machineId, it.spaceId)) } },
             onToggleChat = { val next = !chatShown; showChat = next; scope.launch { c.settings.setChatChoice(programKey, next) } },
             reply = box.callbacks(connected, REPLY_TARGET, onExpand = { composing = true }, onDraft = ::clearNotice, onDismissNotice = ::clearNotice),

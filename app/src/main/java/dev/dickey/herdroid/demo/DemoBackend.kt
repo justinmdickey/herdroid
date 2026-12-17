@@ -146,13 +146,11 @@ class DemoBackend(private val machineId: String, private val nowMs: () -> Long =
         return id
     }
 
-    override suspend fun gitInfo(dir: String): dev.dickey.herdroid.backend.GitInfo? = when (dir.trimEnd('/')) {
-        "~/work/app" -> dev.dickey.herdroid.backend.GitInfo("release-2.1", 5, 142, 38)
-        "~/work/billing" -> dev.dickey.herdroid.backend.GitInfo("main", 3, 61, 9)
-        "~/work/docs" -> dev.dickey.herdroid.backend.GitInfo("install-guide", 1, 24, 7)
-        "~/infra" -> dev.dickey.herdroid.backend.GitInfo("main")
-        else -> null
-    }
+    override suspend fun gitInfo(dir: String): dev.dickey.herdroid.backend.GitInfo? = DemoChanges.info(dir)
+
+    override suspend fun changes(dir: String) = DemoChanges.list(dir)
+
+    override suspend fun fileDiff(dir: String, file: dev.dickey.herdroid.backend.ChangedFile) = DemoChanges.diff(dir, file)
 
     override suspend fun vitals() = dev.dickey.herdroid.backend.Vitals(cpu = 23, mem = if (machineId == "demo-b") 91 else 54, disk = 62, load = 0.84)
 

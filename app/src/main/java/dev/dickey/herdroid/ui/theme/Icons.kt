@@ -79,6 +79,8 @@ object HerdroidIcons {
     val Eye = line("M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z")
     /** Four keycaps: the quick-keys row. */
     val Keys = line("M4 5h7v6H4zM13 5h7v6h-7zM4 13h7v6H4zM13 13h7v6h-7z", strokeWidth = 2f)
+    /** A plus over a minus: what changed in the files. */
+    val Changes = line("M12 4v10M7 9h10M7 19h10")
     val Search = line("M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4")
     val Alert = line("M12 3L2 20h20zM12 10v4.5M12 17.5h.01")
     val Sort = line("M4 7h16M7 12h10M10 17h4")
