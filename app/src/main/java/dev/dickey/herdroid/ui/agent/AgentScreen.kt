@@ -93,6 +93,8 @@ data class AgentUi(
     val zone: java.time.ZoneId = java.time.ZoneId.systemDefault(),
     /** The slash commands matching what is typed; empty = no picker. */
     val slash: List<dev.dickey.herdroid.backend.SlashCommand> = emptyList(),
+    /** Messages sent from here that the transcript does not have yet. */
+    val pending: List<dev.dickey.herdroid.backend.chat.PendingSend> = emptyList(),
     /** The agent is in a space of a machine that keeps spaces: "Move to space" is offered. */
     val canMove: Boolean = false,
 )
@@ -160,7 +162,7 @@ fun AgentContent(ui: AgentUi, cb: AgentCallbacks, pill: @Composable () -> Unit =
             Text("This agent is gone.", color = TextSecondary, fontSize = 14.sp, modifier = Modifier.padding(16.dp))
         }
         if (ui.chatDegraded && !chatOn) Text("Chat unavailable, showing the screen", color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp))
-        if (chatOn && ui.chat != null) dev.dickey.herdroid.ui.agent.chat.ChatPane(ui.chat, row?.agent, ui.nowMs, Modifier.weight(1f).fillMaxWidth(), ui.zone)
+        if (chatOn && ui.chat != null) dev.dickey.herdroid.ui.agent.chat.ChatPane(ui.chat, row?.agent, ui.nowMs, Modifier.weight(1f).fillMaxWidth(), ui.zone, ui.pending)
         else FittedScreen(ui.screen, Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp))
         if (!ui.connected) dev.dickey.herdroid.ui.components.OfflineStrip()
         val permission = row?.agent?.let { it.state == AgentState.Blocked && it.kind == BlockedKind.Permission } == true

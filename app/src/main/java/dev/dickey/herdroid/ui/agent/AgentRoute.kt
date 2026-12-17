@@ -19,9 +19,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import dev.dickey.herdroid.LocalContainer
 import dev.dickey.herdroid.backend.AgentRef
+import dev.dickey.herdroid.backend.AgentState
 import dev.dickey.herdroid.backend.Seen
 import dev.dickey.herdroid.conn.LinkState
 import dev.dickey.herdroid.ui.reply.ComposeSheet
+import dev.dickey.herdroid.ui.reply.SendEcho
 import dev.dickey.herdroid.ui.reply.rememberReplyBox
 import dev.dickey.herdroid.backend.chat.ChatReport
 import dev.dickey.herdroid.backend.chat.ChatSnapshot
@@ -65,6 +67,7 @@ fun AgentRoute(ref: AgentRef, onBack: () -> Unit, onTerminal: () -> Unit = {}, o
     var showChat by rememberSaveable(ref) { mutableStateOf<Boolean?>(null) }
     val chatShown = showChat ?: savedChoice ?: true
     var chat by remember(ref) { mutableStateOf(ChatSnapshot.LOADING) }
+    val echo = remember(ref) { SendEcho() }
     val agentNow = row?.agent
     val source = remember(ref, agentNow?.programKind, agentNow?.cwd, agentNow?.sessionId, agentNow?.createdMs) {
         TranscriptSource(agentNow?.programKind, agentNow?.cwd.orEmpty(), agentNow?.sessionId?.ifBlank { null }, { cmd -> c.connections.backend(ref.machineId)?.readOutput(cmd) }, agentNow?.createdMs)
@@ -73,6 +76,7 @@ fun AgentRoute(ref: AgentRef, onBack: () -> Unit, onTerminal: () -> Unit = {}, o
         if (!chatEnabled || !connected) return@LaunchedEffect
         while (true) {
             chat = withContext(Dispatchers.Default) { source.poll() }
+            echo.onChat(chat.items.takeIf { chat.status == ChatStatus.Ready }, agentNow?.state == AgentState.Working || agentNow?.state == AgentState.Blocked)
             ChatReport.last = chat.report
             delay(2_500)
         }
@@ -100,7 +104,7 @@ fun AgentRoute(ref: AgentRef, onBack: () -> Unit, onTerminal: () -> Unit = {}, o
     }
 
     // The reply box (draft, send, guard, dictation, attachments, slash commands) is shared with the compose sheet and the live terminal.
-    val box = rememberReplyBox(ref, row?.agent, actions, afterSend = { refresh() })
+    val box = rememberReplyBox(ref, row?.agent, actions, echo, afterSend = { refresh() })
     val reply = box.reply
     var composing by rememberSaveable(ref) { mutableStateOf(false) }
     if (composing) ComposeSheet(row?.agent?.name ?: "Reply", reply, connected, onClose = { composing = false })
@@ -117,10 +121,13 @@ fun AgentRoute(ref: AgentRef, onBack: () -> Unit, onTerminal: () -> Unit = {}, o
     }
     if (moving) dev.dickey.herdroid.ui.spaces.MoveToSpace(ref) { moving = false }
     viewing?.let { v -> CompositionLocalProvider(LocalChatImages provides imageHost) { ImageViewer(v, onDismiss = { viewing = null }) } }
+    val chatItems = if (chatEnabled && chat.status == ChatStatus.Ready && (chat.items.isNotEmpty() || chat.newConversation)) chat.items else null
+    // The chat shows a message on its way as a bubble; over the screen text the line says it.
+    val sendingLine = if (reply.sending && !(chatItems != null && chatShown)) "Sending…" else null
     CompositionLocalProvider(LocalChatImages provides imageHost) { AgentContent(
         AgentUi(
-            row, screen, connected, reply.draft, if (reply.sending) "Sending…" else box.notice ?: notice, (reply.needsForce || needsForce) && !reply.sending, now, reply.sending, canTerminal = canTerminal,
-            chat = if (chatEnabled && chat.status == ChatStatus.Ready && (chat.items.isNotEmpty() || chat.newConversation)) chat.items else null, showChat = chatShown, chatDegraded = chatEnabled && chat.degraded, slash = box.slash,
+            row, screen, connected, reply.draft, sendingLine ?: box.notice ?: notice, (reply.needsForce || needsForce) && !reply.sending, now, reply.sending, canTerminal = canTerminal,
+            chat = chatItems, showChat = chatShown, chatDegraded = chatEnabled && chat.degraded, slash = box.slash, pending = echo.pending.list,
             canMove = row?.space != null && c.connections.layouts.value[ref.machineId] != null,
         ),
         AgentCallbacks(

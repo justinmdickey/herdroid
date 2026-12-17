@@ -52,6 +52,20 @@ fun UserBubble(m: UserMsg, modifier: Modifier = Modifier) {
     }
 }
 
+/** A message on its way: the shape of the real one, grey, with the word for it. The real bubble takes its place. */
+@Composable
+fun PendingBubble(p: dev.dickey.herdroid.backend.chat.PendingSend, modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+        androidx.compose.foundation.layout.Column(
+            Modifier.fillMaxWidth(0.85f).wrapContentWidth(Alignment.End)
+                .clip(RoundedCornerShape(18.dp, 18.dp, 4.dp, 18.dp)).background(Raised).padding(horizontal = 14.dp, vertical = 10.dp),
+        ) {
+            Text(p.text, style = ChatBody, color = TextSecondary)
+            Text(if (p.sentAtMs == null) "Sending" else "Sent", color = TextMuted, fontSize = 12.sp, modifier = Modifier.align(Alignment.End).padding(top = 4.dp))
+        }
+    }
+}
+
 /** The agent's message: no fill, full width, markdown; the logo marks the first one of a run. */
 @Composable
 fun AgentBubble(m: AgentMsg, agent: Agent?, first: Boolean, modifier: Modifier = Modifier) {

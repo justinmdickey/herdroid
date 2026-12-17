@@ -55,9 +55,9 @@ class ReplyBox(val reply: ReplyState, private val voice: VoiceInput, private val
 
 /** The [ReplyBox] of [ref], the same for the chat and the live terminal: one draft per agent, one send path and its guard. */
 @Composable
-fun rememberReplyBox(ref: AgentRef, agent: Agent?, actions: AgentActions, afterSend: suspend () -> Unit = {}): ReplyBox {
+fun rememberReplyBox(ref: AgentRef, agent: Agent?, actions: AgentActions, echo: SendEcho? = null, afterSend: suspend () -> Unit = {}): ReplyBox {
     val c = LocalContainer.current
-    val reply = rememberReplyState(ref, actions, { agent?.state == AgentState.Blocked }, afterSend)
+    val reply = rememberReplyState(ref, actions, { agent?.state == AgentState.Blocked }, afterSend, echo)
     // The slash picker: only for programs that take slash commands, and only while "/word" is being typed.
     val program = agent?.programKind
     val cwd = agent?.cwd.orEmpty()

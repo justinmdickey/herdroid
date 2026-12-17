@@ -99,6 +99,42 @@ class ReplyStateTest {
         r.onDraft("hi there"); assertFalse(r.needsForce); assertEquals(null, r.notice)
     }
 
+    @Test fun `the chat shows a message from the tap until the transcript has it`() = runTest {
+        val echo = SendEcho { 0 }
+        val r = ReplyState(this, ref, DraftStore(MemoryKv()), AgentActions({ SendProbe() }, "t1"), { false }, echo = echo)
+        r.restore(""); r.onDraft("go on"); r.send(false)
+        assertEquals("shown before the server answered", listOf("go on" to null), echo.pending.list.map { it.text to it.sentAtMs })
+        runCurrent()
+        assertEquals(0L, echo.pending.list.single().sentAtMs)
+        echo.onChat(listOf(dev.dickey.herdroid.backend.chat.UserMsg("u1", "go on")), busy = true)
+        assertTrue(echo.pending.list.isEmpty())
+    }
+
+    @Test fun `a chat that cannot be read for a moment does not bring old messages into play`() = runTest {
+        val echo = SendEcho { 0 }
+        val old = listOf(dev.dickey.herdroid.backend.chat.UserMsg("u1", "yes"))
+        echo.onChat(old, busy = false); echo.onChat(null, busy = false)
+        echo.start("yes", answer = false); echo.onChat(old, busy = false)
+        assertEquals(1, echo.pending.list.size)
+    }
+
+    @Test fun `a failed send takes the bubble away, says why and keeps the text`() = runTest {
+        val echo = SendEcho { 0 }
+        val r = ReplyState(this, ref, DraftStore(MemoryKv()), AgentActions({ null }, "t1"), { false }, echo = echo)
+        r.restore(""); r.onDraft("go on"); r.send(false); runCurrent()
+        assertTrue(echo.pending.list.isEmpty()); assertEquals("Not connected", r.notice); assertEquals("go on", r.draft)
+    }
+
+    @Test fun `a message the guard holds back is not shown`() = runTest {
+        val echo = SendEcho { 0 }
+        val r = ReplyState(this, ref, DraftStore(MemoryKv()), AgentActions({ SendProbe(blocked = true) }, "t1"), { true }, echo = echo)
+        r.restore(""); r.onDraft("go on"); r.send(false); runCurrent()
+        assertTrue(echo.pending.list.isEmpty())
+        r.send(true)
+        assertTrue("an answer to the question", echo.pending.list.single().answer)
+        runCurrent()
+    }
+
     @Test fun `text typed while a send is in flight is kept`() = runTest {
         val b = SendProbe()
         val r = ReplyState(this, ref, DraftStore(MemoryKv()), AgentActions({ b }, "t1"), { false })

@@ -100,6 +100,19 @@ class ChatShotTest {
         shot("chat-attaching") { AgentContent(ui(agent(AgentState.Idle), short).copy(draft = "Does it look like this?"), withReplyButtons(attach = dev.dickey.herdroid.ui.reply.AttachUi(busy = true, percent = 40))) }
     }
 
+    private fun pending(vararg texts: String) = texts.fold(dev.dickey.herdroid.backend.chat.PendingSends()) { p, t -> p.start(t, short) }
+
+    @Test fun chatSending() = with(rule) {
+        val p = pending("Use half-up rounding.", "And add a test for refunds.")
+        shot("chat-sending") { AgentContent(ui(agent(AgentState.Working, task = "Editing Tax.kt"), short).copy(pending = p.sent(p.list.first().id, now).list), withReplyButtons()) }
+    }
+
+    @Test fun theFirstMessageOfANewConversationShowsAlone() { with(rule) {
+        setContent { dev.dickey.herdroid.ui.theme.HerdroidTheme { AgentContent(ui(agent(AgentState.Idle), emptyList()).copy(pending = pending("Hello").list), AgentCallbacks()) } }
+        onNodeWithText("Hello").assertExists(); onNodeWithText("Sending").assertExists()
+        onNodeWithText("New conversation").assertDoesNotExist()
+    } }
+
     @Test fun chatLongDraft() = with(rule) {
         shot("chat-long-draft") { AgentContent(ui(agent(AgentState.Working, task = "Editing Tax.kt"), short).copy(draft = "Also check:\n- refunds\n- credit notes\n- the yearly export\nThen run all tests."), withReplyButtons()) }
     }
