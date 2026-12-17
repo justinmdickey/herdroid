@@ -54,6 +54,24 @@ class ReplyStateTest {
         assertEquals("the saved draft is cleared too", "", drafts.load(ref))
     }
 
+    @Test fun `once the agent has its answer the guard's question goes and the text stays`() = runTest {
+        val b = SendProbe(blocked = true); var waiting = true
+        val r = ReplyState(this, ref, DraftStore(MemoryKv()), AgentActions({ b }, "t1"), { waiting })
+        r.restore(""); r.onDraft("next"); r.send(false); runCurrent()
+        assertTrue(r.needsForce)
+        waiting = false; b.blocked = false; r.unblocked()
+        assertFalse(r.needsForce); assertEquals(null, r.notice); assertEquals("next", r.draft)
+        r.send(false); runCurrent()
+        assertEquals("a plain send, not a forced one", listOf("next" to false), b.sent)
+    }
+
+    @Test fun `an error stays when the agent stops waiting`() = runTest {
+        val b = SendProbe().apply { interruptFails = true }
+        val r = ReplyState(this, ref, DraftStore(MemoryKv()), AgentActions({ b }, "t1"), { false })
+        r.restore(""); r.stop(); runCurrent(); val said = r.notice
+        assertTrue(said != null); r.unblocked(); assertEquals(said, r.notice)
+    }
+
     @Test fun `a blocked agent refuses the send until it is explicit, and the draft survives`() = runTest {
         val b = SendProbe(blocked = true)
         val r = ReplyState(this, ref, DraftStore(MemoryKv()), AgentActions({ b }, "t1"), { true })

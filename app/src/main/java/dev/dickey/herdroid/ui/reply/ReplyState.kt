@@ -61,6 +61,9 @@ class ReplyState(
 
     fun dismissNotice() { notice = null; needsForce = false }
 
+    /** The agent got its answer: the guard's question is over, and what you typed can simply be sent. */
+    fun unblocked() { if (needsForce) dismissNotice() }
+
     /** The Stop button: the server's stop key (herdr-core `terminal.interrupt`: Esc when the program reports status, else Ctrl+C). Does not touch the draft. */
     fun stop() {
         scope.launch {
@@ -106,6 +109,8 @@ fun rememberReplyState(ref: AgentRef, actions: AgentActions, blocked: () -> Bool
     val latestBlocked = androidx.compose.runtime.rememberUpdatedState(blocked)
     val state = remember(ref) { ReplyState(scope, ref, c.drafts, actions, { latestBlocked.value() }, afterSend, echo) }
     LaunchedEffect(ref) { state.restore(c.drafts.load(ref)) }
+    val waiting = blocked()
+    LaunchedEffect(state, waiting) { if (!waiting) state.unblocked() }
     // Debounced: a few hundred ms of typing is lost at worst if the process dies mid-word.
     LaunchedEffect(state.draft, state.loaded) { if (state.loaded) { delay(300); c.drafts.save(ref, state.draft) } }
     DisposableEffect(ref) { onDispose { val d = state.draft; c.scope.launch { c.drafts.save(ref, d) } } }
