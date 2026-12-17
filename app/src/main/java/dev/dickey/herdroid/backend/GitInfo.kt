@@ -13,9 +13,10 @@ data class GitInfo(val branch: String, val dirty: Int = 0, val added: Int = 0, v
 object GitProbe {
     private const val MARK = "---diff---"
 
-    private val BODY = "git \"\$@\" status --porcelain -b ${SafeGit.SUBMODULES} | head -n 400; echo $MARK; git \"\$@\" diff --shortstat ${SafeGit.DIFF} \"\$base\" --"
+    private val BODY = "g \"\$@\" status --porcelain -b --no-ahead-behind ${SafeGit.SUBMODULES} | head -n 400; echo $MARK; g \"\$@\" diff --shortstat ${SafeGit.DIFF} \"\$base\" --"
 
-    fun command(dir: String): String = SafeGit.command(BODY, dir)
+    /** The app waits 8 seconds for it. */
+    fun command(dir: String): String = SafeGit.command(BODY, dir, seconds = 7)
 
     /** The branch in the "## " line of `git status -b`; null when it is not that line. */
     internal fun branch(line: String): String? {

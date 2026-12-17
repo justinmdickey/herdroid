@@ -16,6 +16,7 @@ import dev.dickey.herdroid.backend.DiffLine
 import dev.dickey.herdroid.backend.DiffResult
 import dev.dickey.herdroid.backend.FileMark
 import dev.dickey.herdroid.backend.GitInfo
+import dev.dickey.herdroid.backend.LastCommit
 import dev.dickey.herdroid.backend.NoChanges
 import dev.dickey.herdroid.demo.DemoBackend
 import dev.dickey.herdroid.demo.DemoChanges
@@ -121,5 +122,60 @@ class ChangesScreenTest {
             l.files.forEach { f -> if (f.added != null) { assertTrue(f.path, f.added + f.removed!! > 0); assertNull(f.path, words(b.fileDiff(dir, f))) } }
         }
         assertEquals(ChangesResult.Nothing(NoChanges.NotARepo), b.changes("~"))
+    }
+
+    private fun onScreen(text: String) = rule.onNodeWithText(text, substring = true).assertIsDisplayed()
+
+    @Test fun `a cut list and a cut diff say so at the top`() {
+        val many = (0 until 500).map { ChangedFile("f%03d".format(it), FileMark.New, untracked = true) }
+        var screen by androidx.compose.runtime.mutableStateOf(0)
+        rule.setContent {
+            HerdroidTheme {
+                if (screen == 0) ChangesContent(billing, ChangesResult.Files("main", many, cut = true), {}, {}, {})
+                else DiffContent(many[0], DiffResult.Lines((1..4000).map { DiffLine(DiffKind.Added, "x$it", new = it) }, cut = true), {}, {})
+            }
+        }
+        onScreen("Only the first 500 files")
+        screen = 1; rule.waitForIdle()
+        onScreen("Too long to show in full")
+    }
+
+    @Test fun `what git hides is said in one line, with and without changes`() {
+        fun f(hidden: Int?, inner: Int) = ChangesResult.Files("main", emptyList(), hidden = hidden, inner = inner)
+        assertNull(notShown(f(0, 0)))
+        assertEquals("Not shown: 1 file hidden from git", notShown(f(1, 0)))
+        assertEquals("Not shown: 3 files hidden from git, 2 inner repositories", notShown(f(3, 2)))
+        assertEquals("Not shown: 1000+ files hidden from git", notShown(f(1000, 0)))
+        assertEquals("Not shown: 1 inner repository", notShown(f(0, 1)))
+        assertEquals("Couldn't check for hidden files", notShown(f(null, 0)))
+        rule.setContent { HerdroidTheme { ChangesContent(billing, f(3, 0), {}, {}, {}) } }
+        onScreen("No changes"); onScreen("Not shown: 3 files hidden from git")
+    }
+
+    @Test fun listWithHiddenFiles() = with(rule) {
+        val now = 1_800_000_000_000L
+        val r = (DemoChanges.list(billing) as ChangesResult.Files).copy(cut = true, hidden = 3, inner = 1, commit = LastCommit("1a2b3c4", now - 300_000))
+        shot("changes-hidden") { ChangesContent(billing, r, {}, {}, {}, nowMs = now) }
+    }
+
+    @Test fun `the end of a very long name is on the screen`() {
+        val name = "notes.txt" + "a".repeat(230) + ".sh"
+        val folder = "x/".repeat(500) + "last"
+        assertTrue(middle(folder).let { it.length <= 201 && it.endsWith("/last") && '…' in it })
+        assertEquals("short/one", middle("short/one"))
+        val f = ChangedFile("$folder/$name", FileMark.New, untracked = true)
+        rule.setContent { HerdroidTheme { ChangesContent(billing, ChangesResult.Files("main", listOf(f)), {}, {}, {}) } }
+        val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+        for (t in listOf(".sh", "/last")) {
+            layouts.clear()
+            rule.onNodeWithText(t, substring = true).fetchSemanticsNode()
+            rule.onAllNodes(androidx.compose.ui.test.hasText(t, substring = true), useUnmergedTree = true).fetchSemanticsNodes().forEach { it.config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action!!(layouts) }
+            assertTrue(t, layouts.isNotEmpty() && layouts.none { it.hasVisualOverflow })
+        }
+    }
+
+    @Test fun diffOfAVeryLongName() = with(rule) {
+        val f = ChangedFile("src/main/a-folder-with-a-long-name/another-folder-with-a-long-name/notes.txt" + "-and-more".repeat(12) + ".sh", FileMark.New, untracked = true)
+        shot("changes-diff-long-name") { DiffContent(f, DiffResult.Lines(listOf(DiffLine(DiffKind.Note, "New file, can be run"), DiffLine(DiffKind.Gap, ""), DiffLine(DiffKind.Added, "#!/bin/sh", new = 1))), {}, {}) }
     }
 }

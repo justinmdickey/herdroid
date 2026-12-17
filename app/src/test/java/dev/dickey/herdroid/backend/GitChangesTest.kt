@@ -97,7 +97,7 @@ class GitChangesTest {
         assertEquals(listOf(ChangedFile("a.txt", FileMark.New, null, 1, 0), ChangedFile("b.txt", FileMark.New, null, 2, 0, untracked = true)), files())
         assertEquals(listOf("@", "+1"), lines(files()[0]).map(::draw))
         commit()
-        assertEquals(ChangesResult.Files("main", emptyList()), list())
+        assertEquals(ChangesResult.Files("main", emptyList(), commit = lastCommit()), list())
     }
 
     @Test fun `a folder deeper inside, also through a link, shows the whole repository`() {
@@ -150,7 +150,7 @@ class GitChangesTest {
         assertEquals(DiffResult.TooLarge, diff(f.getValue("big.txt")))
         assertEquals(DiffResult.TooLarge, diff(f.getValue("bignew.txt")))
         assertEquals(DiffResult.Folder, diff(f.getValue("inner/")))
-        assertEquals(listOf("@", "+/etc/hostname"), lines(f.getValue("link")).map(::draw))
+        assertEquals(listOf("!A link, not a file", "@", "+/etc/hostname"), lines(f.getValue("link")).map(::draw))
         assertEquals(DiffResult.Gone, diff(ChangedFile("nope", FileMark.New, untracked = true)))
         commitAllBut("inner"); git("rm", "-q", "--cached", "big.txt"); File(repo, "big.txt").delete()
         assertEquals("deleted, so only git knows its size", DiffResult.TooLarge, diff(files().first { it.path == "big.txt" }))
@@ -277,5 +277,203 @@ class GitChangesTest {
         write("a.txt", "-- a/x\n@@ -1 +1 @@\n"); commit()
         write("a.txt", "++ b/x\nBinary files a and b differ\n")
         assertEquals(listOf("@", "--- a/x", "-@@ -1 +1 @@", "+++ b/x", "+Binary files a and b differ"), lines(files()[0]).map(::draw))
+    }
+
+    private fun said(vararg a: String) = String(exec(repo, "git", *a).second).trim()
+    private fun lastCommit() = LastCommit(said("rev-parse", "HEAD").take(7), said("log", "-1", "--format=%ct").toLong() * 1000)
+    private fun dropObject(path: String) { val id = said("rev-parse", "HEAD:$path"); assertTrue(File(repo, ".git/objects/${id.take(2)}/${id.drop(2)}").delete()) }
+
+    // Review finding 3
+
+    @Test fun `a file cannot forge the counts of another`() {
+        write("auth.txt", "old\n"); write("z.txt", "x\n"); commit()
+        write("auth.txt", "new\n".repeat(300))
+        write("z.txt", "x".repeat(9_000) + "\n\u00000\t0\tauth.txt\u0000\u0000\u0000=new\u0000")
+        val f = files().associateBy { it.path }
+        assertEquals(setOf("auth.txt", "z.txt"), f.keys)
+        assertEquals(300 to 1, f.getValue("auth.txt").let { it.added to it.removed })
+    }
+
+    @Test fun `the counts come without the text of the files`() {
+        write("a.txt", "1\n"); commit(); write("a.txt", "SECRET LINE\n")
+        assertFalse("SECRET" in String(run(ChangesProbe.command(repo.path))))
+        assertFalse("SECRET" in String(run(GitProbe.command(repo.path))))
+    }
+
+    @Test fun `the first numbers of a file count`() {
+        val out = "ok\u0000## main\u0000 M a\u0000\u0000=rc0\u0000\u0000\u0000=numbers\u00003\t1\ta\u00000\t0\ta\u0000\u0000=rc0\u0000\u0000\u0000=new\u0000\u0000\u0000=more\u00000\u00000\u00000\u0000\u0000\u0000\u0000=end\u0000"
+        assertEquals(ChangedFile("a", FileMark.Changed, null, 3, 1), (ChangesProbe.parse(out.toByteArray()) as ChangesResult.Files).files.single())
+    }
+
+    // Finding 4
+
+    @Test fun `a diff git could not make is a failure, not the same text`() {
+        write("a.txt", "1\n"); commit(); dropObject("a.txt"); write("a.txt", "22\n")
+        val f = files().single()
+        assertNull("not counted is not zero", f.added)
+        assertEquals(DiffResult.Failed, diff(f))
+        File(repo, ".git/info/attributes").apply { parentFile!!.mkdirs(); writeText("a.txt -diff\n") }
+        assertEquals("also when git was told it is not text", DiffResult.Failed, diff(f))
+    }
+
+    @Test fun `a new file that cannot be read is a failure`() {
+        write("a.txt", "1\n"); commit(); write("new.txt", "n\n").setReadable(false)
+        assumeTrue("not as root", !File(repo, "new.txt").canRead())
+        assertEquals(DiffResult.Failed, diff(files().single()))
+    }
+
+    @Test fun `a diff that broke off is a failure, whatever it holds`() {
+        write("a.txt", "1\n"); commit(); write("a.txt", "2\n")
+        val out = run(DiffProbe.command(repo.path, files().single()))
+        assertEquals(3, (DiffProbe.parse(out) as DiffResult.Lines).lines.size)
+        for (n in 1..8) assertEquals(DiffResult.Failed, DiffProbe.parse(out.copyOf(out.size - n)))
+    }
+
+    @Test fun `empty files are called empty, a pure rename the same text`() {
+        write("gone.txt", ""); write("old.txt", "a\nb\nc\n"); commit()
+        File(repo, "gone.txt").delete(); git("mv", "old.txt", "new.txt"); write("e.txt", ""); write("staged.txt", ""); git("add", "staged.txt")
+        val f = files().associateBy { it.path }
+        for (n in listOf("gone.txt", "e.txt", "staged.txt")) assertEquals(n, listOf("!Empty file"), lines(f.getValue(n)).map(::draw))
+        assertEquals(emptyList<DiffLine>(), lines(f.getValue("new.txt")))
+    }
+
+    // Finding 5
+
+    @Test fun `files git was told to hide are counted`() {
+        write("a.txt", "1\n"); write("b.txt", "1\n"); write("c.txt", "1\n"); commit()
+        assertEquals(0, (list() as ChangesResult.Files).hidden)
+        git("update-index", "--assume-unchanged", "a.txt"); git("update-index", "--skip-worktree", "b.txt")
+        write("a.txt", "2\n"); write("b.txt", "2\n")
+        File(repo, ".git/info/exclude").apply { parentFile!!.mkdirs(); writeText("# a comment\n*.log\n") }
+        write("x.log", "1\n"); write("deep/er/line\nbreak.log", "1\n")
+        assertEquals(ChangesResult.Files("main", emptyList(), hidden = 4, commit = lastCommit()), list())
+        write("more.ignored", "1\n"); write("own", "*.ignored\n"); git("config", "core.excludesFile", File(repo, "own").path)
+        assertEquals("a list of the repository's own", 5, (list() as ChangesResult.Files).hidden)
+    }
+
+    @Test fun `files left out by a sparse checkout are not called hidden`() {
+        write("in/a.txt", "1\n"); write("out/b.txt", "1\n"); commit()
+        git("config", "core.sparseCheckout", "true"); File(repo, ".git/info/sparse-checkout").apply { parentFile!!.mkdirs(); writeText("/in/\n") }
+        git("read-tree", "-mu", "HEAD")
+        assertFalse(File(repo, "out/b.txt").exists())
+        assertEquals(0, (list() as ChangesResult.Files).hidden)
+    }
+
+    @Test fun `very many hidden files are counted up to the limit`() {
+        commitOne(); repeat(ChangesProbe.MAX_HIDDEN + 20) { write("h/$it.log", "") }
+        File(repo, ".git/info/exclude").apply { parentFile!!.mkdirs(); writeText("*.log\n") }
+        assertEquals(ChangesProbe.MAX_HIDDEN, (list() as ChangesResult.Files).hidden)
+    }
+
+    private fun commitOne() { write("one.txt", "1\n"); commit() }
+
+    @Test fun `a text file git was told not to show is shown`() {
+        write("a.txt", "1\n"); write("gone.txt", "1\n"); write("pic.bin", "\u0000\u0001"); commit()
+        File(repo, ".git/info/attributes").apply { parentFile!!.mkdirs(); writeText("* -diff\n") }
+        write("a.txt", "2\n"); write("new.txt", "n\n"); File(repo, "gone.txt").delete(); write("pic.bin", "now text\n")
+        val f = files().associateBy { it.path }
+        assertEquals(listOf("@", "-1", "+2"), lines(f.getValue("a.txt")).map(::draw))
+        assertEquals(listOf("@", "+n"), lines(f.getValue("new.txt")).map(::draw))
+        assertEquals(listOf("@", "-1"), lines(f.getValue("gone.txt")).map(::draw))
+        assertEquals(DiffResult.Binary, diff(f.getValue("pic.bin")))
+    }
+
+    @Test fun `a repository inside is counted and its new commit says it was not checked`() {
+        val sub = File(root, "sub").apply { mkdirs() }
+        git("init", "-q", dir = sub); File(sub, "s.txt").writeText("1\n"); git("add", "-A", dir = sub); git("commit", "-q", "-m", "c", dir = sub)
+        git("-c", "protocol.file.allow=always", "submodule", "add", "-q", sub.path, "sub"); commit()
+        assertEquals(1, (list() as ChangesResult.Files).inner)
+        val inner = File(repo, "sub")
+        File(inner, "s.txt").writeText("2\n"); git("commit", "-q", "-a", "-m", "d", dir = inner)
+        assertEquals("!Its own repository, not checked", lines(files().single()).map(::draw).first())
+        inner.deleteRecursively(); inner.mkdirs()
+        assertEquals("not checked out: nothing in it to miss", 0, (list() as ChangesResult.Files).inner)
+    }
+
+    // Finding 6
+
+    @Test fun `a status cut right at the end of a name is cut`() {
+        // "## main" and 312 names of 641 bytes fill the part of 200,000 bytes exactly.
+        commitOne(); File(repo, "one.txt").writeText("1\n")
+        val dir = List(3) { "d".repeat(199) }.joinToString("/")   // 599, with the slash 600
+        repeat(330) { write("$dir/" + "%037d".format(it), "") }
+        val r = list() as ChangesResult.Files
+        assertEquals(312, r.files.size); assertTrue(r.cut)
+    }
+
+    @Test fun `new files do not push changed ones off a full list`() {
+        write("z/real.kt", "1\n"); commit(); write("z/real.kt", "2\n")
+        repeat(ChangesProbe.MAX_FILES + 5) { write("!a%04d".format(it), "1\n") }
+        val r = list() as ChangesResult.Files
+        assertTrue(r.cut); assertEquals(ChangesProbe.MAX_FILES, r.files.size)
+        assertEquals("z/real.kt", r.files.last().path)
+    }
+
+    // Finding 7
+
+    @Test fun `links and files that can be run are named`() {
+        write("file.txt", "x\n"); Files.createSymbolicLink(File(repo, "link").toPath(), File("/one").toPath()); Files.createSymbolicLink(File(repo, "back").toPath(), File("/one").toPath()); commit()
+        File(repo, "file.txt").delete(); Files.createSymbolicLink(File(repo, "file.txt").toPath(), File("/etc/hostname").toPath())
+        File(repo, "link").delete(); Files.createSymbolicLink(File(repo, "link").toPath(), File("/two").toPath())
+        File(repo, "back").delete(); write("back", "y\n").setExecutable(true)
+        write("run.sh", "r\n").setExecutable(true); write("staged.sh", "s\n").setExecutable(true); git("add", "staged.sh")
+        Files.createSymbolicLink(File(repo, "odd").toPath(), File("a\n@@ -1 +1 @@\nb").toPath())
+        Files.createSymbolicLink(File(repo, "dir").toPath(), root.toPath())
+        val f = files().associateBy { it.path }
+        fun drawn(n: String) = lines(f.getValue(n)).map(::draw)
+        assertEquals(listOf("@", "-x", "!Now a link, was a file", "@", "+/etc/hostname", "!No line break at the end"), drawn("file.txt"))
+        assertEquals("!A link, not a file", drawn("link").first())
+        assertTrue("!Now a file that can be run, was a link" in drawn("back"))
+        assertEquals(listOf("!New file, can be run", "@", "+r"), drawn("run.sh"))
+        assertEquals(listOf("!New file, can be run", "@", "+s"), drawn("staged.sh"))
+        assertEquals(listOf("!A link, not a file", "@", "+a", "+@@ -1 +1 @@", "+b"), drawn("odd"))
+        assertEquals(listOf("!A link, not a file", "@", "+${root.path}"), drawn("dir"))
+    }
+
+    // Finding 8
+
+    @Test fun `every invisible character is written out, emoji and accents are not`() {
+        for (c in listOf(0x3164, 0xFFA0, 0x115F, 0x1160, 0xAD, 0x180E, 0x34F, 0xE000, 0xFFF9, 0x17B4)) {
+            val s = String(Character.toChars(c))
+            assertEquals("a\\u%04Xb".format(c), Visible.text("a${s}b"))
+        }
+        for (c in listOf(0xE0041, 0xE0100, 0xF0000, 0x1D173)) assertEquals("a\\u{%X}b".format(c), Visible.text("a" + String(Character.toChars(c)) + "b"))
+        assertEquals("a half of a pair", "a\\uD83Db", Visible.text("a\uD83Db"))
+        assertEquals("x\\uFE0F = 1", Visible.text("x\uFE0F = 1"))
+        for (s in listOf("\uD83D\uDE00 caf\u00E9 cafe\u0301 \u65E5\u672C \u0627\u0644", "\u2764\uFE0F", "\uD83D\uDEE0\uFE0F")) assertEquals(s, Visible.text(s))
+    }
+
+    // Finding 11
+
+    private val slow get() = File(root, "slow.pid")
+
+    /** A folder of programs for PATH: the machine's own without the ones in [without], and a git whose status never ends. */
+    private fun slowGit(vararg without: String): String {
+        val bin = File(root, "bin-" + without.joinToString("-")).apply { mkdirs() }
+        for (d in listOf("/usr/bin", "/bin")) File(d).listFiles().orEmpty().filter { it.name !in without && it.name != "git" && it.canExecute() && it.isFile }
+            .forEach { File(bin, it.name).let { l -> if (!l.exists()) Files.createSymbolicLink(l.toPath(), it.toPath()) } }
+        val real = listOf("/usr/bin/git", "/bin/git", "/usr/local/bin/git").first { File(it).canExecute() }
+        File(bin, "git").apply { writeText("#!/bin/sh\nfor a; do [ \"\$a\" != status ] || { echo \$\$ >>'${slow.path}'; exec sleep 60; }; done\nexec $real \"\$@\"\n"); setExecutable(true) }
+        return bin.path
+    }
+
+    @Test fun `a git that does not end is ended on the machine, with and without timeout`() {
+        commitOne()
+        for (path in listOf(slowGit(), slowGit("timeout"))) for (sh in shells) {
+            slow.delete()
+            val began = System.nanoTime()
+            val out = exec(root, sh, "-c", "PATH='$path'; export PATH; " + ChangesProbe.command(repo.path, seconds = 2)).second
+            assertEquals(ChangesResult.Nothing(NoChanges.Failed), ChangesProbe.parse(out))
+            assertTrue("$sh took too long", System.nanoTime() - began < 15_000_000_000)
+            val pid = slow.readText().trim()
+            assertFalse("$sh: git still runs", File("/proc/$pid/cmdline").let { it.exists() && "sleep" in it.readText() })
+        }
+    }
+
+    @Test fun `without timeout the answers are the same`() {
+        write("a.txt", "1\n"); commit(); write("a.txt", "2\n"); write("n.txt", "n\n")
+        val path = slowGit("timeout").also { File(it, "git").writeText("#!/bin/sh\nexec ${listOf("/usr/bin/git", "/bin/git", "/usr/local/bin/git").first { g -> File(g).canExecute() }} \"\$@\"\n") }
+        val cmd = ChangesProbe.command(repo.path)
+        for (sh in shells) assertTrue(sh, run(cmd).contentEquals(exec(root, sh, "-c", "PATH='$path'; export PATH; $cmd").second))
     }
 }

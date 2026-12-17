@@ -82,13 +82,13 @@ fun IconAction(icon: ImageVector, description: String, tint: Color = TextPrimary
 
 /** The screen header: 48 dp, title in 18 sp bold, an optional back arrow, actions on the right. */
 @Composable
-fun ScreenHeader(title: String, subtitle: String? = null, onBack: (() -> Unit)? = null, leading: (@Composable () -> Unit)? = null, actions: @Composable () -> Unit = {}) {
+fun ScreenHeader(title: String, subtitle: String? = null, onBack: (() -> Unit)? = null, leading: (@Composable () -> Unit)? = null, overflow: TextOverflow = TextOverflow.Ellipsis, actions: @Composable () -> Unit = {}) {
     Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
         if (onBack != null) IconAction(HerdroidIcons.Back, "Back", onClick = onBack) else Spacer(Modifier.width(16.dp))
         if (leading != null) { leading(); Spacer(Modifier.width(10.dp)) }
         Column(Modifier.weight(1f)) {
-            Text(title, color = TextPrimary, fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (subtitle != null) Text(subtitle, color = TextSecondary, fontSize = 13.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, color = TextPrimary, fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = overflow)
+            if (subtitle != null) Text(subtitle, color = TextSecondary, fontSize = 13.sp, lineHeight = 16.sp, maxLines = 1, overflow = overflow)
         }
         actions()
     }

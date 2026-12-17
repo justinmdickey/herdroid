@@ -42,11 +42,13 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.dickey.herdroid.LocalContainer
 import dev.dickey.herdroid.backend.ChangedFile
+import dev.dickey.herdroid.backend.ChangesProbe
 import dev.dickey.herdroid.backend.ChangesResult
 import dev.dickey.herdroid.backend.DiffKind
 import dev.dickey.herdroid.backend.DiffLine
@@ -57,6 +59,7 @@ import dev.dickey.herdroid.backend.GitInfo
 import dev.dickey.herdroid.backend.HerdrBackend
 import dev.dickey.herdroid.backend.NoChanges
 import dev.dickey.herdroid.backend.Visible
+import dev.dickey.herdroid.ui.Format
 import dev.dickey.herdroid.ui.agents.PullRefresh
 import dev.dickey.herdroid.ui.components.DiffStat
 import dev.dickey.herdroid.ui.components.ScreenHeader
@@ -119,7 +122,7 @@ internal fun words(d: DiffResult): String? = when (d) {
     DiffResult.Binary -> "Not a text file"
     DiffResult.TooLarge -> "Too large to show"
     DiffResult.Gone -> "This file is gone"
-    DiffResult.Folder -> "A repository of its own"
+    DiffResult.Folder -> "Its own repository, not checked"
     DiffResult.BadName -> "This file name cannot be read"
     DiffResult.Failed -> FAILED
 }
@@ -132,21 +135,42 @@ internal fun nameAndFolder(path: String): Pair<String, String> {
     return Visible.text(path.substring(cut + 1)) to Visible.text(if (cut < 0) "" else path.substring(0, cut))
 }
 
+/** What the list cannot show, in one line; null when there is nothing to say. */
+internal fun notShown(r: ChangesResult.Files): String? {
+    val hidden = when (val n = r.hidden) {
+        null, 0 -> null
+        1 -> "1 file hidden from git"
+        ChangesProbe.MAX_HIDDEN -> "$n+ files hidden from git"
+        else -> "$n files hidden from git"
+    }
+    val inner = when (r.inner) { 0 -> null; 1 -> "1 inner repository"; else -> "${r.inner} inner repositories" }
+    val known = listOfNotNull(hidden, inner).joinToString(", ").ifEmpty { null }?.let { "Not shown: $it" }
+    return listOfNotNull("Couldn't check for hidden files".takeIf { r.hidden == null }, known).joinToString(" · ").ifEmpty { null }
+}
+
+/** A very long path without its middle: the start and, above all, the end stay. */
+internal fun middle(s: String): String = if (s.length <= MAX_PATH) s else s.take(MAX_PATH / 2).trimEnd { it.isHighSurrogate() } + "…" + s.takeLast(MAX_PATH / 2).trimStart { it.isLowSurrogate() }
+
+private const val MAX_PATH = 200
+
 private fun key(f: ChangedFile) = f.mark.name + ":" + f.path
 
 /** The files that differ from the last commit. [result] null = still reading. */
 @Composable
-fun ChangesContent(folder: String, result: ChangesResult?, onBack: () -> Unit, onOpen: (ChangedFile) -> Unit, onRefresh: () -> Unit, state: LazyListState = rememberLazyListState()) {
+fun ChangesContent(folder: String, result: ChangesResult?, onBack: () -> Unit, onOpen: (ChangedFile) -> Unit, onRefresh: () -> Unit, state: LazyListState = rememberLazyListState(), nowMs: Long = System.currentTimeMillis()) {
     val files = result as? ChangesResult.Files
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader("Changes", listOfNotNull(Folders.name(folder).ifEmpty { null }, files?.branch).joinToString(" · ", transform = Visible::text), onBack = onBack)
+        ScreenHeader("Changes", listOfNotNull(Folders.name(folder).ifEmpty { null }, files?.branch, files?.commit?.let { "commit ${it.id} ${Format.ago(nowMs, it.atMs)}" }).joinToString(" · ", transform = Visible::text), onBack = onBack)
         PullRefresh(onRefresh) {
             LazyColumn(Modifier.fillMaxSize(), state, contentPadding = PaddingValues(bottom = 24.dp)) {
                 when {
                     result == null -> item { Waiting(Modifier.fillParentMaxSize()) }
                     result is ChangesResult.Nothing -> item { Message(words(result.why), Modifier.fillParentMaxSize(), onRefresh.takeIf { result.why == NoChanges.Failed }) }
-                    files!!.files.isEmpty() -> item { Message("No changes", Modifier.fillParentMaxSize()) }
+                    files!!.files.isEmpty() -> item { Message("No changes", Modifier.fillParentMaxSize(), note = notShown(files)) }
                     else -> {
+                        // At the top: nobody scrolls past 500 files to learn that there are more.
+                        val missing = listOfNotNull("Only the first ${files.files.size} files".takeIf { files.cut }, notShown(files))
+                        if (missing.isNotEmpty()) item { Notice(missing.joinToString("\n")) }
                         items(files.files, key = ::key) { FileRow(it) { onOpen(it) } }
                         if (files.cut) item { Notice("Only the first ${files.files.size} files") }
                     }
@@ -156,19 +180,20 @@ fun ChangesContent(folder: String, result: ChangesResult?, onBack: () -> Unit, o
     }
 }
 
+/** A name is shown whole, over as many lines as it takes: its end says what kind of file it is. */
 @Composable
 private fun FileRow(f: ChangedFile, onClick: () -> Unit) {
     val (name, folder) = nameAndFolder(f.path)
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).defaultMinSize(minHeight = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(name, color = TextPrimary, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, maxLines = 3)
+            Text(name, color = TextPrimary, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium)
             Text(
                 buildAnnotatedString {
                     withStyle(SpanStyle(color = color(f.mark), fontWeight = FontWeight.Medium)) { append(word(f.mark)) }
-                    if (f.from != null) append(" from " + Visible.text(f.from))
-                    if (folder.isNotEmpty()) append(" · $folder")
+                    if (f.from != null) append(" from " + middle(Visible.text(f.from)))
+                    if (folder.isNotEmpty()) append(" · ${middle(folder)}")
                 },
-                color = TextSecondary, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 3,
+                color = TextSecondary, fontSize = 13.sp, lineHeight = 18.sp,
             )
         }
         Spacer(Modifier.width(12.dp))
@@ -181,7 +206,7 @@ private fun FileRow(f: ChangedFile, onClick: () -> Unit) {
 fun DiffContent(file: ChangedFile, result: DiffResult?, onBack: () -> Unit, onRefresh: () -> Unit) {
     val (name, folder) = nameAndFolder(file.path)
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader(name, listOf(word(file.mark), folder).filter { it.isNotEmpty() }.joinToString(" · "), onBack = onBack) {
+        ScreenHeader(name, listOf(word(file.mark), folder).filter { it.isNotEmpty() }.joinToString(" · "), onBack = onBack, overflow = TextOverflow.MiddleEllipsis) {
             DiffStat(GitInfo("", added = file.added ?: 0, removed = file.removed ?: 0), Modifier.padding(end = 16.dp))
         }
         PullRefresh(onRefresh) {
@@ -191,6 +216,7 @@ fun DiffContent(file: ChangedFile, result: DiffResult?, onBack: () -> Unit, onRe
                     result == null -> item { Waiting(Modifier.fillParentMaxSize()) }
                     message != null -> item { Message(message, Modifier.fillParentMaxSize(), onRefresh.takeIf { result == DiffResult.Failed }) }
                     result is DiffResult.Lines -> {
+                        if (result.cut) item { Notice("Too long to show in full") }
                         val digits = result.lines.maxOf { maxOf(it.old ?: 0, it.new ?: 0) }.toString().length
                         items(result.lines) { Line(it, digits) }
                         if (result.cut) item { Notice("Too long to show in full. It goes on after this.") }
@@ -222,9 +248,10 @@ private fun Line(l: DiffLine, digits: Int) {
 }
 
 @Composable
-private fun Message(text: String, modifier: Modifier, onRetry: (() -> Unit)? = null) {
+private fun Message(text: String, modifier: Modifier, onRetry: (() -> Unit)? = null, note: String? = null) {
     Column(modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center) {
         Text(text, color = TextSecondary, fontSize = 15.sp, lineHeight = 22.sp, textAlign = TextAlign.Center)
+        if (note != null) Text(note, color = Warning, fontSize = 13.sp, lineHeight = 18.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp))
         if (onRetry != null) TextAction("Try again", onClick = onRetry)
     }
 }

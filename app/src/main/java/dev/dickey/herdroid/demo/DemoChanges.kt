@@ -7,6 +7,7 @@ import dev.dickey.herdroid.backend.DiffProbe
 import dev.dickey.herdroid.backend.DiffResult
 import dev.dickey.herdroid.backend.FileMark
 import dev.dickey.herdroid.backend.GitInfo
+import dev.dickey.herdroid.backend.LastCommit
 import dev.dickey.herdroid.backend.NoChanges
 
 /** Invented changes in the demo's folders. The numbers are counted from the diffs, so the lists and the diffs agree. */
@@ -117,6 +118,6 @@ object DemoChanges {
     private fun repo(dir: String) = repos[dir.trimEnd('/')]
 
     fun info(dir: String): GitInfo? = repo(dir)?.let { r -> GitInfo(r.branch, r.files.size, r.files.sumOf { it.first.added ?: 0 }, r.files.sumOf { it.first.removed ?: 0 }) }
-    fun list(dir: String): ChangesResult = repo(dir)?.let { r -> ChangesResult.Files(r.branch, r.files.map { it.first }) } ?: ChangesResult.Nothing(NoChanges.NotARepo)
+    fun list(dir: String): ChangesResult = repo(dir)?.let { r -> ChangesResult.Files(r.branch, r.files.map { it.first }, commit = LastCommit("4e1f0c2", System.currentTimeMillis() - 2 * 3_600_000L - 60_000)) } ?: ChangesResult.Nothing(NoChanges.NotARepo)
     fun diff(dir: String, file: ChangedFile): DiffResult = repo(dir)?.files?.firstOrNull { it.first.path == file.path }?.second ?: DiffResult.Gone
 }
