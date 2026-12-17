@@ -122,7 +122,11 @@ class ScreensShotTest {
         onAllNodesWithText("Approve")[0].performClick()
         onAllNodesWithText("Deny")[0].performClick()
         onNodeWithText("Reply").performClick()
-        assertEquals(listOf("approve:api-refactor", "deny:api-refactor", "reply:infra"), got)   // buttons never open the card
+        // The first buttons on screen are the open helper's ("publish", under "release" at the top); buttons never open the card.
+        assertEquals(listOf("approve:publish", "deny:publish", "reply:infra"), got)
+        got.clear()
+        onAllNodesWithText("Approve")[1].performClick(); onAllNodesWithText("Deny")[1].performClick()
+        assertEquals(listOf("approve:api-refactor", "deny:api-refactor"), got)
         got.clear()
         onNodeWithText("api-refactor").performTouchInput { swipeRight() }
         waitForIdle()

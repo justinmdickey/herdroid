@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.withLock
 
 const val TERM_FONT_MIN = 8
 const val TERM_FONT_MAX = 24
@@ -87,6 +88,28 @@ class Settings(private val kv: KeyValueStore) {
 
     suspend fun setNotificationsAsked() = kv.put(NOTIF_ASKED, "1")
 
+    /** Parents whose helpers the user folded (keys from [dev.dickey.herdroid.backend.AgentRef.encode]). Everything else is open. One set for every list. */
+    val foldedHelpers: Flow<Set<String>> = kv.flow(FOLDED_HELPERS).map { it.orEmpty().lines().filter { l -> l.isNotBlank() }.toSet() }.distinctUntilChanged()
+
+    suspend fun toggleHelperFold(key: String) = editFolds { if (key in it) it - key else it + key }
+
+    /**
+     * Forgets the folds of terminals that are gone, for as long as the caller collects: the machine was removed, or its own list says the
+     * terminal is not running ([dev.dickey.herdroid.notify.Mutes.gone]). A machine out of reach forgets nothing, and a later agent that
+     * gets the same address starts open. [machines] must not start with a made-up empty list.
+     */
+    suspend fun tidyHelperFolds(machines: Flow<Set<String>>, status: Flow<Map<String, dev.dickey.herdroid.conn.MachineStatus>>) =
+        kotlinx.coroutines.flow.combine(foldedHelpers, machines, status) { keys, ids, st ->
+            keys.filter { k -> dev.dickey.herdroid.backend.AgentRef.decode(k)?.let { dev.dickey.herdroid.notify.Mutes.gone(it, ids, st) } ?: true }
+        }.collect { gone -> if (gone.isNotEmpty()) editFolds { it - gone.toSet() } }
+
+    private val foldLock = kotlinx.coroutines.sync.Mutex()
+
+    private suspend fun editFolds(change: (Set<String>) -> Set<String>) = foldLock.withLock {
+        val now = kv.get(FOLDED_HELPERS).orEmpty().lines().filter { it.isNotBlank() }.toSet()
+        kv.put(FOLDED_HELPERS, change(now).joinToString("\n").ifEmpty { null })
+    }
+
     /** Called once at startup, before the first frame, so the saved theme and accent are already live. */
     suspend fun restore() {
         ThemeState.set(ThemeMode.byName(kv.get(THEME)))
@@ -156,6 +179,7 @@ class Settings(private val kv: KeyValueStore) {
         const val TERM_VIEW_ONLY = "terminal_view_only"
         const val TERM_IMAGES = "terminal_images"
         const val RESIZE_NOTICE = "resize_notice_seen"
+        const val FOLDED_HELPERS = "folded_helpers"
     }
 }
 

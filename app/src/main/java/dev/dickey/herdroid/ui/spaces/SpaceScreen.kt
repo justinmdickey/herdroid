@@ -37,6 +37,9 @@ import dev.dickey.herdroid.ui.agents.LocalApprovals
 import dev.dickey.herdroid.ui.agents.RowActions
 import dev.dickey.herdroid.ui.agents.RowMark
 import dev.dickey.herdroid.ui.agents.agentItems
+import dev.dickey.herdroid.ui.agents.rememberHelperFolds
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import dev.dickey.herdroid.ui.agents.listActions
 import dev.dickey.herdroid.ui.components.EmptyState
 import dev.dickey.herdroid.ui.components.IconAction
@@ -68,6 +71,8 @@ fun SpaceContent(
     onChanges: (() -> Unit)? = null,
     /** Opens the files of the space's folder; null hides the button. */
     onFiles: (() -> Unit)? = null,
+    helperFolds: Set<String>? = null,
+    onHelperFold: ((String) -> Unit)? = null,
 ) = CompositionLocalProvider(LocalApprovals provides approvals) {
     Column(Modifier.fillMaxSize()) {
         ScreenHeader(group.name, subtitle = spaceSubtitle(group.machineName, git), onBack = onBack) {
@@ -82,8 +87,7 @@ fun SpaceContent(
                 }
             }
         } else {
-            var open by remember { mutableStateOf(emptySet<String>()) }
-            val toggle: (String) -> Unit = { k -> open = if (k in open) open - k else open + k }
+            val (folds, toggle) = rememberHelperFolds(helperFolds, onHelperFold)
             val order = remember { ArrayList<String>() }
             LazyColumn(
                 Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 16.dp),
@@ -92,7 +96,7 @@ fun SpaceContent(
                 order.clear()
                 val scoped = view.copy(reporting = group.rows, other = emptyList())
                 group.rows.forEach { r ->
-                    agentItems(r, 0, scoped, open, toggle, nowMs, emptyMap(), onMore, onOpen, null, emptyMap(), actions, place = null, mark = RowMark(null, 0), order = order)
+                    agentItems(r, 0, scoped, folds, toggle, nowMs, emptyMap(), onMore, onOpen, null, emptyMap(), actions, place = null, mark = RowMark(null, 0), order = order)
                 }
             }
         }
@@ -116,9 +120,12 @@ fun SpaceRoute(ref: SpaceRef, onBack: () -> Unit, onOpen: (AgentRef) -> Unit, on
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); kotlinx.coroutines.delay(15_000) } }
     val approvals by c.approvals.all.collectAsState()
+    val folds by c.settings.foldedHelpers.collectAsState(initial = emptySet())
+    val foldScope = rememberCoroutineScope()
     val acts = listActions(onOpen)
     Box(Modifier.fillMaxSize()) {
         SpaceContent(group, board.view, gitMap[key], now, onBack, onOpen, { onNewSession(ref) }, onMore = acts.onMore, actions = acts.answers, approvals = approvals.withUnread(rows),
+            helperFolds = folds, onHelperFold = { k -> foldScope.launch { c.settings.toggleHelperFold(k) } },
             // Only once git answered for the folder: many spaces have none.
             onChanges = if (gitMap[key] != null) ({ onChanges(group.dir) }) else null,
             onFiles = if (group.dir.isNotBlank()) ({ onFiles(group.dir) }) else null)

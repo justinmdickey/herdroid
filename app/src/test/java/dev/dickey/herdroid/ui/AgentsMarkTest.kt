@@ -11,6 +11,9 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.assert
 import dev.dickey.herdroid.backend.Agent
 import dev.dickey.herdroid.backend.AgentRef
@@ -65,5 +68,38 @@ class AgentsMarkTest {
 
     @Test fun markedRowShot() { with(rule) {
         shot("agents-marked") { AgentsContent(view(), AgentSort.needsYou(rows), t0, onOpen = {}, onAddMachine = {}, onDemo = {}, marked = AgentRef("m", "a2"), markNonce = 0) }
+    } }
+}
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = "w393dp-h851dp-xxhdpi")
+class HelpersOpenTest {
+    @get:Rule val rule: ComposeRule = createAndroidComposeRule<ComponentActivity>()
+
+    private val t0 = 1_800_000_000_000L
+    private fun row(id: String, name: String, parent: String? = null) =
+        AgentRow(Agent("m", id, name, "Working on $name", app = "claude-code", state = AgentState.Working, sinceMs = t0, parentId = parent), "Laptop")
+    private val rows = listOf(row("p", "parent-task"), row("h1", "helper-one", "p"), row("h2", "helper-two", "h1"))
+    private fun view() = InboxView.of(rows, hasMachines = true, showFinished = false)
+
+    @Test fun `helpers show open at every depth, the chevron folds them, and a given set decides`() { with(rule) {
+        setContent { dev.dickey.herdroid.ui.theme.HerdroidTheme { AgentsContent(view(), 0, t0, onOpen = {}, onAddMachine = {}, onDemo = {}) } }
+        waitForIdle()
+        onNodeWithText("helper-one", substring = true).assertExists()
+        onNodeWithText("helper-two", substring = true).assertExists()
+        onAllNodesWithText("1 helper").assertCountEquals(2)
+        onAllNodesWithText("1 helper")[0].performClick(); waitForIdle()
+        onNodeWithText("helper-one", substring = true).assertDoesNotExist()
+        onNodeWithText("helper-two", substring = true).assertDoesNotExist()
+        onAllNodesWithText("1 helper")[0].performClick(); waitForIdle()
+        onNodeWithText("helper-two", substring = true).assertExists()
+    } }
+
+    @Test fun `a folded set from outside keeps the parent folded and leaves the others open`() { with(rule) {
+        setContent { dev.dickey.herdroid.ui.theme.HerdroidTheme { AgentsContent(view(), 0, t0, onOpen = {}, onAddMachine = {}, onDemo = {}, helperFolds = setOf(AgentRef("m", "h1").encode()), onHelperFold = {}) } }
+        waitForIdle()
+        onNodeWithText("helper-one", substring = true).assertExists()
+        onNodeWithText("helper-two", substring = true).assertDoesNotExist()
     } }
 }

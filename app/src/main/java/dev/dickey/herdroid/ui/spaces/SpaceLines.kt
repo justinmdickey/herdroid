@@ -16,12 +16,19 @@ object SpaceLines {
 
     fun waits(r: AgentRow) = r.agent.live && r.agent.state == AgentState.Blocked
 
-    /** The first [MAX] of [rows], and every agent that waits on you wherever it is: further down, or a helper ([helpers]) of one that does not. */
-    fun of(rows: List<AgentRow>, helpers: Map<AgentRef, List<AgentRow>>): List<SpaceLine> = rows.flatMapIndexed { i, r ->
-        val under = waitingUnder(r, helpers, HashSet())
+    /**
+     * The first [MAX] of [rows], and every agent that waits on you wherever it is: further down, or a helper ([helpers]) of one that does not.
+     * Helpers stand under their parent, all of them unless the user folded the parent ([folded], keys from [AgentRef.encode]); under a
+     * folded parent only the ones that wait on you.
+     */
+    fun of(rows: List<AgentRow>, helpers: Map<AgentRef, List<AgentRow>>, folded: Set<String> = emptySet()): List<SpaceLine> = rows.flatMapIndexed { i, r ->
+        val under = helpersUnder(r, helpers, folded, HashSet())
         if (i < MAX || waits(r) || under.isNotEmpty()) listOf(SpaceLine(r)) + under.map { SpaceLine(it, helper = true) } else emptyList()
     }
 
-    private fun waitingUnder(r: AgentRow, helpers: Map<AgentRef, List<AgentRow>>, seen: MutableSet<AgentRef>): List<AgentRow> =
-        if (!seen.add(r.ref)) emptyList() else helpers[r.ref].orEmpty().flatMap { h -> listOf(h).filter(::waits) + waitingUnder(h, helpers, seen) }
+    private fun helpersUnder(r: AgentRow, helpers: Map<AgentRef, List<AgentRow>>, folded: Set<String>, seen: MutableSet<AgentRef>): List<AgentRow> {
+        if (!seen.add(r.ref)) return emptyList()
+        val open = r.ref.encode() !in folded
+        return helpers[r.ref].orEmpty().flatMap { h -> listOf(h).filter { open || waits(it) } + helpersUnder(h, helpers, folded, seen) }
+    }
 }
