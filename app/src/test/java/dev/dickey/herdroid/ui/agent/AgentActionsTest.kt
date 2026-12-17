@@ -42,9 +42,21 @@ internal class Recorder(var blocked: Boolean = false, var drop: Boolean = false)
     override suspend fun kill(id: String) { ended += "kill $id"; killFails?.let { throw it } }
     override suspend fun remove(id: String) { ended += "remove $id"; removeFails?.let { throw it } }
     override suspend fun rename(id: String, name: String) { ended += "rename $id $name" }
+    val keeps = mutableListOf<Pair<String, Boolean>>()
+    var keepFails: BackendException? = null
+    override suspend fun setKeep(id: String, keep: Boolean) { keeps += id to keep; keepFails?.let { throw it } }
 }
 
 class AgentActionsTest {
+    @Test fun `setKeep sends the new value, and a refusal is the notice`() = runTest {
+        val b = Recorder(); val a = AgentActions({ b }, "t1")
+        assertTrue(a.setKeep(true).ok)
+        assertEquals(listOf("t1" to true), b.keeps)
+        b.keepFails = dev.dickey.herdroid.backend.Unsupported("Keeping is not available on this server")
+        val r = a.setKeep(false)
+        assertFalse(r.ok); assertEquals("Keeping is not available on this server", r.notice)
+    }
+
     @Test fun `approve presses 1 and deny presses esc`() = runTest {
         val b = Recorder(); val a = AgentActions({ b }, "t1")
         assertTrue(a.approve().ok); assertTrue(a.deny().ok)

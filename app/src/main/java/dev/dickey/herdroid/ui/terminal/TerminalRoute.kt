@@ -183,6 +183,10 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)
             onDismissNotice = { scope.launch { c.settings.setResizeNoticeSeen() } },
             onAgentScreen = onAgentScreen,
             onRename = if (row != null) ({ stage = dev.dickey.herdroid.ui.agent.SessionStage.Rename }) else null,
+            // herdr-core only, and only while the terminal runs. The new value arrives through the server's own events.
+            onSetKeep = row?.agent?.takeIf { it.keepSync && it.live }?.let {
+                { v -> scope.launch { val r = actions.setKeep(v); if (!r.ok) dev.dickey.herdroid.ui.agent.toastOnMain(context, r.notice ?: "Could not change it") } }
+            },
             onEnd = if (row != null) ({ stage = dev.dickey.herdroid.ui.agent.SessionStage.End }) else null,
             onJumpToBottom = { scrollHandle.jumpToBottom() },
             linkAt = { x, y -> cells.at(x, y, scrollHandle)?.let { (r, col) -> TerminalLinks.at(cells::row, r, col, links) } != null },

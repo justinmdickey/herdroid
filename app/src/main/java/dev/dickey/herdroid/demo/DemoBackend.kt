@@ -55,7 +55,7 @@ class DemoBackend(private val machineId: String, private val nowMs: () -> Long =
 
     private fun edit(f: (JsonObject) -> JsonObject) { doc = f(doc); _layout.value = SpacesDoc.parse(doc) }
 
-    private fun seed(): List<Agent> = seedRaw().map { it.copy(seenSync = it.state != AgentState.None, sessionId = if (it.programKind == dev.dickey.herdroid.backend.AgentProgram.Claude) DemoTranscript.session(it.id) else "") }
+    private fun seed(): List<Agent> = seedRaw().map { it.copy(seenSync = it.state != AgentState.None, keepSync = true, sessionId = if (it.programKind == dev.dickey.herdroid.backend.AgentProgram.Claude) DemoTranscript.session(it.id) else "") }
 
     private fun seedRaw(): List<Agent> {
         val now = nowMs()
@@ -163,6 +163,8 @@ class DemoBackend(private val machineId: String, private val nowMs: () -> Long =
         val fresh = if (to.spaceId == null) SpacesDoc.NewSpace(to.name, find(id)?.cwd.orEmpty()) else null
         SpacesDoc.move(it, listOf(id) + alsoIds, to.spaceId ?: SpacesDoc.newId("sp"), SpacesDoc.newId("tb"), mapOf(id to SpacesDoc.newId("p")), fresh)
     }
+
+    override suspend fun setKeep(id: String, keep: Boolean) = set(id) { it.copy(keep = keep) }
 
     override suspend fun kill(id: String) { _agents.update { l -> l.filterNot { it.id == id } } }
 }
