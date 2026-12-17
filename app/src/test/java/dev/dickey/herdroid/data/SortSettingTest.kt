@@ -2,6 +2,7 @@ package dev.dickey.herdroid.data
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import dev.dickey.herdroid.backend.SortMode
+import dev.dickey.herdroid.testing.closeStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -23,7 +24,7 @@ class SortSettingTest {
         val s = Settings(DataStoreKv(PreferenceDataStoreFactory.create(scope = a) { file }))
         assertEquals(SortMode.Priority, s.sortMode.first())
         s.setSortMode(SortMode.Grouped)
-        a.cancel()
+        a.closeStore()
         val b = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         assertEquals(SortMode.Grouped, Settings(DataStoreKv(PreferenceDataStoreFactory.create(scope = b) { file })).sortMode.first())
         b.cancel()
