@@ -74,6 +74,15 @@ class FakeCoreServer(private val scope: CoroutineScope) {
     var runExitCode: Int? = null
     private var nextAddress = 50
 
+    /** The `herdr-app` document: its value (null = never written), version, and how often it was written. A write of an old version is a `conflict`, like the real core. */
+    var doc: JsonElement? = null
+    var docVersion = 0L
+    var docWrites = 0
+    /** When set, the next `doc.set` finds another client wrote first: [concurrentDoc] becomes the value at version + 1, and the write is refused as a conflict. */
+    var concurrentDoc: JsonElement? = null
+    /** `doc.get` / `doc.set` answer this error kind (an older core: `needs_update`). */
+    var docError: String? = null
+
     // ---- framed mode (terminal.attach) ----
     /** The error kind `terminal.attach` answers with, or null for success. */
     var attachError: String? = null
@@ -192,11 +201,19 @@ class FakeCoreServer(private val scope: CoroutineScope) {
                 val name = params["name"]?.jsonPrimitive?.contentOrNull
                 val rec = buildJsonObject {
                     put("address", addr); name?.let { put("name", it) }; put("state", "live"); put("title", ""); put("cwd", params["cwd"]?.jsonPrimitive?.contentOrNull ?: "/")
-                    put("reported", false); put("labels", JsonObject(emptyMap())); put("records", JsonObject(emptyMap()))
+                    put("reported", false); put("labels", (params["labels"] as? JsonObject) ?: JsonObject(emptyMap())); put("records", JsonObject(emptyMap()))
                     put("argv", argv ?: JsonArray(emptyList()))
                 }
                 terminals[addr] = runExitCode?.let { code -> JsonObject(rec.toMutableMap().also { it["state"] = JsonPrimitive("finished"); it["exit_code"] = JsonPrimitive(code) }) } ?: rec
                 ok(rec)
+            }
+            "doc.get" -> docError?.let { err(it, "doc refused: $it") } ?: ok(buildJsonObject { put("value", doc ?: kotlinx.serialization.json.JsonNull); put("version", docVersion) })
+            "doc.set" -> {
+                if (docError != null) return err(docError!!, "doc refused")
+                val sent = params["version"]!!.jsonPrimitive.content.toLong()
+                concurrentDoc?.let { doc = it; docVersion++; concurrentDoc = null }
+                if (sent != docVersion) err("conflict", "version moved")
+                else { doc = params["value"]; docVersion++; docWrites++; ok(buildJsonObject { put("version", docVersion) }) }
             }
             "templates.list" -> ok(buildJsonObject { put("templates", JsonArray(templates)) })
             "terminal.label" -> {

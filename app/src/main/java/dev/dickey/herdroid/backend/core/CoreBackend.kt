@@ -17,6 +17,8 @@ import dev.dickey.herdroid.backend.StartCommand
 import dev.dickey.herdroid.ssh.ShellQuote
 import dev.dickey.herdroid.backend.Unsupported
 import dev.dickey.herdroid.backend.Seen
+import dev.dickey.herdroid.backend.SpaceLayout
+import dev.dickey.herdroid.backend.Spaces
 import dev.dickey.herdroid.backend.CallTimeout
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
@@ -39,6 +41,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.longOrNull
 
 /** Timings, injectable so tests run in virtual time. The server beats every 15 s; silence for [heartbeatTimeoutMs] means dead. */
 data class CoreTiming(
@@ -50,6 +53,9 @@ data class CoreTiming(
     /** After starting a program, how long to watch for it dying at once (0 = do not look). */
     val startGraceMs: Long = 1_200,
 )
+
+private const val LAYOUT_POLL_MS = 20_000L
+private const val DOC_TRIES = 4
 
 private val REFUSED = setOf("unsupported_generation", "denied", "usage", "invalid_params", "method_not_found")
 
@@ -77,6 +83,11 @@ class CoreBackend(
     override val serverInfo: StateFlow<ServerInfo?> = _info.asStateFlow()
     private val _latency = MutableStateFlow<Long?>(null)
     override val latencyMs: StateFlow<Long?> = _latency.asStateFlow()
+
+    private val _layout = MutableStateFlow<SpaceLayout?>(null)
+    override val layout: StateFlow<SpaceLayout?> = _layout.asStateFlow()
+    /** Set when the document may have changed (a `doc` event): the layout loop reads it again soon. */
+    private val docKick = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
 
     private val table = TerminalTable()
     private val links = CompletableDeferred<Links>()
@@ -119,6 +130,7 @@ class CoreBackend(
                 links.complete(Links(req, slow))
 
                 launch { pingLoop(req) }
+                launch { layoutLoop() }
                 eventLoop(ev, req)
             }
         } finally {
@@ -149,6 +161,7 @@ class CoreBackend(
             val n = note.getOrNull() ?: throw (note.exceptionOrNull() as? LinkLost ?: LinkLost("event stream closed"))
             when (n.method) {
                 "event" -> {
+                    if ((n.params["type"] as? JsonPrimitive)?.contentOrNull == "doc") docKick.trySend(Unit)
                     if (table.apply(n.params)) publish()
                     if (table.needsResync) resync(req)
                 }
@@ -158,6 +171,43 @@ class CoreBackend(
                     publish()
                 }
                 else -> Unit // heartbeat: its arrival is the signal
+            }
+        }
+    }
+
+    /**
+     * Keeps [layout] current: read once, then again whenever a `doc` event says the document changed and every [LAYOUT_POLL_MS] regardless
+     * (a subscription that names no document may not carry them). A document that cannot be read keeps the last layout; the link is never
+     * judged by it.
+     */
+    private suspend fun layoutLoop() {
+        while (true) {
+            try { readLayout() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { /* keep the last one */ }
+            kotlinx.coroutines.withTimeoutOrNull(LAYOUT_POLL_MS) { docKick.receive(); delay(150) }
+        }
+    }
+
+    private suspend fun readLayout() {
+        val r = client().call("doc.get", buildJsonObject { put("name", SpacesDoc.NAME) }) as? JsonObject ?: return
+        _layout.value = SpacesDoc.parse(r["value"], (r["version"] as? JsonPrimitive)?.longOrNull ?: 0)
+    }
+
+    /**
+     * Reads the document, applies [edit] to it and writes it back with the version it was read at; on a conflict (another client wrote first) it
+     * reads and edits again, up to [DOC_TRIES] times. [edit] returns null to write nothing. A document that is not shaped like Herdr's is never
+     * overwritten ([DocRefused]). Every field [edit] does not touch is written back exactly as it was read.
+     */
+    private suspend fun editDoc(edit: (JsonObject) -> JsonObject?) {
+        for (attempt in 1..DOC_TRIES) {
+            val r = client().call("doc.get", buildJsonObject { put("name", SpacesDoc.NAME) }) as? JsonObject ?: throw RpcFailure("invalid_params", "No answer for the layout")
+            val version = (r["version"] as? JsonPrimitive)?.longOrNull ?: 0
+            val next = edit(SpacesDoc.asEditable(r["value"])) ?: return
+            try {
+                val w = client().call("doc.set", buildJsonObject { put("name", SpacesDoc.NAME); put("version", version); put("value", next) }) as? JsonObject
+                _layout.value = SpacesDoc.parse(next, (w?.get("version") as? JsonPrimitive)?.longOrNull ?: (version + 1))
+                return
+            } catch (e: RpcFailure) {
+                if (e.kind != "conflict" || attempt == DOC_TRIES) throw if (e.kind == "conflict") DocRefused("The layout keeps changing on that machine. Try again in a moment.") else e
             }
         }
     }
@@ -220,6 +270,10 @@ class CoreBackend(
 
     /** `terminal.run`: [StartWhat.Shell] sends neither `argv` nor `line` (the machine's shell), a program sends `argv`, text sends `line`, a template sends its name first in `argv`. */
     override suspend fun startAgent(spec: StartSpec): String {
+        // In a space: the terminal starts with the labels that place it and is kept, as Herdr's own mobile app does; the document is written after.
+        val inSpace = spec.space
+        val spaceId = inSpace?.let { it.spaceId ?: SpacesDoc.newId("sp") }
+        val tabId = inSpace?.let { SpacesDoc.newId("tb") }
         val r = client().callAs<RunDto>("terminal.run", buildJsonObject {
             when (val w = spec.what) {
                 StartWhat.Shell -> Unit
@@ -236,9 +290,19 @@ class CoreBackend(
                 is StartWhat.Template -> w.name
                 else -> null
             }
-            put("labels", buildJsonObject { put(Seen.LABEL, "0"); if (spec.name == null && title != null) put(TerminalTable.NAME_LABEL, title) })
+            put("labels", buildJsonObject {
+                put(Seen.LABEL, "0"); if (spec.name == null && title != null) put(TerminalTable.NAME_LABEL, title)
+                if (spaceId != null && tabId != null) { put(Spaces.SPACE_LABEL, spaceId); put(Spaces.TAB_LABEL, tabId) }
+            })
+            if (inSpace != null) put("keep", true)
         })
         failIfExitedEarly(r.address, spec)
+        if (inSpace != null && spaceId != null && tabId != null) {
+            // The terminal runs and carries its labels, so the desktop and this app already place it; the document adds the name and the tab.
+            // A failed write leaves it placed by its labels, which is why the start does not fail with it.
+            try { editDoc { SpacesDoc.place(it, spaceId, inSpace.name, spec.cwd.orEmpty(), tabId, r.address, SpacesDoc.newId("p")) } }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { /* placed by its labels */ }
+        }
         return r.address
     }
 
@@ -275,6 +339,14 @@ class CoreBackend(
         }
     }
 
+    override suspend fun moveToSpace(id: String, alsoIds: List<String>, spaceId: String) {
+        val all = listOf(id) + alsoIds.filter { it != id }
+        val tabId = SpacesDoc.newId("tb")
+        editDoc { SpacesDoc.move(it, all, spaceId, tabId) }
+        // The document says where the panes are; the labels follow so a restart and `hc ls` agree. A failed label is not worth undoing the move for.
+        for (t in all) runCatching { label(t, mapOf(Spaces.SPACE_LABEL to spaceId, Spaces.TAB_LABEL to tabId)) }
+    }
+
     override suspend fun rename(id: String, name: String) = label(id, TerminalTable.NAME_LABEL, name)
 
     override suspend fun setSeen(id: String, turn: Long) = label(id, Seen.LABEL, turn.toString())
@@ -282,10 +354,12 @@ class CoreBackend(
     override suspend fun setPinned(id: String, pinned: Boolean) = label(id, TerminalTable.PINNED_LABEL, if (pinned) "1" else "")
 
     /** `terminal.label` for one label; an empty [value] removes it. The answer is the terminal, which goes into the table at once (the `labels` event follows). */
-    private suspend fun label(id: String, key: String, value: String) {
+    private suspend fun label(id: String, key: String, value: String) = label(id, mapOf(key to value))
+
+    private suspend fun label(id: String, labels: Map<String, String>) {
         val r = client().call("terminal.label", buildJsonObject {
             put("terminal", id)
-            put("labels", buildJsonObject { put(key, value) })
+            put("labels", buildJsonObject { labels.forEach { (k, v) -> put(k, v) } })
         })
         val o = r as? JsonObject
         val rec = if (o?.get("address") != null) o else o?.get("terminal") as? JsonObject

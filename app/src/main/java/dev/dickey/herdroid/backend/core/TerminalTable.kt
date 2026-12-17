@@ -6,6 +6,7 @@ import dev.dickey.herdroid.backend.BlockedKind
 import dev.dickey.herdroid.backend.Programs
 import dev.dickey.herdroid.backend.TitleText
 import dev.dickey.herdroid.backend.Seen
+import dev.dickey.herdroid.backend.Spaces
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.JsonObject
@@ -163,6 +164,7 @@ class TerminalTable {
                 pinned = t.labels[PINNED_LABEL]?.isNotEmpty() == true, pinSync = true,
                 parentId = t.parent?.takeIf { it.isNotBlank() },
                 program = t.foreground?.let { Programs.seeThrough(it.name, it.argv) }.orEmpty(),
+                spaceId = t.labels[Spaces.SPACE_LABEL].orEmpty(), tabId = t.labels[Spaces.TAB_LABEL].orEmpty(),
                 progress = if (state == AgentState.Working || state == AgentState.Blocked) s?.progress?.coerceIn(0, 100) else null,
             )
         }

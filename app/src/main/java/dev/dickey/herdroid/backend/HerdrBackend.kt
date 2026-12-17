@@ -1,6 +1,9 @@
 package dev.dickey.herdroid.backend
 
 import kotlinx.coroutines.flow.StateFlow
+import dev.dickey.herdroid.backend.core.DocRefused
+
+private val NO_LAYOUT = kotlinx.coroutines.flow.MutableStateFlow<SpaceLayout?>(null)
 
 /**
  * One live connection to one Herdr server, whichever kind. The connection manager makes a fresh instance for every connection
@@ -15,6 +18,12 @@ interface HerdrBackend {
 
     /** True once [agents] holds a real first snapshot. Until then an empty list means "not known", not "no agents". */
     val ready: StateFlow<Boolean> get() = kotlinx.coroutines.flow.MutableStateFlow(true)
+
+    /**
+     * The machine's spaces as read from its `herdr-app` document, kept current. Null where the server keeps none (the Herdr TUI), until the
+     * first read, and while the document cannot be read.
+     */
+    val layout: StateFlow<SpaceLayout?> get() = NO_LAYOUT
 
     /** Set once the handshake passed; null before. */
     val serverInfo: StateFlow<ServerInfo?>
@@ -86,6 +95,13 @@ interface HerdrBackend {
 
     /** Copies a file to the machine (SFTP) under [dir] and returns its absolute path there. Only SSH-backed machines can. */
     suspend fun upload(dir: String, name: String, input: java.io.InputStream, onProgress: (Long) -> Unit = {}): String = throw Unsupported("This machine cannot take files from the app")
+
+    /**
+     * Moves agent [id] and [alsoIds] (its helpers that have a pane of their own) into the space [spaceId] of this machine: the panes leave their
+     * tabs for a new tab of that space and the terminals' `herdr.space` / `herdr.tab` labels follow. Throws [DocRefused] when the layout cannot be
+     * edited safely, [Unsupported] where there are no spaces.
+     */
+    suspend fun moveToSpace(id: String, alsoIds: List<String>, spaceId: String): Unit = throw Unsupported("Moving between spaces is not available on this server")
 
     /** Takes a finished terminal off the server's list (herdr-core keeps a killed terminal as "finished" until then). */
     suspend fun remove(id: String): Unit = throw Unsupported("Removing is not available on this server")

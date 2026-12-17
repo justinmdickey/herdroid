@@ -56,6 +56,9 @@ data class Agent(
     val progress: Int? = null,
     /** The program's own id for its conversation, where the server tells (the Herdr TUI's `agent_session`): picks the transcript file exactly. Empty when unknown. */
     val sessionId: String = "",
+    /** herdr-core's `herdr.space` / `herdr.tab` labels: where the terminal was started or placed. Empty when it has none. Where it is really shown is [AgentRow.space]. */
+    val spaceId: String = "",
+    val tabId: String = "",
 ) {
     /** Which program this is, for its logo; null when unknown. */
     val programKind: AgentProgram? get() = AgentProgram.of(app, program, name)
@@ -79,8 +82,8 @@ data class AgentRef(val machineId: String, val agentId: String) {
     }
 }
 
-/** One row of the inbox: an agent and the name of the machine it runs on. */
-data class AgentRow(val agent: Agent, val machineName: String) {
+/** One row of the inbox: an agent, the name of the machine it runs on and the space it is shown in (null = none, or the server keeps no spaces). */
+data class AgentRow(val agent: Agent, val machineName: String, val space: SpacePlace? = null) {
     val ref: AgentRef get() = agent.ref
 }
 
@@ -125,6 +128,12 @@ data class ServerInfo(
  */
 enum class BackendKind(val label: String) { Auto("Auto"), Core("herdr-core"), Tui("Herdr TUI"), Both("herdr-core + TUI") }
 
+/**
+ * Where a new session goes. [spaceId] null = a new space, which [name] names (the backend makes its id); otherwise the existing space with that id.
+ * herdr-core only: the terminal starts with the `herdr.space` and `herdr.tab` labels and the machine's `herdr-app` document is written to match.
+ */
+data class SpaceTarget(val spaceId: String? = null, val name: String = "")
+
 /** What a new session runs. */
 sealed interface StartWhat {
     /** The machine's own shell. */
@@ -147,6 +156,8 @@ data class StartSpec(
     val path: String? = null,
     /** The absolute path of a [StartWhat.Program]'s executable, from the probe. Null = look it up by name. */
     val exe: String? = null,
+    /** Start it inside a space (herdr-core). Null = loose, as before. */
+    val space: SpaceTarget? = null,
 )
 
 /** A herdr-core template offered in the new-session screen. */

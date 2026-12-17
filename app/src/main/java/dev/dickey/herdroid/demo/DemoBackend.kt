@@ -12,7 +12,12 @@ import dev.dickey.herdroid.backend.StartSpec
 import dev.dickey.herdroid.backend.StartWhat
 import dev.dickey.herdroid.backend.StartTemplate
 import dev.dickey.herdroid.backend.HostProbe
+import dev.dickey.herdroid.backend.SpaceLayout
+import dev.dickey.herdroid.backend.core.SpacesDoc
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -26,6 +31,26 @@ class DemoBackend(private val machineId: String, private val nowMs: () -> Long =
     override val serverInfo: StateFlow<ServerInfo?> = MutableStateFlow(ServerInfo("demo", "demo"))
     override val latencyMs: StateFlow<Long?> = MutableStateFlow(12L)
     private val screens = HashMap<String, String>()
+
+    /** The demo machine's `herdr-app` document: the same shape and the same edits as a real core's, so the demo's spaces behave like real ones. */
+    private var doc = seedDoc()
+    private val _layout = MutableStateFlow<SpaceLayout?>(SpacesDoc.parse(doc))
+    override val layout: StateFlow<SpaceLayout?> = _layout.asStateFlow()
+
+    private fun seedDoc(): JsonObject {
+        fun space(id: String, name: String, folder: String, vararg terminals: String) = JsonObject(mapOf(
+            "id" to JsonPrimitive(id), "name" to JsonPrimitive(name), "folder" to JsonPrimitive(folder),
+            "tabs" to JsonArray(terminals.map { t -> SpacesDoc.newTab("tab-$id-$t", "", listOf(t)) { "pane-$it" } }),
+        ))
+        val spaces = if (machineId.endsWith("a")) listOf(
+            space("sp-billing", "billing-api", "~/work/billing", "t1"),
+            space("sp-app", "web-app", "~/work/app", "t3", "t4"),
+            space("sp-docs", "docs-site", "~/work/docs", "t2"),
+        ) else listOf(space("sp-infra", "infra", "~/infra", "t1"))
+        return JsonObject(mapOf("spaces" to JsonArray(spaces)))
+    }
+
+    private fun edit(f: (JsonObject) -> JsonObject) { doc = f(doc); _layout.value = SpacesDoc.parse(doc) }
 
     private fun seed(): List<Agent> = seedRaw().map { it.copy(seenSync = it.state != AgentState.None) }
 
@@ -109,6 +134,9 @@ class DemoBackend(private val machineId: String, private val nowMs: () -> Long =
             is StartWhat.Template -> w.name
         }
         _agents.update { it + Agent(machineId, id, label, "", "", spec.cwd.orEmpty(), if (spec.what == StartWhat.Shell) AgentState.None else AgentState.Working, sinceMs = nowMs()) }
+        spec.space?.let { t ->
+            edit { SpacesDoc.place(it, t.spaceId ?: SpacesDoc.newId("sp"), t.name, spec.cwd.orEmpty(), SpacesDoc.newId("tb"), id, SpacesDoc.newId("p")) }
+        }
         return id
     }
 
@@ -123,6 +151,9 @@ class DemoBackend(private val machineId: String, private val nowMs: () -> Long =
     override suspend fun vitals() = dev.dickey.herdroid.backend.Vitals(cpu = 23, mem = if (machineId == "demo-b") 91 else 54, disk = 62, load = 0.84)
 
     override suspend fun probeHost() = HostProbe("/home/demo", listOf("claude", "pi"))
+
+    override suspend fun moveToSpace(id: String, alsoIds: List<String>, spaceId: String) =
+        edit { SpacesDoc.move(it, listOf(id) + alsoIds, spaceId, SpacesDoc.newId("tb")) }
 
     override suspend fun kill(id: String) { _agents.update { l -> l.filterNot { it.id == id } } }
 }

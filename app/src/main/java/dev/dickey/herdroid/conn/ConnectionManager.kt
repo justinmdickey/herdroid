@@ -26,6 +26,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.stateIn
@@ -44,6 +46,8 @@ data class MachineStatus(
     /** Which Herdr the machine turned out to run (detected or chosen); null until first connected. */
     val kind: BackendKind? = null,
     val agents: List<Agent> = emptyList(),
+    /** The machine's spaces (herdr-core's `herdr-app` document); null where it keeps none or they cannot be read. Kept while reconnecting. */
+    val layout: dev.dickey.herdroid.backend.SpaceLayout? = null,
     /** True once the current connection's first snapshot has replaced [agents]; false from the moment a (re)connect starts. Until then a missing agent is not known to be gone. */
     val synced: Boolean = false,
     /** For [LinkState.NeedsTrust] and [LinkState.KeyChanged]: what the host showed. */
@@ -81,8 +85,16 @@ class ConnectionManager(
 
     /** Every agent on every machine, tagged with the machine name. Unsorted: [dev.dickey.herdroid.backend.AgentSort] orders it. */
     val rows: StateFlow<List<AgentRow>> = combine(machines, status, hidden, errorLines) { ms, st, gone, errs ->
-        ErrorLine.overlay(ms.flatMap { m -> st[m.id]?.agents.orEmpty().map { AgentRow(it, m.name) } }.filter { it.ref !in gone }, errs)
+        ErrorLine.overlay(ms.flatMap { m ->
+            val s = st[m.id]
+            val places = dev.dickey.herdroid.backend.Spaces.places(s?.layout, s?.agents.orEmpty())
+            s?.agents.orEmpty().map { AgentRow(it, m.name, places[it.id]) }
+        }.filter { it.ref !in gone }, errs)
     }.stateIn(scope, SharingStarted.Eagerly, emptyList())
+
+    /** Each machine's spaces by machine id (absent or null where it has none). */
+    val layouts: StateFlow<Map<String, dev.dickey.herdroid.backend.SpaceLayout?>> =
+        status.map { st -> st.mapValues { it.value.layout } }.distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, emptyMap())
 
     /** Takes a row off the list at once, before the server has said it is gone (End was confirmed). Undo with [restoreRow] if it refuses. */
     fun hideRow(ref: AgentRef) { _hidden.update { it + ref } }
@@ -248,6 +260,7 @@ class ConnectionManager(
                     // An empty list before the first snapshot means "not known yet": keep the last agents rather than blank the inbox.
                     launch(start = CoroutineStart.UNDISPATCHED) { b.agents.collect { a -> if (b.ready.value) set(m.id) { it.copy(agents = a, synced = true) } } }
                     launch(start = CoroutineStart.UNDISPATCHED) { b.ready.collect { r -> if (r) { val a = b.agents.value; set(m.id) { it.copy(agents = a, synced = true) } } } }
+                    launch(start = CoroutineStart.UNDISPATCHED) { b.layout.collect { l -> if (l != null) set(m.id) { it.copy(layout = l) } } }
                     launch(start = CoroutineStart.UNDISPATCHED) { b.latencyMs.collect { l -> set(m.id) { it.copy(latencyMs = l) } } }
                     // Actions (notification buttons, screens) may only use the backend once it holds a snapshot: before that its rows are stale.
                     launch(start = CoroutineStart.UNDISPATCHED) { combine(b.serverInfo, b.ready) { i, r -> i != null && r }.collect { ok -> if (ok) synchronized(live) { live[m.id] = b } } }

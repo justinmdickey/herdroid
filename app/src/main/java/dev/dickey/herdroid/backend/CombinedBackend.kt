@@ -7,6 +7,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -24,6 +25,11 @@ class CombinedBackend(private val core: HerdrBackend, private val tui: HerdrBack
 
     override val agents: StateFlow<List<Agent>> =
         combine(core.agents, tui.agents) { c, t -> tag(CORE, c) + tag(TUI, t) }.stateIn(scope, SharingStarted.Eagerly, emptyList())
+
+    /** Spaces live in herdr-core's document only; its terminal ids get the same prefix the agents have. */
+    override val layout: StateFlow<SpaceLayout?> =
+        core.layout.map { l -> l?.copy(spaces = l.spaces.map { s -> s.copy(tabs = s.tabs.map { t -> t.copy(terminals = t.terminals.map { CORE + it }) }) }) }
+            .stateIn(scope, SharingStarted.Eagerly, null)
 
     override val ready: StateFlow<Boolean> =
         combine(core.ready, tui.ready) { c, t -> c && t }.stateIn(scope, SharingStarted.Eagerly, false)
@@ -63,9 +69,14 @@ class CombinedBackend(private val core: HerdrBackend, private val tui: HerdrBack
     override suspend fun setSeen(id: String, turn: Long) = route(id).let { (b, i) -> b.setSeen(i, turn) }
     override suspend fun setPinned(id: String, pinned: Boolean) = route(id).let { (b, i) -> b.setPinned(i, pinned) }
 
-    /** New sessions go to the TUI (where the user sees them in Herdr itself); templates exist only in herdr-core. */
+    /** New sessions go to the TUI (where the user sees them in Herdr itself); templates and sessions in a space exist only in herdr-core. */
     override suspend fun startAgent(spec: StartSpec): String =
-        if (spec.what is StartWhat.Template) CORE + core.startAgent(spec) else TUI + tui.startAgent(spec)
+        if (spec.what is StartWhat.Template || spec.space != null) CORE + core.startAgent(spec) else TUI + tui.startAgent(spec)
+
+    override suspend fun moveToSpace(id: String, alsoIds: List<String>, spaceId: String) {
+        val (b, i) = route(id)
+        b.moveToSpace(i, alsoIds.map { route(it).second }, spaceId)
+    }
 
     override suspend fun templates() = core.templates()
 
