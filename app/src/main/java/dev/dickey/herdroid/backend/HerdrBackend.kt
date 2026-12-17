@@ -135,6 +135,12 @@ interface HerdrBackend {
     /** Pins or unpins the agent (herdr-core's `herdr.pinned` label). */
     suspend fun setPinned(id: String, pinned: Boolean): Unit = throw Unsupported("Pinning is not available on this server")
 
+    /**
+     * Whether a live terminal recovers as a shell after loss (herdr-core's `terminal.keep`). The Herdr TUI has no such setting.
+     * Throws [Unsupported] where the server cannot do it.
+     */
+    suspend fun setKeep(id: String, keep: Boolean): Unit = throw Unsupported("Keeping is not available on this server")
+
     /** Whether a live terminal attach works on this connection. */
     val canAttach: Boolean get() = false
 

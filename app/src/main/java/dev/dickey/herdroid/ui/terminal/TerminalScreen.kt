@@ -122,6 +122,8 @@ class TerminalCallbacks(
     val onAgentScreen: (() -> Unit)? = null,
     /** Opens the rename dialog. Null hides the item. */
     val onRename: (() -> Unit)? = null,
+    /** Changes "Keep after restart" ([dev.dickey.herdroid.backend.Agent.keep]); shows the current value with a check mark. Null hides the item. */
+    val onSetKeep: ((Boolean) -> Unit)? = null,
     /** Opens the end-session confirmation. Null hides the item. */
     val onEnd: (() -> Unit)? = null,
     val onJumpToBottom: () -> Unit = {},
@@ -154,6 +156,14 @@ fun TerminalContent(ui: TerminalUi, cb: TerminalCallbacks, pill: @Composable () 
                 androidx.compose.material3.DropdownMenu(menu, { menu = false }, containerColor = Raised) {
                     androidx.compose.material3.DropdownMenuItem(text = { Text("Text size", color = TextPrimary) }, onClick = { menu = false; sizeDialog = true })
                     cb.onRename?.let { rename -> androidx.compose.material3.DropdownMenuItem(text = { Text("Rename", color = TextPrimary) }, onClick = { menu = false; rename() }) }
+                    cb.onSetKeep?.let { setKeep ->
+                        val keep = ui.agent?.keep == true
+                        androidx.compose.material3.DropdownMenuItem(
+                            text = { Text("Keep after restart", color = TextPrimary) },
+                            trailingIcon = { if (keep) androidx.compose.material3.Icon(HerdroidIcons.Check, null, tint = AccentText) },
+                            onClick = { menu = false; setKeep(!keep) },
+                        )
+                    }
                     if (ui.canCopy) androidx.compose.material3.DropdownMenuItem(text = { Text("Copy selection", color = TextPrimary) }, onClick = { menu = false; cb.onCopy() })
                     cb.onAgentScreen?.let { open -> androidx.compose.material3.DropdownMenuItem(text = { Text("Chat", color = TextPrimary) }, onClick = { menu = false; open() }) }
                     if (ui.canSwitch) androidx.compose.material3.DropdownMenuItem(

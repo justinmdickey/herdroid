@@ -189,6 +189,7 @@ fun AgentRoute(ref: AgentRef, onBack: () -> Unit, onTerminal: () -> Unit = {}, o
             onInterrupt = { act({ actions.interrupt() }) },
             onRename = { stage = SessionStage.Rename },
             onMarkUnread = { row?.agent?.let(Seen::unreadTarget)?.let { t -> act({ actions.setSeen(t) }) } },
+            onSetKeep = { v -> act({ actions.setKeep(v) }) },
             onEnd = { stage = SessionStage.End },
             onSearch = { searching = true },
             search = SearchCallbacks(onWords = { finder?.words = it; c.searchWords[ref] = it }, onPrevious = { finder?.previous() }, onNext = { finder?.next() }, onClose = { searching = false }),

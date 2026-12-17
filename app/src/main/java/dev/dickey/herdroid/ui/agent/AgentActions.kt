@@ -87,6 +87,9 @@ class AgentActions(private val backend: () -> HerdrBackend?, internal val agentI
 
     suspend fun setPinned(pinned: Boolean): ActionResult = run { b -> b.setPinned(agentId, pinned); ActionResult(true) }
 
+    /** Keeps the terminal after loss: it comes back as a shell after a crash or a restart (herdr-core only). */
+    suspend fun setKeep(keep: Boolean): ActionResult = run { b -> b.setKeep(agentId, keep); ActionResult(true) }
+
     suspend fun rename(name: String): ActionResult {
         val n = name.trim()
         if (n.isEmpty()) return ActionResult(false, "Type a name.")

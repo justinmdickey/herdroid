@@ -132,6 +132,8 @@ class AgentCallbacks(
     val onInterrupt: () -> Unit = {},
     val onRename: () -> Unit = {},
     val onMarkUnread: () -> Unit = {},
+    /** Changes "Keep after restart" ([Agent.keep]). The entry shows only for a core terminal that is still live. */
+    val onSetKeep: ((Boolean) -> Unit)? = null,
     val onEnd: () -> Unit = {},
     val onLiveTerminal: () -> Unit = {},
     /** Open the agent's space. */
@@ -188,6 +190,13 @@ fun AgentContent(ui: AgentUi, cb: AgentCallbacks, pill: @Composable () -> Unit =
                     if (row != null && Seen.unreadTarget(row.agent) != null) DropdownMenuItem(text = { Text("Mark unread") }, enabled = ui.connected, onClick = { menu = false; cb.onMarkUnread() })
                     if (ui.canMove) DropdownMenuItem(text = { Text("Move to space…") }, enabled = ui.connected, onClick = { menu = false; cb.onMove() })
                     DropdownMenuItem(text = { Text("Rename") }, enabled = ui.connected && row != null, onClick = { menu = false; cb.onRename() })
+                    // herdr-core only, and only while the terminal runs: a finished one is final anyway.
+                    if (cb.onSetKeep != null && row != null && row.agent.keepSync && row.agent.live) DropdownMenuItem(
+                        text = { Text("Keep after restart") },
+                        enabled = ui.connected,
+                        trailingIcon = { if (row.agent.keep) Icon(HerdroidIcons.Check, null, tint = AccentText) },
+                        onClick = { menu = false; cb.onSetKeep(!row.agent.keep) },
+                    )
                     DropdownMenuItem(text = { Text(endLabel(row?.agent?.live == false), color = Error) }, enabled = ui.connected && row != null, onClick = { menu = false; cb.onEnd() })
                 }
             }

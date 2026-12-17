@@ -11,6 +11,7 @@ import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
@@ -70,6 +71,10 @@ class TerminalTable {
                     reported = (data["reported"] as? JsonPrimitive)?.contentOrNull?.toBooleanStrictOrNull() ?: t.reported,
                     statusMs = (data["status_ms"] as? JsonPrimitive)?.longOrNull ?: t.statusMs,
                 )
+            } }
+            "keep" -> id?.let { a -> map[a]?.let { t ->
+                // The event carries only the new value.
+                (data["keep"] as? JsonPrimitive)?.booleanOrNull?.let { map[a] = t.copy(keep = it) }
             } }
             "turn" -> id?.let { a -> map[a]?.let { t -> (data["turn"] as? JsonPrimitive)?.longOrNull?.let { map[a] = t.copy(turn = it) } } }
             "title" -> id?.let { a -> map[a]?.let { t -> (data["title"] as? JsonPrimitive)?.contentOrNull?.let { map[a] = t.copy(title = it) } } }
@@ -162,6 +167,7 @@ class TerminalTable {
                 seen = seen,
                 seenSync = state != AgentState.None,
                 pinned = t.labels[PINNED_LABEL]?.isNotEmpty() == true, pinSync = true,
+                keep = t.keep, keepSync = true,
                 parentId = t.parent?.takeIf { it.isNotBlank() },
                 program = t.foreground?.let { Programs.seeThrough(it.name, it.argv) }.orEmpty(),
                 spaceId = t.labels[Spaces.SPACE_LABEL].orEmpty(), tabId = t.labels[Spaces.TAB_LABEL].orEmpty(),

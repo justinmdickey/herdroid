@@ -363,6 +363,16 @@ class CoreBackend(
 
     override suspend fun setPinned(id: String, pinned: Boolean) = label(id, TerminalTable.PINNED_LABEL, if (pinned) "1" else "")
 
+    /** `terminal.keep`: the terminal comes back as a shell after a crash or a restart. The answer is the terminal, which goes into the table at once (a `keep` event follows). */
+    override suspend fun setKeep(id: String, keep: Boolean) {
+        val r = client().call("terminal.keep", buildJsonObject {
+            put("terminal", id); put("keep", keep)
+        })
+        val o = r as? JsonObject
+        val rec = if (o?.get("address") != null) o else o?.get("terminal") as? JsonObject
+        if (rec != null && table.put(rec)) publish()
+    }
+
     /** `terminal.label` for one label; an empty [value] removes it. The answer is the terminal, which goes into the table at once (the `labels` event follows). */
     private suspend fun label(id: String, key: String, value: String) = label(id, mapOf(key to value))
 

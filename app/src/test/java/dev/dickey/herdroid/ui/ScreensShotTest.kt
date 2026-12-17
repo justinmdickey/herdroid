@@ -14,6 +14,10 @@ import dev.dickey.herdroid.ui.theme.Background
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.background
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onRoot
+import androidx.compose.runtime.Composable
+import com.github.takahirom.roborazzi.captureRoboImage
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performTouchInput
@@ -336,6 +340,100 @@ class ScreensShotTest {
         onNodeWithContentDescription("More").performClick()
         onNodeWithText("End session").performClick(); assertEquals(1, ended)
     } }
+
+    /** A core terminal of the kind "Keep after restart" is about: [keep] the server's current value, [keepSync] the server can do it. */
+    private fun keepRow(keep: Boolean, live: Boolean = true, keepSync: Boolean = true) =
+        AgentRow(Agent("m", "t9", "build", "Watch the build", "claude-code", "~/w", AgentState.Working, sinceMs = now - 60_000, keep = keep, keepSync = keepSync, live = live), "Laptop")
+
+    /** Like [Shots.shot], but [clicks] runs once on the composed screen before the captures: for an open menu. */
+    private fun ComposeRule.shotOpened(name: String, clicks: ComposeRule.() -> Unit, content: @Composable (() -> Unit)) {
+        dev.dickey.herdroid.ui.theme.ThemeState.set(ThemeMode.Dark)
+        dev.dickey.herdroid.ui.theme.AccentState.set(dev.dickey.herdroid.ui.theme.AccentColor.DEFAULT)
+        setContent { dev.dickey.herdroid.ui.theme.HerdroidTheme { dev.dickey.herdroid.ui.logo.WithoutLogoMotion { Box(Modifier.fillMaxSize().background(Background)) { content() } } } }
+        waitForIdle()
+        clicks()
+        waitForIdle(); mainClock.advanceTimeBy(500); waitForIdle()   // let the tap's ripple finish: a mid-ripple capture is not reproducible
+        for (dark in listOf(true, false)) {
+            dev.dickey.herdroid.ui.theme.ThemeState.set(if (dark) ThemeMode.Dark else ThemeMode.Light)
+            waitForIdle(); mainClock.advanceTimeBy(1000); waitForIdle()
+            // An open popup makes the icon behind it land a pixel off between runs; a small shift is allowed here and only here.
+            onRoot().captureRoboImage(
+                "${Shots.DIR}/$name-${if (dark) "dark" else "light"}.png",
+                roborazziOptions = com.github.takahirom.roborazzi.RoborazziOptions(
+                    compareOptions = com.github.takahirom.roborazzi.RoborazziOptions.CompareOptions(imageComparator = com.dropbox.differ.SimpleImageComparator(32f, 2, 2)),
+                ),
+            )
+        }
+        dev.dickey.herdroid.ui.theme.ThemeState.set(ThemeMode.Dark)
+    }
+
+    @Test fun agentMenuKeepAfterRestartShowsTheValueAndTogglesIt() = with(rule) {
+        var asked: Boolean? = null
+        shotOpened("agent-menu-keep", { onNodeWithContentDescription("More").performClick() }) {
+            AgentContent(AgentUi(keepRow(keep = true), "x", connected = true, draft = "", nowMs = now), AgentCallbacks(onSetKeep = { asked = it }))
+        }
+        onNodeWithText("Keep after restart").performClick()
+        assertEquals(false, asked)   // the entry sends the other value of what the server has
+        Unit
+    }
+
+    @Test fun agentMenuKeepAfterRestartSendsTheOtherValue() = with(rule) {
+        var asked: Boolean? = null
+        setContent { dev.dickey.herdroid.ui.theme.HerdroidTheme { AgentContent(AgentUi(keepRow(keep = false), "x", connected = true, draft = "", nowMs = now), AgentCallbacks(onSetKeep = { asked = it })) } }
+        onNodeWithContentDescription("More").performClick()
+        onNodeWithText("Keep after restart").performClick()
+        assertEquals(true, asked)
+        Unit
+    }
+
+    @Test fun agentMenuHidesKeepForTheTui() = with(rule) {
+        setContent { dev.dickey.herdroid.ui.theme.HerdroidTheme { AgentContent(AgentUi(keepRow(true, keepSync = false), "x", connected = true, draft = "", nowMs = now), AgentCallbacks(onSetKeep = {})) } }
+        onNodeWithContentDescription("More").performClick()
+        onAllNodesWithText("Keep after restart").assertCountEquals(0)
+        Unit
+    }
+
+    @Test fun agentMenuHidesKeepForAFinishedTerminal() = with(rule) {
+        setContent { dev.dickey.herdroid.ui.theme.HerdroidTheme { AgentContent(AgentUi(keepRow(true, live = false), "x", connected = true, draft = "", nowMs = now), AgentCallbacks(onSetKeep = {})) } }
+        onNodeWithContentDescription("More").performClick()
+        onAllNodesWithText("Keep after restart").assertCountEquals(0)
+        Unit
+    }
+
+    @Test fun terminalMenuKeepAfterRestartShowsTheValueAndTogglesIt() = with(rule) {
+        var asked: Boolean? = null
+        val ui = dev.dickey.herdroid.ui.terminal.TerminalUi("build", "Laptop", dev.dickey.herdroid.ui.terminal.TermState.Live, agent = keepRow(keep = true).agent)
+        shotOpened("terminal-menu-keep", { onNodeWithContentDescription("More").performClick() }) {
+            dev.dickey.herdroid.ui.terminal.TerminalContent(ui, dev.dickey.herdroid.ui.terminal.TerminalCallbacks(onSetKeep = { asked = it })) { }
+        }
+        onNodeWithText("Keep after restart").performClick()
+        assertEquals(false, asked)
+    }
+
+    @Test fun otherTerminalsOfferToClearTheFinishedOnes() = with(rule) {
+        var asked: List<AgentRef>? = null
+        val rows = listOf(quiet("t8", "bash", "Laptop"), quiet("t9", "make", "Laptop", live = false), quiet("t10", "vim", "Laptop", live = false))
+        shot("agents-clear-finished") { AgentsContent(InboxView.of(rows, hasMachines = true, showFinished = true), 0, now, onOpen = {}, onAddMachine = {}, onDemo = {}, onClearFinished = { asked = it }) }
+        onNodeWithText("Clear finished").performClick()
+        assertEquals(listOf(rows[1].ref, rows[2].ref), asked)
+    }
+
+    @Test fun clearFinishedHidesWhenNoTerminalIsFinished() = with(rule) {
+        setContent { dev.dickey.herdroid.ui.theme.HerdroidTheme { AgentsContent(InboxView.of(listOf(quiet("t8", "bash", "Laptop")), true, true), 0, now, onOpen = {}, onAddMachine = {}, onDemo = {}, onClearFinished = {}) } }
+        onAllNodesWithText("Clear finished").assertCountEquals(0)
+        Unit
+    }
+
+    @Test fun clearFinishedAsksWithTheNumberAndRemovesThose() = with(rule) {
+        val refs = listOf(AgentRef("m", "t9"), AgentRef("m", "t10"))
+        var ask by androidx.compose.runtime.mutableStateOf(refs)
+        var cleared: List<AgentRef>? = null
+        shot("clear-finished-ask") { if (ask.isNotEmpty()) dev.dickey.herdroid.ui.agents.ClearFinishedDialog(ask, onClear = { cleared = it }, onDismiss = { ask = emptyList() }) }
+        onNodeWithText("Remove").performClick()
+        assertEquals(refs, cleared)
+        onAllNodesWithText("Remove").assertCountEquals(0)
+        Unit
+    }
 
     @Test fun listLongPressAsksForTheMenu() { with(rule) {
         var asked: AgentRef? = null

@@ -44,6 +44,10 @@ data class Agent(
     val pinned: Boolean = false,
     /** The server keeps a shared `herdr.pinned` label for this terminal (herdr-core), so Pin and Unpin are offered. */
     val pinSync: Boolean = false,
+    /** The terminal is kept: it recovers as a shell after a crash or a restart (herdr-core `keep`). */
+    val keep: Boolean = false,
+    /** The server can keep this terminal (herdr-core only), so "Keep after restart" is offered. */
+    val keepSync: Boolean = false,
     /**
      * The terminal that started this one (herdr-core `Terminal.parent`, "set once at start"): its helper, nested under it in the list.
      * Null for a top-level terminal and on the Herdr TUI, which has no such link.
