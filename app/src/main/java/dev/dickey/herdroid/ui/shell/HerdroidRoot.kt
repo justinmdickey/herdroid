@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.sp
 import dev.dickey.herdroid.AppContainer
 import dev.dickey.herdroid.LocalContainer
 import dev.dickey.herdroid.backend.AgentRef
+import dev.dickey.herdroid.backend.SpaceRef
 import dev.dickey.herdroid.backend.AgentSort
 import dev.dickey.herdroid.backend.InboxView
 import dev.dickey.herdroid.ui.agents.LastLine
@@ -89,7 +90,7 @@ private const val MAX_READINGS = 16
 private const val MAX_GIT_FOLDERS = 12
 
 private enum class Tab(val label: String, val icon: ImageVector) {
-    Agents("Agents", HerdroidIcons.Agents), Machines("Machines", HerdroidIcons.Machines), Settings("Settings", HerdroidIcons.Settings)
+    Spaces("Spaces", HerdroidIcons.Spaces), Agents("Agents", HerdroidIcons.Agents), Machines("Machines", HerdroidIcons.Machines), Settings("Settings", HerdroidIcons.Settings)
 }
 
 /** Flat navigation: three tabs, and pushed screens (an agent, a machine form, the SSH key) over them. */
@@ -113,10 +114,14 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
     // Back in the app (after installing a key on a machine, say): try the machines that refused the sign-in once more.
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(lifecycle) { lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) { c.connections.retryAuthFailed(); c.connections.nudge(); c.connections.probeConnected() } }
-    var tab by rememberSaveable { mutableStateOf(Tab.Agents) }
+    var tab by rememberSaveable { mutableStateOf(Tab.Spaces) }
     // Pushed screen, saved as text: "agent:<ref>", "machine:<id>", "machine:new", "key". Null = a tab.
     var pushed by rememberSaveable { mutableStateOf<String?>(null) }
     var launcher by rememberSaveable { mutableStateOf(false) }   // the New session sheet over the list
+    // The space the New session sheet starts in ("<machine>|<space>"), or null for none. And the space screen an agent was opened from, so Back returns to it.
+    var launcherSpace by rememberSaveable { mutableStateOf<String?>(null) }
+    var underSpace by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(pushed) { if (pushed == null) underSpace?.let { pushed = it; underSpace = null } }
     var settingsSub by remember { mutableStateOf(false) }
     // The terminal opened by "New session": Back from it returns to the list.
     var liveFromNew by rememberSaveable { mutableStateOf<String?>(null) }
@@ -128,7 +133,7 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
             // After a cold start the link may not be up yet: give it a moment before deciding there is no live terminal.
             val canAttach = if (remembered == dev.dickey.herdroid.data.SessionView.Terminal) c.connections.awaitBackend(deepLink.machineId, 5_000)?.canAttach == true else true
             val view = dev.dickey.herdroid.data.ViewRoute.pick(remembered, canAttach, dev.dickey.herdroid.data.SessionView.Agent)
-            tab = Tab.Agents
+            tab = Tab.Agents; underSpace = null
             liveFromNew = if (view == dev.dickey.herdroid.data.SessionView.Terminal) ref else null
             pushed = dev.dickey.herdroid.data.ViewRoute.route(view, ref)
             onDeepLinkHandled()
@@ -162,6 +167,18 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
 
     // The session on screen ended: back to the list, saying so.
     val endedToList = { m: String -> pushed = null; liveFromNew = null; dev.dickey.herdroid.ui.agent.sayOnList(context, m) }
+    // The New session sheet: over a tab, and over a space screen.
+    val launcherSheet: @Composable () -> Unit = {
+        if (launcher) dev.dickey.herdroid.ui.newsession.NewSessionSheet(onDismiss = { launcher = false; launcherSpace = null }) {
+            NewSessionRoute(initialMachineId = null, initialSpace = launcherSpace?.let { SpaceRef.decode(it) }, creating = launcherSpace == "new", onBack = { launcher = false; launcherSpace = null }, onStarted = { r, program ->
+                launcher = false; launcherSpace = null
+                // A program with a chat view opens in it; the rest in the live terminal (as before).
+                val view = dev.dickey.herdroid.data.ViewRoute.firstView(program?.let { AgentProgram.fromName(it) })
+                if (pushed?.startsWith("space:") == true) underSpace = pushed
+                liveFromNew = r.encode(); pushed = dev.dickey.herdroid.data.ViewRoute.route(view, r.encode())
+            })
+        }
+    }
     val p = pushed
     if (p != null) {
         when {
@@ -185,7 +202,7 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
                                     focusComposer = hop.focusComposer && hop.current == pr, onEnded = {}, onNext = { n -> if (!goTo(n)) openAgent(n) },
                                     inPager = true, keepKeyboard = hop.keepKeyboard,
                                 ) }
-                            } else AgentRoute(pr, onBack = { back(pr) }, onHop = { n -> if (!goTo(n)) openAgent(n) }, onTerminal = { pushed = "terminal:" + pr.encode() }, onEnded = {})
+                            } else AgentRoute(pr, onBack = { back(pr) }, onSpace = { s -> underSpace = null; liveFromNew = null; pushed = "space:" + s.encode() }, onHop = { n -> if (!goTo(n)) openAgent(n) }, onTerminal = { pushed = "terminal:" + pr.encode() }, onEnded = {})
                         },
                     )
                 }
@@ -193,9 +210,16 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
             p.startsWith("machine:") -> KeptForm(formState, p) {
                 MachineEditScreen(p.removePrefix("machine:").takeIf { it != "new" }, onBack = { formState.removeState(p); pushed = null }, onShowKey = { formRoute = p; pushed = "key" })
             }
+            p.startsWith("space:") -> SpaceRef.decode(p.removePrefix("space:"))?.let { sr ->
+                dev.dickey.herdroid.ui.spaces.SpaceRoute(
+                    sr, onBack = { pushed = null }, onOpen = { r -> underSpace = p; openAgent(r) },
+                    onNewSession = { launcherSpace = it.encode(); launcher = true },
+                )
+            } ?: run { pushed = null }
             p == "diagnostics" -> dev.dickey.herdroid.ui.settings.DiagnosticsRoute { pushed = null }
             p == "key" -> KeyScreen { pushed = formRoute; formRoute = null }
         }
+        launcherSheet()
         return
     }
 
@@ -237,6 +261,8 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
         }
     }
     val shownRows = InferredStatus.overlay(rows, readings)
+    val layouts by c.connections.layouts.collectAsState()
+    val board = remember(shownRows, layouts, machines, showAll) { dev.dickey.herdroid.ui.spaces.SpaceBoard.of(shownRows, layouts, machines, showAll) }
     val view = InboxView.of(filter.apply(shownRows), hasMachines = machines.isNotEmpty(), showFinished = showAll, mode = sortMode)
     // The last screen line of the quiet terminals (the few the list shows), refreshed while the Agents tab is up.
     val previews = remember { mutableStateMapOf<String, String>() }
@@ -252,10 +278,11 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
     }
     // Git branch and changes per project folder: one call per distinct folder of the rows on screen, every 30 s while the list is up.
     val git by c.git.infos.collectAsState()
-    val gitDirs = ((view as? InboxView.Items)?.let { it.reporting + it.other }.orEmpty()).filter { it.agent.live && it.agent.cwd.isNotBlank() }
+    val gitDirs = if (tab == Tab.Spaces) board.groups.filter { it.id != null && it.dir.isNotBlank() }.map { it.machineId to it.dir }.distinct().take(MAX_GIT_FOLDERS)
+    else ((view as? InboxView.Items)?.let { it.reporting + it.other }.orEmpty()).filter { it.agent.live && it.agent.cwd.isNotBlank() }
         .map { it.agent.machineId to it.agent.cwd }.distinct().take(MAX_GIT_FOLDERS)
     LaunchedEffect(gitDirs, tab) {
-        while (tab == Tab.Agents && gitDirs.isNotEmpty()) {
+        while ((tab == Tab.Agents || tab == Tab.Spaces) && gitDirs.isNotEmpty()) {
             for ((m, d) in gitDirs) c.git.refresh(m, d, maxAgeMs = 25_000)
             delay(30_000)
         }
@@ -333,6 +360,15 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (tab) {
+                Tab.Spaces -> dev.dickey.herdroid.ui.spaces.SpacesContent(
+                    groups = board.groups, hasMachines = machines.isNotEmpty(), git = git,
+                    onOpenSpace = { pushed = "space:" + it.encode() },
+                    onOpenAgent = { r -> underSpace = null; openAgent(r) },
+                    onNewSpace = { launcherSpace = "new"; launcher = true },
+                    onAddMachine = { tab = Tab.Machines; pushed = "machine:new" },
+                    onDemo = { scope.launch { addDemo(c) } },
+                    onRefresh = { scope.launch { c.connections.retryNow() } },
+                )
                 Tab.Agents -> AgentsContent(
                     view = view, needsYou = AgentSort.needsYou(shownRows), nowMs = now, previews = previews,
                     filter = filter, canFilter = rows.isNotEmpty(), machines = machines.map { MachineChip(it.id, it.name) },
@@ -343,7 +379,7 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
                     onOpen = openAgent,
                     onAddMachine = { tab = Tab.Machines; pushed = "machine:new" },
                     onDemo = { scope.launch { addDemo(c) } },
-                    onNewSession = { launcher = true },
+                    onNewSession = { launcherSpace = null; launcher = true },
                     onRefresh = { scope.launch { c.connections.retryNow() } },
                     marked = exited, markNonce = exitNonce,
                     onMore = { menuFor = it.ref.encode(); stage = null },
@@ -386,7 +422,7 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
                 Tab.Settings -> SettingsRoute(onShowKey = { pushed = "key" }, onDiagnostics = { pushed = "diagnostics" }, onSubPage = { settingsSub = it })
             }
             if (tab == Tab.Agents) dev.dickey.herdroid.ui.agent.NextPill(c.next, onHop = openAgent, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 76.dp))
-            if (tab == Tab.Agents && view is InboxView.Items) NewSessionFab(Modifier.align(Alignment.BottomEnd).padding(16.dp)) { launcher = true }
+            if (tab == Tab.Agents && view is InboxView.Items) NewSessionFab(Modifier.align(Alignment.BottomEnd).padding(16.dp)) { launcherSpace = null; launcher = true }
             val fabUp by androidx.compose.animation.core.animateDpAsState(if (tab == Tab.Agents && view is InboxView.Items) 88.dp else 12.dp, label = "snackbarLift")
             androidx.compose.material3.SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = fabUp)) { d ->
                 androidx.compose.material3.Snackbar(
@@ -400,14 +436,7 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
         if (!(tab == Tab.Settings && settingsSub)) BottomBar(tab, needsYou = AgentSort.needsYou(shownRows)) { tab = it; exited = null }
     }
 
-    if (launcher) dev.dickey.herdroid.ui.newsession.NewSessionSheet(onDismiss = { launcher = false }) {
-        NewSessionRoute(initialMachineId = null, onBack = { launcher = false }, onStarted = { r, program ->
-            launcher = false
-            // A program with a chat view opens in it; the rest in the live terminal (as before).
-            val view = dev.dickey.herdroid.data.ViewRoute.firstView(program?.let { AgentProgram.fromName(it) })
-            liveFromNew = r.encode(); pushed = dev.dickey.herdroid.data.ViewRoute.route(view, r.encode())
-        })
-    }
+    launcherSheet()
     trust?.let { m ->
         TrustDialog(m.host, status[m.id]?.fingerprint.orEmpty(),
             onTrust = { val key = status[m.id]?.offeredHostKey.orEmpty(); trust = null; if (key.isNotBlank()) scope.launch { c.machines.trust(m.id, key) } },

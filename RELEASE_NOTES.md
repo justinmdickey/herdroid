@@ -1,5 +1,12 @@
 # Release notes
 
+## Unreleased
+
+- A new Spaces tab shows your Herdr spaces as cards with their agents inside.
+- Open a space to see its agents, or start a session in it.
+- Create a new space from the plus on the Spaces tab.
+- Move an agent to another space on the same machine.
+
 ## 0.25.0
 
 - A new "What's new" row under Check for updates lists what changed in each release.

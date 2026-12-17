@@ -6,6 +6,7 @@ Herdroid is an independent client. It is not affiliated with or endorsed by the 
 
 ## What it does
 
+- **Spaces**: your Herdr spaces as cards, one per project, each listing its agents (machine, then space, then agent). Open a space to see its agents and helpers, start a session in it, create a new space, or move an agent to another space of the same machine. Needs herdr-core; the Herdr TUI has no spaces, so its agents sit under "No space". Moving or adding to a space edits the same shared layout the desktop app uses (version-checked, other fields left alone).
 - **Agents**: one inbox across all your machines. Blocked agents come first (needs approval, has a question, needs sign-in), then errors, done, working, idle.
 - **Agent**: the agent's screen text, a reply box (drafts are kept per agent, even if the app is killed), quick keys (1, 2, 3, Enter, Esc, Ctrl+C, arrows), and Approve / Deny when an agent asks for permission. Sending into a blocked agent needs a second, explicit tap.
 - **Terminal**: a full-screen live view of the agent (button on the Agent screen): real-time output, typing with an extra-keys row (Esc, Tab, Ctrl, arrows, 1/2/3, Enter), the terminal is resized to the phone's columns and rows, scrollback, text selection and copy, pinch or A-/A+ for the font size. herdr-core servers use its `terminal.attach` stream; Herdr TUI servers run `herdr agent attach` on an SSH pseudo-terminal. The emulator is ConnectBot's termlib (Apache-2.0, libvterm MIT).

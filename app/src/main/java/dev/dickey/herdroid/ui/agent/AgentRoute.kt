@@ -36,7 +36,7 @@ const val SCREEN_HISTORY_LINES = 400
 
 /** The live Agent screen: reads the agent and its screen from the connection, keeps the draft, runs the actions. */
 @Composable
-fun AgentRoute(ref: AgentRef, onBack: () -> Unit, onTerminal: () -> Unit = {}, onEnded: (String) -> Unit = {}, onHop: (AgentRef) -> Unit = {}) {
+fun AgentRoute(ref: AgentRef, onBack: () -> Unit, onTerminal: () -> Unit = {}, onEnded: (String) -> Unit = {}, onHop: (AgentRef) -> Unit = {}, onSpace: (dev.dickey.herdroid.backend.SpaceRef) -> Unit = {}) {
     val c = LocalContainer.current
     LeaveWhenSessionEnds(ref, onEnded)
     dev.dickey.herdroid.ui.components.HideKeyboardOnLeave()
@@ -48,6 +48,7 @@ fun AgentRoute(ref: AgentRef, onBack: () -> Unit, onTerminal: () -> Unit = {}, o
     val actions = remember(ref) { AgentActions({ c.connections.backend(ref.machineId) }, ref.agentId) }
     MarkSeenWhileShown(ref)
 
+    var moving by remember(ref) { mutableStateOf(false) }
     var screen by remember(ref) { mutableStateOf("") }
     var notice by remember(ref) { mutableStateOf<String?>(null) }
     var needsForce by remember(ref) { mutableStateOf(false) }
@@ -110,15 +111,19 @@ fun AgentRoute(ref: AgentRef, onBack: () -> Unit, onTerminal: () -> Unit = {}, o
             onOpen = { viewing = it },
         )
     }
+    if (moving) dev.dickey.herdroid.ui.spaces.MoveToSpace(ref) { moving = false }
     viewing?.let { v -> CompositionLocalProvider(LocalChatImages provides imageHost) { ImageViewer(v, onDismiss = { viewing = null }) } }
     CompositionLocalProvider(LocalChatImages provides imageHost) { AgentContent(
         AgentUi(
             row, screen, connected, reply.draft, if (reply.sending) "Sending…" else reply.notice ?: notice, (reply.needsForce || needsForce) && !reply.sending, now, reply.sending, canTerminal = canTerminal,
             chat = if (chatEnabled && chat.status == ChatStatus.Ready && (chat.items.isNotEmpty() || chat.newConversation)) chat.items else null, showChat = chatShown, chatDegraded = chatEnabled && chat.degraded,
+            canMove = row?.space != null && c.connections.layouts.value[ref.machineId] != null,
         ),
         AgentCallbacks(
             onBack = onBack,
             onLiveTerminal = onTerminal,
+            onMove = { moving = true },
+            onSpace = { row?.space?.let { onSpace(dev.dickey.herdroid.backend.SpaceRef(ref.machineId, it.spaceId)) } },
             onToggleChat = { val next = !chatShown; showChat = next; scope.launch { c.settings.setChatChoice(programKey, next) } },
             onDraft = { reply.onDraft(it); if (notice != null) { notice = null; needsForce = false } },
             onSend = { reply.send(false) },

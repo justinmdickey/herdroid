@@ -209,7 +209,7 @@ fun PullRefresh(onRefresh: (() -> Unit)?, content: @Composable () -> Unit) {
 }
 
 /** One row of the list and, when it is unfolded, its helpers below it, each one step further in. */
-private fun androidx.compose.foundation.lazy.LazyListScope.agentItems(
+internal fun androidx.compose.foundation.lazy.LazyListScope.agentItems(
     r: AgentRow, depth: Int, view: InboxView.Items, open: Set<String>, toggle: (String) -> Unit, nowMs: Long,
     previews: Map<String, String>, onMore: ((AgentRow) -> Unit)?, onOpen: (AgentRef) -> Unit, onSwipeEnd: ((AgentRow) -> Unit)?,
     git: Map<String, GitInfo>, actions: RowActions?, showMachine: Boolean = true, mark: RowMark, order: MutableList<String>,
@@ -355,7 +355,9 @@ fun AgentCard(row: AgentRow, nowMs: Long, onLongClick: (() -> Unit)? = null, dep
                     Text(
                         androidx.compose.ui.text.buildAnnotatedString {
                             withStyle(androidx.compose.ui.text.SpanStyle(color = color, fontWeight = FontWeight.Medium)) { append(Format.stateLabel(a)) }
-                            if (showMachine) withStyle(androidx.compose.ui.text.SpanStyle(color = TextSecondary)) { append(" · " + row.machineName) }
+                            // The space it lives in, else the machine: one place name, not both.
+                            val where = row.space?.name ?: if (showMachine) row.machineName else null
+                            if (where != null) withStyle(androidx.compose.ui.text.SpanStyle(color = TextSecondary)) { append(" · " + where) }
                         },
                         fontSize = 13.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                     )

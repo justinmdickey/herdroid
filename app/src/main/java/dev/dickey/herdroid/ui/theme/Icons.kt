@@ -33,6 +33,12 @@ object HerdroidIcons {
     /** Four corners pointing out: open the reply in a full-height editor. */
     val Expand = line("M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5")
     /** Two stacked servers: the Machines tab. */
+    /** A folder: one space. */
+    val Folder = line("M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z")
+    /** Two stacked tiles: the Spaces tab. */
+    val Spaces = line("M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z")
+    /** An arrow out of a box: move to another space. */
+    val Move = line("M5 12h14M13 6l6 6-6 6")
     val Machines = line("M4 4h16v6H4zM4 14h16v6H4zM8 7h.01M8 17h.01", strokeWidth = 2f)
     val Settings = line(
         "M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z" +

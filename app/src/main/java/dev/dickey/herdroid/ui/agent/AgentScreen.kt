@@ -1,6 +1,10 @@
 package dev.dickey.herdroid.ui.agent
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -87,6 +91,8 @@ data class AgentUi(
     /** A transcript was found but its format was not understood: say so once, show the screen. */
     val chatDegraded: Boolean = false,
     val zone: java.time.ZoneId = java.time.ZoneId.systemDefault(),
+    /** The agent is in a space of a machine that keeps spaces: "Move to space" is offered. */
+    val canMove: Boolean = false,
 )
 
 class AgentCallbacks(
@@ -103,6 +109,9 @@ class AgentCallbacks(
     val onMarkUnread: () -> Unit = {},
     val onEnd: () -> Unit = {},
     val onLiveTerminal: () -> Unit = {},
+    /** Open the agent's space. */
+    val onSpace: () -> Unit = {},
+    val onMove: () -> Unit = {},
     /** Switch between the chat and the screen text. */
     val onToggleChat: () -> Unit = {},
     /** Open the reply in the full-height editor. */
@@ -123,6 +132,7 @@ fun AgentContent(ui: AgentUi, cb: AgentCallbacks, pill: @Composable () -> Unit =
                 DropdownMenu(menu, { menu = false }, containerColor = Raised) {
                     DropdownMenuItem(text = { Text("Interrupt") }, enabled = ui.connected, onClick = { menu = false; cb.onInterrupt() })
                     if (row != null && Seen.unreadTarget(row.agent) != null) DropdownMenuItem(text = { Text("Mark unread") }, enabled = ui.connected, onClick = { menu = false; cb.onMarkUnread() })
+                    if (ui.canMove) DropdownMenuItem(text = { Text("Move to space…") }, enabled = ui.connected, onClick = { menu = false; cb.onMove() })
                     DropdownMenuItem(text = { Text("Rename") }, enabled = ui.connected && row != null, onClick = { menu = false; cb.onRename() })
                     DropdownMenuItem(text = { Text(endLabel(row?.agent?.live == false), color = Error) }, enabled = ui.connected && row != null, onClick = { menu = false; cb.onEnd() })
                 }
@@ -130,6 +140,13 @@ fun AgentContent(ui: AgentUi, cb: AgentCallbacks, pill: @Composable () -> Unit =
         }
         if (row != null) {
             val a = row.agent
+            // Where it lives: the space's name in the accent colour, a step up the hierarchy.
+            row.space?.let { sp ->
+                Row(Modifier.padding(start = 8.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = cb.onSpace).defaultMinSize(minHeight = 40.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(sp.name, color = AccentText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    Icon(HerdroidIcons.ChevronRight, null, tint = AccentText, modifier = Modifier.size(16.dp))
+                }
+            }
             Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 StatePill(Format.stateLabel(a), stateColor(a.state))
                 Spacer(Modifier.width(8.dp))

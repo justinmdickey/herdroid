@@ -127,8 +127,16 @@ object Spaces {
         return out
     }
 
-    /** True when the agent can be moved between spaces: its machine keeps a document we can write (herdr-core). */
-    fun canMove(layout: SpaceLayout?, place: SpacePlace?): Boolean = layout != null && place != null
+    /** The ids of every helper under [id] (children, their children...), so a move takes them along. Loop-safe. */
+    fun descendants(agents: List<Agent>, id: String): List<String> {
+        val out = LinkedHashSet<String>()
+        var frontier = listOf(id)
+        while (frontier.isNotEmpty()) {
+            val next = agents.filter { it.parentId in frontier && it.id != id && out.add(it.id) }.map { it.id }
+            frontier = next
+        }
+        return out.toList()
+    }
 
     /** The spaces a row can move to: those of its own machine's document, except the one it is in. */
     fun moveTargets(layout: SpaceLayout?, agents: List<Agent>, row: AgentRow): List<SpacePlace> {

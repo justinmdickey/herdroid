@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- New Spaces tab (first in the bar). Your Herdr spaces appear as cards, one per space, grouped under their machine (the machine name only shows when you have more than one). The card header is the heavy part: folder icon, name, number of agents, how many wait on you, and the branch with +N -N; the agents are plain 48 dp rows inside it. A last "No space" card holds sessions that belong to none (everything from a Herdr TUI machine lands there). A space nobody runs in yet is still listed.
+- Open a space for its agents as the usual cards, with helpers under their agent, and a plus that starts a session there. The agent screen shows the space's name as a tappable line under the agent's name, and the Agents list shows the space name on the second line of a card in place of the machine.
+- Spaces come from the machine's `herdr-app` document and the `herdr.space` / `herdr.tab` labels (read at connect, again on a document change, and every 20 s). The document wins; a live terminal it does not list yet is placed by its label; a helper without a place of its own follows its parent. A layout that cannot be read leaves the agents where they were, without an error.
+- New session has a Space row (None, or one of the machine's spaces) when the machine has spaces. From a space screen the space is preselected and the folder defaults to the space's folder. The new terminal starts with the space and tab labels and keep-alive, and the document gets the tab, as Herdr's own `hm` does it.
+- The plus on the Spaces tab opens New session as "New space": a name (the folder's name when left empty), machine, agent and folder, then Create starts a shell or the chosen agent in the new space. There is no phone-only empty space.
+- Move to space, from the agent screen's menu and by long-press on a card in a space: lists the other spaces of the same machine and moves the agent and every helper under it into one new tab there (pane ids and anything else the panes carry are kept; a space left empty closes, as on the desktop). Not tried against a real desktop app, only against the document model and herdr-core.
+- The app now writes the `herdr-app` document. Every write reads the document with its version, edits that copy (fields this app does not know pass through in their order), writes with the version, and on a conflict reads and redoes the edit (four tries, then it says so and leaves the document alone). A document that is not an object with a `spaces` list is never overwritten. If the write fails after a session started, the session still appears in the space through its labels.
+- The demo has spaces too (billing-api, web-app and docs-site on the laptop, infra on the server, one loose session).
+
 ## 0.25.0
 
 - Settings > About has a What's new row under Check for updates: a short, plain list of what changed in each release, with the installed version marked, and the notes of a waiting update on top (read from its GitHub release). The notes come from the new RELEASE_NOTES.md at the repo root (one brief section per release; this file stays the detailed log), copied into the app at build time.

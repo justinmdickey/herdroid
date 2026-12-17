@@ -12,6 +12,7 @@ Native Android client for Herdr (coding-agent multiplexer). Package `dev.dickey.
 - New server kinds implement `HerdrBackend` and plug into `BackendFactory`; screens never know which kind they talk to.
 - Screens are stateless `*Content` composables fed plain data (so Roborazzi needs no container) plus a thin `*Route` that wires the app container.
 - Design language: the shared design system (dark surfaces, one accent, Inter, 8 dp grid). Colours only from `ui/theme`. Minimal words in the UI.
+- The per-machine `herdr-app` document (spaces and tabs) is written, but only through `backend/core/SpacesDoc.kt` and `CoreBackend.editDoc`: read with its version, edit the JSON that was read (every field we do not name passes through untouched, in order), `doc.set` with that version, and on a `conflict` read again and redo the edit (4 tries, then give up and say so). Never write a document that is not an object with a `spaces` array. Writes are: a terminal started into a space, and move to space. Nothing closes or renames spaces.
 - Do not tag or push unless asked. Versions come from the tag via `-PversionName` and `-PversionCode`.
 
 ## Test hosts for the live terminal

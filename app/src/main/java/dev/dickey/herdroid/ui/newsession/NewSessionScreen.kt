@@ -100,6 +100,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 /** A machine the session can start on: only connected ones are offered. */
 data class MachineChoice(val id: String, val name: String)
 
+/** A space of the chosen machine that a session can start in. */
+data class SpaceChoice(val id: String, val name: String, val folder: String = "")
+
 data class NewSessionUi(
     val machines: List<MachineChoice>,
     val machineId: String?,
@@ -119,6 +122,14 @@ data class NewSessionUi(
     val pinned: Set<String> = emptySet(),
     /** How often each agent was started on this machine: the more, the nearer the front. */
     val uses: Map<String, Int> = emptyMap(),
+    /** The chosen machine's spaces, and the one a session starts in (null = none). */
+    val spaces: List<SpaceChoice> = emptyList(),
+    val spaceId: String? = null,
+    /** The sheet makes a new space: a name field instead of the space chips, "Create" instead of "Start". */
+    val creating: Boolean = false,
+    val spaceName: String = "",
+    /** The machine's Herdr keeps spaces (a document we can write). False = creating a space is not possible here. */
+    val canSpace: Boolean = true,
 )
 
 class NewSessionCallbacks(
@@ -129,6 +140,8 @@ class NewSessionCallbacks(
     val onContinue: () -> Unit = {},
     val onContinueSession: (dev.dickey.herdroid.backend.PastSession) -> Unit = {},
     val onPin: (String) -> Unit = {},
+    val onSpace: (String?) -> Unit = {},
+    val onSpaceName: (String) -> Unit = {},
 )
 
 /** The words on the Start button: "Start claude in ~/work/billing". Pure, so a JVM test can pin it. */
@@ -174,7 +187,7 @@ fun NewSessionContent(ui: NewSessionUi, cb: NewSessionCallbacks) {
     var showPast by rememberSaveable { mutableStateOf(false) }
     if (showPast) PastSheet(ui.past, ui.nowMs, onDismiss = { showPast = false }) { showPast = false; cb.onContinueSession(it) }
     Column(Modifier.fillMaxWidth().imePadding().testTag("newSession")) {
-        Text("New session", color = TextPrimary, fontSize = 20.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+        Text(if (ui.creating) "New space" else "New session", color = TextPrimary, fontSize = 20.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
         if (ui.machines.isEmpty()) {
             Text("No machine is connected right now. Connect one first, then start a session on it.", color = TextSecondary, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp).padding(bottom = 16.dp))
             return@Column
@@ -183,6 +196,18 @@ fun NewSessionContent(ui: NewSessionUi, cb: NewSessionCallbacks) {
             if (ui.machines.size > 1) {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ui.machines.forEach { m -> Chip(m.name, ui.machineId == m.id) { cb.onMachine(m.id) } }
+                }
+                Spacer(Modifier.height(16.dp))
+            }
+            if (ui.creating) {
+                Label("Name")
+                SettingsField(ui.spaceName, cb.onSpaceName, "Space name", placeholder = "Named after the folder")
+                Spacer(Modifier.height(16.dp))
+            } else if (ui.spaces.isNotEmpty() && ui.canSpace) {
+                Label("Space")
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Chip("None", ui.spaceId == null) { cb.onSpace(null) }
+                    ui.spaces.forEach { sp -> Chip(sp.name, ui.spaceId == sp.id) { cb.onSpace(sp.id) } }
                 }
                 Spacer(Modifier.height(16.dp))
             }
@@ -229,14 +254,15 @@ fun NewSessionContent(ui: NewSessionUi, cb: NewSessionCallbacks) {
             Spacer(Modifier.height(8.dp))
         }
         // One line reserved for an error, so one appearing does not move anything.
-        Text(ui.error.orEmpty(), color = Error, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 24.dp).height(20.dp))
+        val err = ui.error ?: if (ui.creating && !ui.canSpace) "This machine cannot keep spaces." else null
+        Text(err.orEmpty(), color = Error, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 24.dp).height(20.dp))
         val program = if (template == null && !custom) AgentProgram.fromName(form.text.trim()) else null
-        val enabled = !ui.busy && ui.machineId != null
+        val enabled = !ui.busy && ui.machineId != null && !(ui.creating && !ui.canSpace)
         val canContinue = enabled && ResumeNow.canContinue(program, ui.past)
         Row(Modifier.padding(horizontal = 20.dp).padding(top = 4.dp, bottom = 16.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val canPick = enabled && ResumeCommands.canList(program) && ui.past?.isEmpty() != true
             ContinueButton(canContinue, canPick, Modifier.width(152.dp), cb.onContinue) { showPast = true }
-            ActionButton(if (ui.busy) "Starting…" else startLabel(form, custom, home), enabled, true, Modifier.weight(1f), cb.onStart)
+            ActionButton(if (ui.creating) (if (ui.busy) "Creating…" else "Create") else if (ui.busy) "Starting…" else startLabel(form, custom, home), enabled, true, Modifier.weight(1f), cb.onStart)
         }
     }
 }
@@ -424,13 +450,21 @@ private fun FolderRow(label: String, selected: Boolean, pinned: Boolean?, onPin:
  * shell can open its live view.
  */
 @Composable
-fun NewSessionRoute(initialMachineId: String?, onBack: () -> Unit, onStarted: (AgentRef, String?) -> Unit) {
+fun NewSessionRoute(
+    initialMachineId: String?, onBack: () -> Unit, onStarted: (AgentRef, String?) -> Unit,
+    /** Starts in this space (its machine is preselected). */
+    initialSpace: dev.dickey.herdroid.backend.SpaceRef? = null,
+    /** Makes a new space instead. */
+    creating: Boolean = false,
+) {
     val c = LocalContainer.current
     val scope = rememberCoroutineScope()
     val machines by c.connections.machines.collectAsState()
     val status by c.connections.status.collectAsState()
     val usable = machines.filter { status[it.id]?.state == LinkState.Connected }.map { MachineChoice(it.id, it.name) }
-    var picked by rememberSaveable { mutableStateOf(initialMachineId) }
+    var picked by rememberSaveable { mutableStateOf(initialSpace?.machineId ?: initialMachineId) }
+    var spaceId by rememberSaveable { mutableStateOf(initialSpace?.spaceId) }
+    var spaceName by rememberSaveable { mutableStateOf("") }
     // The machine a session was last started on is preselected (unless it is not connected).
     LaunchedEffect(Unit) { if (picked == null) picked = c.settings.lastLaunchMachine() }
     val machineId = usable.firstOrNull { it.id == picked }?.id ?: usable.firstOrNull()?.id
@@ -439,7 +473,12 @@ fun NewSessionRoute(initialMachineId: String?, onBack: () -> Unit, onStarted: (A
     var touched by remember { mutableStateOf(false) }   // once the user picks anything, remembered choices stop being applied
     var memory by remember { mutableStateOf(dev.dickey.herdroid.data.LaunchMemory()) }
     val rows by c.connections.rows.collectAsState()
-    val recents = Recents.offer(memory.dirs, rows.filter { it.agent.machineId == machineId && it.agent.live }.map { it.agent.cwd }, pinned = memory.pins)
+    val layouts by c.connections.layouts.collectAsState()
+    val layout = machineId?.let { layouts[it] }
+    val machineAgents = rows.filter { it.agent.machineId == machineId }.map { it.agent }
+    val spaces = layout?.spaces.orEmpty().map { SpaceChoice(it.id, dev.dickey.herdroid.backend.Spaces.nameOf(layout, machineAgents, it.id), it.folder) }
+    val space = spaces.firstOrNull { it.id == spaceId }
+    val recents = Recents.offer(listOfNotNull(space?.folder?.takeIf { it.isNotBlank() }) + memory.dirs, rows.filter { it.agent.machineId == machineId && it.agent.live }.map { it.agent.cwd }, pinned = memory.pins)
     var template by rememberSaveable { mutableStateOf<String?>(null) }
     var resume by remember { mutableStateOf<dev.dickey.herdroid.backend.ResumeMode>(dev.dickey.herdroid.backend.ResumeMode.New) }
     var past by remember { mutableStateOf<List<dev.dickey.herdroid.backend.PastSession>?>(null) }
@@ -461,7 +500,7 @@ fun NewSessionRoute(initialMachineId: String?, onBack: () -> Unit, onStarted: (A
         // Last time's agent and folder come back preselected, when that agent is still installed there.
         if (!touched) {
             text = memory.what.takeIf { it.isNotBlank() && it in (probe?.quickPicks().orEmpty()) }.orEmpty()
-            cwd = memory.dirs.firstOrNull().orEmpty()
+            cwd = space?.folder?.takeIf { it.isNotBlank() } ?: memory.dirs.firstOrNull().orEmpty()
         }
     }
 
@@ -482,7 +521,8 @@ fun NewSessionRoute(initialMachineId: String?, onBack: () -> Unit, onStarted: (A
             try {
                 // In the gap while the link reconnects, wait for it (a few seconds) instead of failing with "Not connected."
                 val b = c.connections.awaitBackend(id, 15_000) ?: run { busy = false; error = "Not connected. The machine is still reconnecting: try again in a moment."; return@launch }
-                val ref = b.startAgent(f.spec(probe ?: HostProbe()))
+                val target = if (creating) dev.dickey.herdroid.backend.SpaceTarget(null, spaceName.trim()) else space?.let { dev.dickey.herdroid.backend.SpaceTarget(it.id, it.name) }
+                val ref = b.startAgent(f.spec(probe ?: HostProbe()).copy(space = target))
                 busy = false
                 // Remember it for next time: a template or a typed line is not an agent tile, so it is not preselected.
                 val dir = f.spec(probe ?: HostProbe()).cwd.orEmpty()
@@ -502,10 +542,12 @@ fun NewSessionRoute(initialMachineId: String?, onBack: () -> Unit, onStarted: (A
         }
     }
     NewSessionContent(
-        NewSessionUi(usable, machineId, probe, templates, form, busy, error, recents, past, System.currentTimeMillis(), memory.pins.toSet(), memory.uses),
+        NewSessionUi(usable, machineId, probe, templates, form, busy, error, recents, past, System.currentTimeMillis(), memory.pins.toSet(), memory.uses, spaces, space?.id, creating, spaceName, canSpace = layout != null),
         NewSessionCallbacks(
             onBack = onBack,
-            onMachine = { picked = it; touched = false; error = null },
+            onMachine = { picked = it; spaceId = null; touched = false; error = null },
+            onSpace = { id -> spaceId = id; if (!touched) cwd = spaces.firstOrNull { it.id == id }?.folder?.takeIf { it.isNotBlank() } ?: memory.dirs.firstOrNull().orEmpty() },
+            onSpaceName = { spaceName = it },
             onForm = { touched = true; text = it.text; cwd = it.cwd; template = it.template; resume = it.resume; error = null },
             onStart = { startWith(form) },
             onContinueSession = { p -> startWith(form.copy(resume = ResumeMode.Session(p.id, p.title))) },

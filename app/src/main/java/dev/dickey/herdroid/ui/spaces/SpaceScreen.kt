@@ -1,0 +1,105 @@
+package dev.dickey.herdroid.ui.spaces
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import dev.dickey.herdroid.LocalContainer
+import dev.dickey.herdroid.backend.AgentRef
+import dev.dickey.herdroid.backend.AgentRow
+import dev.dickey.herdroid.backend.GitInfo
+import dev.dickey.herdroid.backend.GitStatusCache
+import dev.dickey.herdroid.backend.InboxView
+import dev.dickey.herdroid.backend.SpaceGroup
+import dev.dickey.herdroid.backend.SpaceRef
+import dev.dickey.herdroid.ui.agents.RowMark
+import dev.dickey.herdroid.ui.agents.agentItems
+import dev.dickey.herdroid.ui.components.EmptyState
+import dev.dickey.herdroid.ui.components.IconAction
+import dev.dickey.herdroid.ui.components.ScreenHeader
+import dev.dickey.herdroid.ui.settings.PillButton
+import dev.dickey.herdroid.ui.theme.HerdroidIcons
+
+/** "Laptop · main · 3 changed": what sits under the space's name. Machine first, then the branch when git knows it. */
+internal fun spaceSubtitle(machineName: String, git: GitInfo?): String =
+    listOfNotNull(machineName.takeIf { it.isNotBlank() }, git?.branch, git?.dirty?.takeIf { it > 0 }?.let { "$it changed" }).joinToString(" · ")
+
+/**
+ * One space: its name as the title, "Machine · branch" under it, then the usual agent cards with helpers under their agent. The plus
+ * starts a session in this space. Stateless: [view] holds only this space's rows (and the helpers under them).
+ */
+@Composable
+fun SpaceContent(
+    group: SpaceGroup,
+    view: InboxView.Items?,
+    git: GitInfo?,
+    nowMs: Long,
+    onBack: () -> Unit,
+    onOpen: (AgentRef) -> Unit,
+    onNewSession: () -> Unit,
+    onMore: ((AgentRow) -> Unit)? = null,
+) {
+    Column(Modifier.fillMaxSize()) {
+        ScreenHeader(group.name, subtitle = spaceSubtitle(group.machineName, git), onBack = onBack) {
+            IconAction(HerdroidIcons.Plus, "New session in ${group.name}", onClick = onNewSession)
+        }
+        if (view == null || group.rows.isEmpty()) {
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                EmptyState("No agents here", "Start a session in this space.") {
+                    Column(Modifier.width(240.dp)) { PillButton("New session", onClick = onNewSession) }
+                }
+            }
+        } else {
+            var open by remember { mutableStateOf(emptySet<String>()) }
+            val toggle: (String) -> Unit = { k -> open = if (k in open) open - k else open + k }
+            val order = remember { ArrayList<String>() }
+            LazyColumn(
+                Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                order.clear()
+                val scoped = view.copy(reporting = group.rows, other = emptyList())
+                group.rows.forEach { r ->
+                    agentItems(r, 0, scoped, open, toggle, nowMs, emptyMap(), onMore, onOpen, null, emptyMap(), null, showMachine = false, mark = RowMark(null, 0), order = order)
+                }
+            }
+        }
+    }
+}
+
+/** The space screen wired to the app: reads the rows and layouts itself, so it stays right while agents come and go. */
+@Composable
+fun SpaceRoute(ref: SpaceRef, onBack: () -> Unit, onOpen: (AgentRef) -> Unit, onNewSession: (SpaceRef) -> Unit) {
+    val c = LocalContainer.current
+    val rows by c.connections.rows.collectAsState()
+    val layouts by c.connections.layouts.collectAsState()
+    val machines by c.connections.machines.collectAsState()
+    val showAll by c.settings.showAll.collectAsState(initial = false)
+    val board = remember(rows, layouts, machines, showAll) { SpaceBoard.of(rows, layouts, machines, showAll) }
+    val group = board.groups.firstOrNull { it.ref == ref }
+    if (group == null) { LaunchedEffect(Unit) { onBack() }; return }
+    val gitMap by c.git.infos.collectAsState()
+    val key = GitStatusCache.key(group.machineId, group.dir)
+    LaunchedEffect(key) { while (group.dir.isNotBlank()) { c.git.refresh(group.machineId, group.dir, maxAgeMs = 25_000); kotlinx.coroutines.delay(30_000) } }
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); kotlinx.coroutines.delay(15_000) } }
+    var moveFor by remember { mutableStateOf<AgentRef?>(null) }
+    moveFor?.let { MoveToSpace(it) { moveFor = null } }
+    SpaceContent(group, board.view, gitMap[key], now, onBack, onOpen, { onNewSession(ref) }, onMore = { moveFor = it.ref })
+}

@@ -1,0 +1,170 @@
+package dev.dickey.herdroid.ui.spaces
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.dickey.herdroid.backend.AgentRef
+import dev.dickey.herdroid.backend.AgentRow
+import dev.dickey.herdroid.backend.GitInfo
+import dev.dickey.herdroid.backend.GitStatusCache
+import dev.dickey.herdroid.backend.SpaceGroup
+import dev.dickey.herdroid.backend.SpaceRef
+import dev.dickey.herdroid.ui.Format
+import dev.dickey.herdroid.ui.agents.PullRefresh
+import dev.dickey.herdroid.ui.components.DiffStat
+import dev.dickey.herdroid.ui.components.EmptyState
+import dev.dickey.herdroid.ui.components.IconAction
+import dev.dickey.herdroid.ui.components.ScreenHeader
+import dev.dickey.herdroid.ui.components.stateColor
+import dev.dickey.herdroid.ui.logo.AgentLogo
+import dev.dickey.herdroid.ui.settings.PillButton
+import dev.dickey.herdroid.ui.theme.AccentText
+import dev.dickey.herdroid.ui.theme.HerdroidIcons
+import dev.dickey.herdroid.ui.theme.Raised
+import dev.dickey.herdroid.ui.theme.Surface
+import dev.dickey.herdroid.ui.theme.TextMuted
+import dev.dickey.herdroid.ui.theme.TextPrimary
+import dev.dickey.herdroid.ui.theme.TextSecondary
+import dev.dickey.herdroid.ui.theme.Warning
+
+/** How many agents one space card lists before "N more". */
+private const val CARD_ROWS = 5
+
+/**
+ * The Spaces tab: three levels at a glance. The machine is a small muted label above its spaces (only when there is more than one machine);
+ * each space is a card whose header is the heaviest thing on screen (folder, 17 sp name, count, how many wait); the agents are plain
+ * 48 dp rows inside the card. The last card, "No space", holds sessions that belong to none.
+ */
+@Composable
+fun SpacesContent(
+    groups: List<SpaceGroup>,
+    hasMachines: Boolean,
+    git: Map<String, GitInfo>,
+    onOpenSpace: (SpaceRef) -> Unit,
+    onOpenAgent: (AgentRef) -> Unit,
+    onNewSpace: () -> Unit,
+    onAddMachine: () -> Unit,
+    onDemo: () -> Unit,
+    onRefresh: (() -> Unit)? = null,
+) {
+    Column(Modifier.fillMaxSize()) {
+        val waiting = groups.sumOf { it.needsYou }
+        ScreenHeader(if (waiting > 0) "Spaces · $waiting waiting" else "Spaces") {
+            if (hasMachines) IconAction(HerdroidIcons.Plus, "New space", onClick = onNewSpace)
+        }
+        when {
+            !hasMachines -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                EmptyState("No machines yet", "Add a computer running Herdr to see its spaces here.") {
+                    Column(Modifier.width(240.dp)) {
+                        PillButton("Add a machine", onClick = onAddMachine)
+                        Spacer(Modifier.height(4.dp))
+                        dev.dickey.herdroid.ui.components.TextAction("Try the demo", Modifier.fillMaxWidth(), onClick = onDemo)
+                    }
+                }
+            }
+            groups.isEmpty() -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                EmptyState("No spaces yet", "A space groups the agents of one project on one machine.") {
+                    Column(Modifier.width(240.dp)) { PillButton("New space", onClick = onNewSpace) }
+                }
+            }
+            else -> PullRefresh(onRefresh) {
+                val showMachines = groups.map { it.machineId }.filter { it.isNotEmpty() }.distinct().size > 1
+                LazyColumn(
+                    Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    groups.forEachIndexed { i, g ->
+                        val newMachine = g.id != null && (i == 0 || groups[i - 1].machineId != g.machineId)
+                        if (showMachines && newMachine) item(key = "machine-" + g.machineId) { MachineLabel(g.machineName, first = i == 0) }
+                        item(key = "space-" + (g.ref?.encode() ?: "none")) {
+                            SpaceCard(g, git[GitStatusCache.key(g.machineId, g.dir)], showMachine = showMachines, onOpenSpace = onOpenSpace, onOpenAgent = onOpenAgent)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** The machine's name: the quietest text on the screen, above everything of its own. */
+@Composable
+private fun MachineLabel(name: String, first: Boolean) {
+    Text(
+        name.uppercase(), color = TextMuted, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp,
+        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 4.dp, top = if (first) 4.dp else 12.dp),
+    )
+}
+
+@Composable
+private fun SpaceCard(g: SpaceGroup, git: GitInfo?, showMachine: Boolean, onOpenSpace: (SpaceRef) -> Unit, onOpenAgent: (AgentRef) -> Unit) {
+    val ref = g.ref
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Surface)) {
+        // The header: heavier than anything under it (Raised fill, 17 sp name, folder icon, chevron).
+        Row(
+            Modifier.fillMaxWidth().background(Raised).then(if (ref != null) Modifier.clickable { onOpenSpace(ref) } else Modifier)
+                .defaultMinSize(minHeight = 64.dp).padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp)
+                .semantics { contentDescription = g.name + ", " + g.rows.size + " agents" },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (ref != null) { Icon(HerdroidIcons.Folder, null, tint = AccentText, modifier = Modifier.size(24.dp)); Spacer(Modifier.width(12.dp)) }
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(g.name, color = if (ref != null) TextPrimary else TextSecondary, fontSize = 17.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    Spacer(Modifier.width(8.dp))
+                    Text(g.rows.size.toString(), color = TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clip(CircleShape).background(Surface).padding(horizontal = 8.dp, vertical = 1.dp))
+                    if (g.needsYou > 0) { Spacer(Modifier.width(8.dp)); Text("${g.needsYou} waiting", color = Warning, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false) }
+                }
+                if (git != null) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(git.branch + if (git.dirty > 0) " · ${git.dirty} changed" else "", color = TextSecondary, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    Spacer(Modifier.width(8.dp)); DiffStat(git)
+                }
+            }
+            if (ref != null) Icon(HerdroidIcons.ChevronRight, null, tint = TextMuted, modifier = Modifier.padding(horizontal = 8.dp).size(20.dp))
+        }
+        if (g.rows.isEmpty()) Text("No agents", color = TextMuted, fontSize = 14.sp, modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 12.dp))
+        g.rows.take(CARD_ROWS).forEach { r -> AgentLine(r, showMachine && g.id == null) { onOpenAgent(r.ref) } }
+        val more = g.rows.size - CARD_ROWS
+        if (more > 0 && ref != null) Text("$more more", color = AccentText, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.fillMaxWidth().clickable { onOpenSpace(ref) }.defaultMinSize(minHeight = 48.dp).padding(start = 16.dp, top = 13.dp))
+    }
+}
+
+/** One agent inside a space card: 48 dp, logo, name, state. Nothing else. */
+@Composable
+private fun AgentLine(r: AgentRow, showMachine: Boolean, onClick: () -> Unit) {
+    val a = r.agent
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).defaultMinSize(minHeight = 48.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        AgentLogo(a, size = 28.dp, stateDot = false)
+        Spacer(Modifier.width(12.dp))
+        Text(Format.displayName(a), color = TextPrimary, fontSize = 15.sp, lineHeight = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Spacer(Modifier.width(8.dp))
+        Text(Format.stateLabel(a) + if (showMachine) " · " + r.machineName else "", color = stateColor(a.state), fontSize = 13.sp, maxLines = 1, softWrap = false)
+    }
+}
