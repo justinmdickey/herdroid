@@ -4,6 +4,7 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import dev.dickey.herdroid.backend.AgentRef
 import dev.dickey.herdroid.backend.BackendKind
 import dev.dickey.herdroid.conn.PlainCipher
+import dev.dickey.herdroid.testing.closeStore
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.runTest
@@ -29,7 +30,7 @@ class StoresTest {
         val ref = AgentRef("m1", "t7")
         val first = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         DraftStore(kv(file, first)).save(ref, "half a reply")
-        first.cancel() // "process death": the store and its scope are gone, only the file is left
+        first.closeStore() // "process death": the store and its scope are gone, only the file is left
         val second = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val back = DraftStore(kv(file, second))
         assertEquals("half a reply", back.load(ref))
