@@ -95,7 +95,7 @@ data class AgentUi(
     val slash: List<dev.dickey.herdroid.backend.SlashCommand> = emptyList(),
     /** Messages sent from here that the transcript does not have yet. */
     val pending: List<dev.dickey.herdroid.backend.chat.PendingSend> = emptyList(),
-    /** The agent is in a space of a machine that keeps spaces: "Move to space" is offered. */
+    /** "Move to space" is offered ([dev.dickey.herdroid.backend.Spaces.canMove]). */
     val canMove: Boolean = false,
 )
 

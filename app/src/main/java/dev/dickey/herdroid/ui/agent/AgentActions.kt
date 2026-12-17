@@ -1,5 +1,6 @@
 package dev.dickey.herdroid.ui.agent
 
+import dev.dickey.herdroid.backend.Agent
 import dev.dickey.herdroid.backend.BLOCKED_NOTICE
 import dev.dickey.herdroid.backend.BackendException
 import dev.dickey.herdroid.backend.CallTimeout
@@ -7,6 +8,7 @@ import dev.dickey.herdroid.backend.HerdrBackend
 import dev.dickey.herdroid.backend.LinkLost
 import dev.dickey.herdroid.backend.RpcFailure
 import dev.dickey.herdroid.backend.SendResult
+import dev.dickey.herdroid.backend.answer
 import dev.dickey.herdroid.ui.Format
 
 /** What one tap did, in words for the notice line. [needsForce] means the guard stopped a send into a blocked agent. */
@@ -55,9 +57,10 @@ class AgentActions(private val backend: () -> HerdrBackend?, private val agentId
 
     suspend fun keys(vararg keys: String): ActionResult = run { b -> b.sendKeys(agentId, keys.toList()); ActionResult(true) }
 
-    suspend fun approve(): ActionResult = run { b -> b.approve(agentId); ActionResult(true) }
+    /** Approves what [agent]'s row showed (see [answer]). Null = whatever the server says it asks. */
+    suspend fun approve(agent: Agent? = null): ActionResult = run { b -> if (agent != null) b.answer(agent, true) else b.approve(agentId); ActionResult(true) }
 
-    suspend fun deny(): ActionResult = run { b -> b.deny(agentId); ActionResult(true) }
+    suspend fun deny(agent: Agent? = null): ActionResult = run { b -> if (agent != null) b.answer(agent, false) else b.deny(agentId); ActionResult(true) }
 
     suspend fun interrupt(): ActionResult = run { b -> b.interrupt(agentId); ActionResult(true) }
 

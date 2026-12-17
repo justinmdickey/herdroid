@@ -75,7 +75,16 @@ android {
             isReturnDefaultValues = true
             all {
                 it.maxHeapSize = "1g"
-                it.maxParallelForks = 1
+                // One JVM keeps CI within its memory. scripts/docker-gradle.sh passes more.
+                it.maxParallelForks = (project.findProperty("testForks") as String?)?.toInt() ?: 1
+                // Tests that read the repo itself (RepoHygieneTest, ReleaseNotesTest, screenshots). Without this Gradle would call
+                // the tests up to date, or take the result from its cache, after a change to one of these files.
+                it.inputs.files(
+                    rootProject.fileTree(rootDir) {
+                        include("*.md", "*.kts", "gradle.properties", ".github/**", "ci/**", "scripts/**")
+                        include("app/*.kts", "app/*.pro", "app/src/**")
+                    },
+                ).withPropertyName("repoFiles").withPathSensitivity(PathSensitivity.RELATIVE)
                 // CI can run the heavy Robolectric screens apart from the logic tests (-PtestGroup=ui|logic).
                 when (project.findProperty("testGroup")) {
                     "ui" -> it.filter.includeTestsMatching("dev.dickey.herdroid.ui.*")

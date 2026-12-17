@@ -85,6 +85,21 @@ class SpacesTest {
         assertTrue(Spaces.moveTargets(null, agents, row).isEmpty())
     }
 
+    @Test fun `move is offered in a space and out of one, but not without spaces or for a finished loose session`() {
+        val l = layout(space("s1", "billing", "t1"))
+        val (placed, loose) = rows(agent("t1"), agent("t2"), layout = l)
+        assertTrue(Spaces.canMove(placed, true)); assertTrue(Spaces.canMove(loose, true))
+        assertEquals(false, Spaces.canMove(placed, false)); assertEquals(false, Spaces.canMove(null, true))
+        assertEquals(false, Spaces.canMove(loose.copy(agent = loose.agent.copy(live = false)), true))
+    }
+
+    @Test fun `a new space is offered unless the agent and its helpers have theirs alone`() {
+        val l = layout(space("s1", "billing", "t1", "t2"), space("s2", "web", "t3"))
+        val agents = listOf(agent("t1"), agent("t2", parent = "t1"), agent("t3"), agent("t4"), agent("t5", parent = "t3"))
+        val r = rows(*agents.toTypedArray(), layout = l)
+        assertEquals(listOf(false, true, false, true, true), r.map { Spaces.canMoveToNew(l, agents, it) })
+    }
+
     @Test fun `a space reference survives being a screen name`() {
         assertEquals(SpaceRef("m1", "sp|x"), SpaceRef.decode(SpaceRef("m1", "sp|x").encode()))
         assertNull(SpaceRef.decode("nope"))

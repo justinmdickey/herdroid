@@ -33,6 +33,7 @@ data class Agent(
     /**
      * Identifies WHICH prompt a blocked agent is on, so a different prompt is told apart from the same one seen again after a reconnect.
      * herdr-core: the status time plus the message. Herdr TUI: its state-change counter plus the question read off the screen.
+     * Read off the screen ([inferred]): the words of the prompt ([InferredPrompt]).
      */
     val promptKey: String = "",
     /** herdr-core's shared `herdr.seen` label: the last turn somebody looked at. Null when the terminal has none. */
@@ -59,6 +60,8 @@ data class Agent(
     /** herdr-core's `herdr.space` / `herdr.tab` labels: where the terminal was started or placed. Empty when it has none. Where it is really shown is [AgentRow.space]. */
     val spaceId: String = "",
     val tabId: String = "",
+    /** The server reported no status: [state] was read off the screen or the title ([InferredStatus]). */
+    val inferred: Boolean = false,
 ) {
     /** Which program this is, for its logo; null when unknown. */
     val programKind: AgentProgram? get() = AgentProgram.of(app, program, name)
@@ -129,7 +132,8 @@ data class ServerInfo(
 enum class BackendKind(val label: String) { Auto("Auto"), Core("herdr-core"), Tui("Herdr TUI"), Both("herdr-core + TUI") }
 
 /**
- * Where a new session goes. [spaceId] null = a new space, which [name] names (the backend makes its id); otherwise the existing space with that id.
+ * Where a new session or a moved agent goes. [spaceId] null = a new space, which [name] names (the backend makes its id; without a name it shows
+ * as its first agent's folder); otherwise the existing space with that id.
  * herdr-core only: the terminal starts with the `herdr.space` and `herdr.tab` labels and the machine's `herdr-app` document is written to match.
  */
 data class SpaceTarget(val spaceId: String? = null, val name: String = "")

@@ -128,7 +128,7 @@ fun AgentRoute(ref: AgentRef, onBack: () -> Unit, onTerminal: () -> Unit = {}, o
         AgentUi(
             row, screen, connected, reply.draft, sendingLine ?: box.notice ?: notice, (reply.needsForce || needsForce) && !reply.sending, now, reply.sending, canTerminal = canTerminal,
             chat = chatItems, showChat = chatShown, chatDegraded = chatEnabled && chat.degraded, slash = box.slash, pending = echo.pending.list,
-            canMove = row?.space != null && c.connections.layouts.value[ref.machineId] != null,
+            canMove = dev.dickey.herdroid.backend.Spaces.canMove(row, c.connections.backend(ref.machineId)?.keepsSpaces(ref.agentId) == true),
         ),
         AgentCallbacks(
             onBack = onBack,
@@ -138,8 +138,8 @@ fun AgentRoute(ref: AgentRef, onBack: () -> Unit, onTerminal: () -> Unit = {}, o
             onToggleChat = { val next = !chatShown; showChat = next; scope.launch { c.settings.setChatChoice(programKey, next) } },
             reply = box.callbacks(connected, REPLY_TARGET, onExpand = { composing = true }, onDraft = ::clearNotice, onDismissNotice = ::clearNotice),
             onKey = { k -> act({ actions.keys(k) }) },
-            onApprove = { act({ actions.approve() }, after = { if (it.ok) c.next.after(ref) }) },
-            onDeny = { act({ actions.deny() }, after = { if (it.ok) c.next.after(ref) }) },
+            onApprove = { act({ actions.approve(row?.agent) }, after = { if (it.ok) c.next.after(ref) }) },
+            onDeny = { act({ actions.deny(row?.agent) }, after = { if (it.ok) c.next.after(ref) }) },
             onInterrupt = { act({ actions.interrupt() }) },
             onRename = { stage = SessionStage.Rename },
             onMarkUnread = { row?.agent?.let(Seen::unreadTarget)?.let { t -> act({ actions.setSeen(t) }) } },

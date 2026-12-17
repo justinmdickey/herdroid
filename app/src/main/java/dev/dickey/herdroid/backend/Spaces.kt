@@ -145,4 +145,15 @@ object Spaces {
         return layout?.spaces.orEmpty().filter { it.id != here }
             .map { SpacePlace(it.id, names[it.id] ?: it.name.ifBlank { Folders.name(it.folder) }.ifBlank { "Space" }) }
     }
+
+    /** Whether "Move to space" is offered for a row. [keepsSpaces] is the server's word ([HerdrBackend.keepsSpaces]); a finished session in no space has nowhere to come from. */
+    fun canMove(row: AgentRow?, keepsSpaces: Boolean): Boolean = row != null && keepsSpaces && (row.space != null || row.agent.live)
+
+    /** Whether a new space would change anything: not for an agent that, with its helpers, already has a space to itself (it would only lose its name). */
+    fun canMoveToNew(layout: SpaceLayout?, agents: List<Agent>, row: AgentRow): Boolean {
+        val here = row.space?.spaceId ?: return true
+        val mine = descendants(agents, row.agent.id).toSet() + row.agent.id
+        val listed = layout?.spaces?.firstOrNull { it.id == here }?.terminals.orEmpty()
+        return listed.any { it !in mine } || places(layout, agents).any { (id, p) -> p.spaceId == here && id !in mine }
+    }
 }

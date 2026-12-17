@@ -115,7 +115,7 @@ class AlertNotifier(private val context: Context, private val showDetails: () ->
             b.addAction(action("Approve", receiver(AlertIds.ACTION_APPROVE, ref, token, title, id * 4 + 1, mutable = false)).build())
             b.addAction(action("Deny", receiver(AlertIds.ACTION_DENY, ref, token, title, id * 4 + 2, mutable = false)).build())
         }
-        b.addAction(
+        if (AlertText.canReply(row)) b.addAction(
             action("Reply", receiver(AlertIds.ACTION_REPLY, ref, token, title, id * 4 + 3, mutable = true))
                 .addRemoteInput(RemoteInput.Builder(AlertIds.KEY_REPLY).setLabel("Reply").build())
                 .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY)

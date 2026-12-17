@@ -28,6 +28,7 @@ import dev.dickey.herdroid.backend.GitStatusCache
 import dev.dickey.herdroid.backend.InboxView
 import dev.dickey.herdroid.backend.SpaceGroup
 import dev.dickey.herdroid.backend.SpaceRef
+import dev.dickey.herdroid.backend.Spaces
 import dev.dickey.herdroid.ui.agents.RowMark
 import dev.dickey.herdroid.ui.agents.agentItems
 import dev.dickey.herdroid.ui.components.EmptyState
@@ -101,5 +102,7 @@ fun SpaceRoute(ref: SpaceRef, onBack: () -> Unit, onOpen: (AgentRef) -> Unit, on
     LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); kotlinx.coroutines.delay(15_000) } }
     var moveFor by remember { mutableStateOf<AgentRef?>(null) }
     moveFor?.let { MoveToSpace(it) { moveFor = null } }
-    SpaceContent(group, board.view, gitMap[key], now, onBack, onOpen, { onNewSession(ref) }, onMore = { moveFor = it.ref })
+    SpaceContent(group, board.view, gitMap[key], now, onBack, onOpen, { onNewSession(ref) }, onMore = { r ->
+        if (Spaces.canMove(r, c.connections.backend(r.ref.machineId)?.keepsSpaces(r.ref.agentId) == true)) moveFor = r.ref
+    })
 }

@@ -13,6 +13,7 @@ import dev.dickey.herdroid.backend.StartWhat
 import dev.dickey.herdroid.backend.StartTemplate
 import dev.dickey.herdroid.backend.HostProbe
 import dev.dickey.herdroid.backend.SpaceLayout
+import dev.dickey.herdroid.backend.SpaceTarget
 import dev.dickey.herdroid.backend.core.SpacesDoc
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.serialization.json.JsonArray
@@ -157,8 +158,10 @@ class DemoBackend(private val machineId: String, private val nowMs: () -> Long =
 
     override suspend fun probeHost() = HostProbe("/home/demo", listOf("claude", "pi"))
 
-    override suspend fun moveToSpace(id: String, alsoIds: List<String>, spaceId: String) =
-        edit { SpacesDoc.move(it, listOf(id) + alsoIds, spaceId, SpacesDoc.newId("tb")) }
+    override suspend fun moveToSpace(id: String, alsoIds: List<String>, to: SpaceTarget) = edit {
+        val fresh = if (to.spaceId == null) SpacesDoc.NewSpace(to.name, find(id)?.cwd.orEmpty()) else null
+        SpacesDoc.move(it, listOf(id) + alsoIds, to.spaceId ?: SpacesDoc.newId("sp"), SpacesDoc.newId("tb"), mapOf(id to SpacesDoc.newId("p")), fresh)
+    }
 
     override suspend fun kill(id: String) { _agents.update { l -> l.filterNot { it.id == id } } }
 }
