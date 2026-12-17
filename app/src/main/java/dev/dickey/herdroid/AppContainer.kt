@@ -67,6 +67,9 @@ class AppContainer(private val context: Context, val scope: CoroutineScope) {
     /** The chats of the sessions opened last, shown at once when one is opened again. */
     val lastChats = dev.dickey.herdroid.ui.agent.LastChats()
 
+    /** What was searched for in each terminal. Only in memory. */
+    val searchWords = dev.dickey.herdroid.ui.search.SearchWords()
+
     /** The "Next waiting" pill: after you answer an agent, the next one that needs you. */
     val next by lazy { dev.dickey.herdroid.ui.agent.NextWaitingState(scope, { connections.rows.value }, onAnswered = { connections.answered(it) }) }
 

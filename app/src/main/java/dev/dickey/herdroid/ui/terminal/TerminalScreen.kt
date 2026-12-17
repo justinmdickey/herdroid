@@ -55,6 +55,9 @@ import dev.dickey.herdroid.ui.logo.AgentLogo
 import dev.dickey.herdroid.ui.reply.Composer
 import dev.dickey.herdroid.ui.reply.ComposerCallbacks
 import dev.dickey.herdroid.ui.reply.ComposerUi
+import dev.dickey.herdroid.ui.search.SearchBar
+import dev.dickey.herdroid.ui.search.SearchCallbacks
+import dev.dickey.herdroid.ui.search.SearchUi
 import dev.dickey.herdroid.ui.theme.Accent
 import dev.dickey.herdroid.ui.theme.AccentText
 import dev.dickey.herdroid.ui.theme.Background
@@ -94,6 +97,8 @@ data class TerminalUi(
     val composer: ComposerUi? = null,
     /** What the open prompt asks for; null = not read yet, or there is none. */
     val approval: dev.dickey.herdroid.backend.approval.Approval? = null,
+    /** The open search; null = none. It takes the place of the header and of everything one types with. */
+    val search: SearchUi? = null,
 )
 
 class TerminalCallbacks(
@@ -125,6 +130,9 @@ class TerminalCallbacks(
     /** Open the compose sheet: a full-height editor for a long reply, sent as one paste plus Enter. */
     val onCompose: () -> Unit = {},
     val composer: ComposerCallbacks = ComposerCallbacks(),
+    /** Opens the search. Null hides the button. */
+    val onSearch: (() -> Unit)? = null,
+    val search: SearchCallbacks = SearchCallbacks(),
 )
 
 /** Stateless layout: header, the terminal view in [terminal], a status line, the extra-keys row. */
@@ -134,7 +142,9 @@ fun TerminalContent(ui: TerminalUi, cb: TerminalCallbacks, pill: @Composable () 
         var menu by remember { mutableStateOf(false) }
         var askControl by remember { mutableStateOf(false) }
         var sizeDialog by remember { mutableStateOf(false) }
-        ScreenHeader(ui.title, ui.subtitle, onBack = cb.onBack, leading = ui.agent?.let { a -> { AgentLogo(a, size = 36.dp) } }) {
+        if (ui.search != null) SearchBar(ui.search, cb.search)
+        else ScreenHeader(ui.title, ui.subtitle, onBack = cb.onBack, leading = ui.agent?.let { a -> { AgentLogo(a, size = 36.dp) } }) {
+            cb.onSearch?.let { IconAction(HerdroidIcons.Search, "Search", onClick = it) }
             Box {
                 IconAction(HerdroidIcons.More, "More", onClick = { menu = true })
                 androidx.compose.material3.DropdownMenu(menu, { menu = false }, containerColor = Raised) {
@@ -171,7 +181,8 @@ fun TerminalContent(ui: TerminalUi, cb: TerminalCallbacks, pill: @Composable () 
         )
         val watching: (@Composable () -> Unit)? = if (ui.viewOnly) ({ WatchingChip(cb.onTakeControl) }) else null
         val strip = ui.agent?.takeIf { !Format.isPlainShell(it) }
-        if (strip != null) AgentStrip(strip, ui.state == TermState.Live, ui.hasDraft, ui.composer != null, cb, watching)
+        if (ui.search != null) Unit
+        else if (strip != null) AgentStrip(strip, ui.state == TermState.Live, ui.hasDraft, ui.composer != null, cb, watching)
         else if (watching != null) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) { watching() }
         val linkAt by androidx.compose.runtime.rememberUpdatedState(cb.linkAt)
         Box(
@@ -186,7 +197,7 @@ fun TerminalContent(ui: TerminalUi, cb: TerminalCallbacks, pill: @Composable () 
         ) {
             terminal()
             SizePill(ui.fontSp, Modifier.align(Alignment.TopCenter).padding(top = 12.dp))
-            if (ui.scrolledUp) Text(
+            if (ui.scrolledUp && ui.search == null) Text(
                 "Jump to bottom", color = OnAccent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp).clip(RoundedCornerShape(20.dp)).background(Accent)
                     .clickable(onClick = cb.onJumpToBottom).padding(horizontal = 16.dp, vertical = 10.dp),
@@ -209,6 +220,7 @@ fun TerminalContent(ui: TerminalUi, cb: TerminalCallbacks, pill: @Composable () 
         if (ui.state is TermState.Reconnecting) dev.dickey.herdroid.ui.components.OfflineStrip()
         // The prompt itself is on the terminal above: the card says the same in fewer lines.
         ui.agent?.let { dev.dickey.herdroid.ui.approval.openApproval(it, ui.approval) }?.let { dev.dickey.herdroid.ui.approval.ApprovalCard(it, ui.state == TermState.Live, cb.onApprove, cb.onDeny, cb.onChoose, maxLines = 3) }
+        if (ui.search != null) return@Column
         pill()
         val keyRow: @Composable () -> Unit = {
             ExtraKey.entries.forEach { k ->

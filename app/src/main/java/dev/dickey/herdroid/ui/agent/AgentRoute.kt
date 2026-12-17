@@ -20,6 +20,8 @@ import androidx.compose.runtime.setValue
 import dev.dickey.herdroid.LocalContainer
 import dev.dickey.herdroid.backend.AgentRef
 import dev.dickey.herdroid.backend.AgentState
+import dev.dickey.herdroid.backend.LinkLost
+import dev.dickey.herdroid.backend.ScreenText
 import dev.dickey.herdroid.backend.Seen
 import dev.dickey.herdroid.conn.LinkState
 import dev.dickey.herdroid.ui.approval.approveShown
@@ -28,6 +30,9 @@ import dev.dickey.herdroid.ui.approval.denyShown
 import dev.dickey.herdroid.ui.reply.ComposeSheet
 import dev.dickey.herdroid.ui.reply.SendEcho
 import dev.dickey.herdroid.ui.reply.rememberReplyBox
+import dev.dickey.herdroid.ui.search.Hits
+import dev.dickey.herdroid.ui.search.OutputFinder
+import dev.dickey.herdroid.ui.search.SearchCallbacks
 import dev.dickey.herdroid.backend.chat.ChatReport
 import dev.dickey.herdroid.backend.chat.ChatSnapshot
 import dev.dickey.herdroid.backend.chat.ChatStatus
@@ -97,9 +102,17 @@ fun AgentRoute(ref: AgentRef, onBack: () -> Unit, onTerminal: () -> Unit = {}, o
         }
     }
 
+    // The search of the screen text. It reads the whole history once; the reads below keep it up to date.
+    var searching by remember(ref) { mutableStateOf(false) }
+    var latest by remember(ref) { mutableStateOf<ScreenText?>(null) }
+    val finder = remember(ref, searching) {
+        if (searching) OutputFinder(c.searchWords[ref]) { n -> (c.connections.backend(ref.machineId) ?: throw LinkLost("Not connected")).readScreenStyled(ref.agentId, n) } else null
+    }
+    LaunchedEffect(finder) { finder?.run(SCREEN_HISTORY_LINES) { latest } }
+
     suspend fun refresh() {
         val b = c.connections.backend(ref.machineId) ?: return
-        runCatching { b.readScreenStyled(ref.agentId, SCREEN_HISTORY_LINES) }.onSuccess { screen = it.text }
+        runCatching { b.readScreenStyled(ref.agentId, SCREEN_HISTORY_LINES) }.onSuccess { screen = it.text; latest = it }
     }
     // Re-read when the agent changes state or turn, and every few seconds while it is open and connected.
     LaunchedEffect(ref, connected, row?.agent?.state, row?.agent?.turn) {
@@ -152,6 +165,7 @@ fun AgentRoute(ref: AgentRef, onBack: () -> Unit, onTerminal: () -> Unit = {}, o
             row, screen, connected, reply.draft, sendingLine ?: box.notice ?: notice, (reply.needsForce || needsForce) && !reply.sending, now, reply.sending, canTerminal = canTerminal,
             chat = chatItems, showChat = chatShown, chatLoading = body == AgentBody.Loading, chatDegraded = chatEnabled && chat.degraded, slash = box.slash, pending = echo.pending.list,
             canMove = dev.dickey.herdroid.backend.Spaces.canMove(row, c.connections.backend(ref.machineId)?.keepsSpaces(ref.agentId) == true),
+            search = finder?.ui, log = finder?.log, hits = finder?.hits ?: Hits(),
             approval = asks, canChanges = folder.isNotBlank(), git = git[dev.dickey.herdroid.backend.GitStatusCache.key(ref.machineId, folder)],
         ),
         AgentCallbacks(
@@ -170,6 +184,8 @@ fun AgentRoute(ref: AgentRef, onBack: () -> Unit, onTerminal: () -> Unit = {}, o
             onRename = { stage = SessionStage.Rename },
             onMarkUnread = { row?.agent?.let(Seen::unreadTarget)?.let { t -> act({ actions.setSeen(t) }) } },
             onEnd = { stage = SessionStage.End },
+            onSearch = { searching = true },
+            search = SearchCallbacks(onWords = { finder?.words = it; c.searchWords[ref] = it }, onPrevious = { finder?.previous() }, onNext = { finder?.next() }, onClose = { searching = false }),
         ),
         pill = { NextPill(c.next, onHop) },
     ) }

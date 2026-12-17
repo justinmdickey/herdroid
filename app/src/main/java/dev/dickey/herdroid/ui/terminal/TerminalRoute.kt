@@ -30,6 +30,7 @@ import dev.dickey.herdroid.ui.approval.choose
 import dev.dickey.herdroid.ui.approval.denyShown
 import dev.dickey.herdroid.ui.links.LocalLinks
 import dev.dickey.herdroid.ui.links.WebAddress
+import dev.dickey.herdroid.ui.search.SearchCallbacks
 import dev.dickey.herdroid.ui.theme.TerminalPalette
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -43,6 +44,7 @@ import org.connectbot.terminal.rememberTerminalScrollHandle
 import org.connectbot.terminal.TerminalEmulator
 import org.connectbot.terminal.TerminalEmulatorFactory
 import org.connectbot.terminal.VTermKey
+import org.connectbot.terminal.pages
 
 private const val CTRL = 4 // libvterm's VTERM_MOD_CTRL
 
@@ -104,6 +106,11 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)
     }
     // The switch in Settings applies to a terminal that is already open.
     LaunchedEffect(imagesOn) { emulator.setInlineImages(TerminalImages.policy(imagesOn)) }
+    // The search: it reads what the terminal holds, and nothing it is given goes to the terminal.
+    var searching by remember(ref) { mutableStateOf(false) }
+    val finder = remember(ref, searching) { if (searching) TerminalFinder(c.searchWords[ref], scrollHandle) else null }
+    LaunchedEffect(finder) { finder?.run(emulator.pages()) }
+    val typing = typeInTerminal && !searching && !(canView && !control)
     val fontId by c.settings.terminalFont.collectAsState(initial = dev.dickey.herdroid.ui.terminal.font.FontCatalog.DEFAULT_ID)
     val symbolsTypeface = remember(fontId) { c.fonts.typeface(context, dev.dickey.herdroid.ui.terminal.font.FontCatalog.byId(fontId), symbolsFamily(context)) }
     val pump = remember {
@@ -145,7 +152,7 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)
     }
 
     TerminalContent(
-        TerminalUi(row?.agent?.let { Format.displayName(it) } ?: "Terminal", row?.machineName, state, ctrl, fontSp, canCopy = true, viewOnly = canView && !control, canSwitch = canView, agent = row?.agent, showResizeNotice = control && !noticeSeen, scrolledUp = scrollHandle.scrolledUp, hasDraft = reply.draft.isNotBlank(), approval = asks,
+        TerminalUi(row?.agent?.let { Format.displayName(it) } ?: "Terminal", row?.machineName, state, ctrl, fontSp, canCopy = true, viewOnly = canView && !control, canSwitch = canView, agent = row?.agent, showResizeNotice = control && !noticeSeen, scrolledUp = scrollHandle.scrolledUp, hasDraft = reply.draft.isNotBlank(), approval = asks, search = finder?.ui,
             composer = dev.dickey.herdroid.ui.reply.ComposerUi(
                 draft = reply.draft, connected = state == TermState.Live, working = row?.agent?.state == dev.dickey.herdroid.backend.AgentState.Working,
                 sending = reply.sending, notice = box.notice, needsForce = reply.needsForce, keysShown = keysShown, typeInTerminal = typeInTerminal,
@@ -193,6 +200,11 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)
             scrollStepPx = { WheelScroll.stepPx(screenModes, with(density) { (fontSp * 1.4f).sp.toPx() }) },
             onScrollSteps = { n -> val d = emulator.dimensions; holder[0]?.write(WheelScroll.encode(screenModes, n, d.columns / 2 + 1, d.rows / 2 + 1)) },
             onCompose = { composing = true },
+            onSearch = { searching = true },
+            search = SearchCallbacks(
+                onWords = { finder?.words = it; c.searchWords[ref] = it }, onPrevious = { finder?.previous() }, onNext = { finder?.next() },
+                onClose = { searching = false; scrollHandle.jumpToBottom() },
+            ),
             composer = box.callbacks(
                 connected = state == TermState.Live,
                 onToggleKeys = { keysShown = !keysShown }, onToggleTyping = { typeInTerminal = !typeInTerminal },
@@ -214,12 +226,13 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)
                 backgroundColor = Color(TerminalPalette.BACKGROUND),
                 foregroundColor = Color(TerminalPalette.FOREGROUND),
                 selectionBackgroundColor = Color(TerminalPalette.SELECTION),
-                keyboardEnabled = typeInTerminal && !(canView && !control),
-                showSoftKeyboard = typeInTerminal && !(canView && !control),
+                keyboardEnabled = typing,
+                showSoftKeyboard = typing,
                 modifierManager = modifiers,
                 onSelectionControllerAvailable = { selection = it },
                 cells = cells,
                 onTap = { r, col -> TerminalLinks.at(cells::row, r, col, links)?.invoke() },
+                marks = { finder?.marks },
                 onLink = { url -> WebAddress.parse(url)?.let { links.open(it, shown = "") } },
             )
         }

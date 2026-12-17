@@ -43,7 +43,13 @@ import dev.dickey.herdroid.backend.AgentState
 import dev.dickey.herdroid.backend.Seen
 import dev.dickey.herdroid.ui.Format
 import dev.dickey.herdroid.ui.components.IconAction
+import dev.dickey.herdroid.ui.search.Hits
+import dev.dickey.herdroid.ui.search.OutputLog
+import dev.dickey.herdroid.ui.search.SearchBar
+import dev.dickey.herdroid.ui.search.SearchCallbacks
+import dev.dickey.herdroid.ui.search.SearchUi
 import dev.dickey.herdroid.ui.text.FittedScreen
+import dev.dickey.herdroid.ui.text.SearchedScreen
 import dev.dickey.herdroid.ui.components.ScreenHeader
 import dev.dickey.herdroid.ui.logo.AgentLogo
 import dev.dickey.herdroid.ui.reply.Composer
@@ -105,6 +111,11 @@ data class AgentUi(
     /** The agent has a folder, so its changes can be looked at; [git] is what is known of it so far. */
     val canChanges: Boolean = false,
     val git: dev.dickey.herdroid.backend.GitInfo? = null,
+    /** The open search of the screen text; null = none. */
+    val search: SearchUi? = null,
+    /** What is searched, and what was found in it. */
+    val log: OutputLog? = null,
+    val hits: Hits = Hits(),
 )
 
 class AgentCallbacks(
@@ -127,6 +138,9 @@ class AgentCallbacks(
     val onToggleChat: () -> Unit = {},
     /** The reply box: typing, sending, Stop, attach, dictate, slash commands, the full-height editor. */
     val reply: ComposerCallbacks = ComposerCallbacks(),
+    /** Opens the search of the screen text. Null hides it. */
+    val onSearch: (() -> Unit)? = null,
+    val search: SearchCallbacks = SearchCallbacks(),
 )
 
 /** A small grey spinner, and only once it takes a moment: most chats are there before that. */
@@ -146,12 +160,20 @@ fun AgentContent(ui: AgentUi, cb: AgentCallbacks, pill: @Composable () -> Unit =
     val working = row?.agent?.state == AgentState.Working
     Column(Modifier.fillMaxSize()) {
         var menu by remember { mutableStateOf(false) }
+        if (ui.search != null) {
+            SearchBar(ui.search, cb.search)
+            SearchedScreen(ui.log, ui.hits, Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp))
+            if (!ui.connected) dev.dickey.herdroid.ui.components.OfflineStrip()
+            row?.agent?.let { dev.dickey.herdroid.ui.approval.openApproval(it, ui.approval) }?.let { dev.dickey.herdroid.ui.approval.ApprovalCard(it, ui.connected, cb.onApprove, cb.onDeny, cb.onChoose, maxLines = 3) }
+            return@Column
+        }
         ScreenHeader(row?.agent?.let { Format.displayName(it) } ?: "Agent", row?.machineName, onBack = cb.onBack, leading = row?.let { r -> { AgentLogo(r.agent, size = 36.dp) } }) {
             if (ui.chat != null || ui.chatLoading) IconAction(if (chatOn) HerdroidIcons.Text else HerdroidIcons.Chat, if (chatOn) "Screen text" else "Chat", onClick = cb.onToggleChat)
             if (SHOW_LIVE_TERMINAL && ui.canTerminal) IconAction(HerdroidIcons.Terminal, "Live terminal", enabled = ui.connected, onClick = cb.onLiveTerminal)
             Box {
                 IconAction(HerdroidIcons.More, "More") { menu = true }
                 DropdownMenu(menu, { menu = false }, containerColor = Raised) {
+                    if (!chatOn) cb.onSearch?.let { search -> DropdownMenuItem(text = { Text("Search") }, onClick = { menu = false; search() }) }
                     // Only while the reply box has no Stop of its own: a typed draft hides it, and an agent can be busy without reporting it.
                     if (composerAction(ui.draft, working) != ComposerAction.Stop) DropdownMenuItem(text = { Text("Interrupt") }, enabled = ui.connected, onClick = { menu = false; cb.onInterrupt() })
                     if (row != null && Seen.unreadTarget(row.agent) != null) DropdownMenuItem(text = { Text("Mark unread") }, enabled = ui.connected, onClick = { menu = false; cb.onMarkUnread() })
