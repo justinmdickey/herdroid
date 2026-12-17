@@ -9,12 +9,15 @@ data class Choice(val number: Int, val text: String, val note: String = "", val 
 
 /**
  * The prompt at the bottom of an agent's screen, taken apart: what kind it is ([header], "Bash command"), what it shows ([body]), the
- * [question] and the [choices]. [framed] = its first line was found, so [body] is all of it; otherwise [body] is just the lines above.
+ * [question] and the [choices]. [framed] = its first line was found for sure, so [body] is all of it; otherwise [body] may be just a part,
+ * or have lines of the conversation in it.
  * Works on the plain text of any program; the headers are Claude Code's.
  */
 data class PromptDialog(
     val header: String, val body: List<String>, val question: String, val choices: List<Choice>, val menu: PromptMenu?,
     val framed: Boolean,
+    /** There is a line the prompt may start at. Not proof: something printed inside it can look the same. */
+    val ruled: Boolean,
     /** Several answers can be ticked: one tap cannot answer it. */
     val multi: Boolean,
     /** Tells this prompt from another one. The same at any terminal width. */
@@ -30,13 +33,20 @@ data class PromptDialog(
         private val RULE = Regex("^\\s*[╭┌╔]?[─━═]{8,}.*$")
         private val DASHES = Regex("^\\s*[╌┄┈]{4,}\\s*$")
         private val HEADER = Regex("(?i)^(bash command|powershell command|edit file|create file|write file|overwrite file|read file|edit notebook|fetch|web search|tool use|ready to code\\?|accessing workspace:)(\\b.{0,60}|)$")
+        private val ASKS_FIRST = Regex("(?i)^\\s*would you like to (run the following command|make the following edits|grant these permissions)")
+        private val BOX = Regex("^\\s*[╭┌╔].*$")
         private val OPTION = Regex("^\\s*[❯›>▶●]?\\s*(\\d{1,2})[.)]\\s+(.*)$")
         private val CURSOR = Regex("^\\s*[❯›▶>]\\s+")
         private val KEY_HINT = Regex("(?i)\\s*\\((esc|tab|shift\\+tab|ctrl\\+\\w|[a-z])\\)\\s*$")
         private val TICK = Regex("^(\\[[ xX✓✔]?]|[☐☑☒◯◉])\\s*")
         private val SPACE = Regex("\\s+")
 
-        fun plain(screen: String): String = screen.replace("\r\n", "\n").replace(ANSI, "")
+        fun plain(screen: String): String = visible(screen.replace("\r\n", "\n").replace(ANSI, ""))
+
+        private val HIDDEN = Regex("[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u00AD\u061C\u180E\u200B-\u200F\u2028-\u202E\u2060-\u2069\uFEFF]")
+
+        /** [s] without characters that do not show or that turn the reading direction: what is drawn must be what is there. */
+        fun visible(s: String): String = s.replace('\r', '\n').replace(HIDDEN, "")
 
         internal fun squash(s: String) = s.replace(SPACE, "")
 
@@ -48,7 +58,8 @@ data class PromptDialog(
         }
 
         fun read(screen: String): PromptDialog? {
-            val lines = plain(screen).lines().map(::unframe).dropLastWhile { it.isBlank() }
+            val drawn = plain(screen).lines()
+            val lines = drawn.map(::unframe).dropLastWhile { it.isBlank() }
             if (lines.isEmpty()) return null
             val text = lines.joinToString("\n")
             val yesNo = PromptShape.classify(text) as? PromptShape.YesNo
@@ -60,22 +71,22 @@ data class PromptDialog(
                 val end = (at.last() + 1 until lines.size).firstOrNull { lines[it].isBlank() } ?: lines.size
                 if (lines.drop(end).count { it.isNotBlank() } > 8) return null   // a lot was printed after it: an old prompt
             }
-            val start = start(lines, first)
-            val from = start ?: -1
-            val asked = if (menu == null) first else question(lines, from, first)
-            val qFrom = if (asked == null) first else wrapStart(lines, asked, from)
+            // Codex asks first and shows the command under the question. The first such line: a command can repeat it, but only further down.
+            val asksFirst = (0 until first).firstOrNull { ASKS_FIRST.containsMatchIn(lines[it]) }
+            val asked = asksFirst ?: if (menu == null) first else question(lines, -1, first)
+            val start = if (asksFirst != null) null else start(drawn, lines, asked ?: first)
+            val from = start?.line ?: -1
+            val qFrom = if (asked == null) first else if (asksFirst != null) asked else wrapStart(lines, asked, from)
             val question = if (asked == null) "" else (qFrom..asked).joinToString(" ") { lines[it].trim() }
-            val above = if (start != null) lines.subList(start + 1, maxOf(start + 1, qFrom)) else lines.subList(0, qFrom).takeLast(LOOSE_LINES)
+            val above = if (start != null) lines.subList(from + 1, maxOf(from + 1, qFrom)) else lines.subList(0, qFrom).takeLast(LOOSE_LINES)
             val below = if (asked != null && asked + 1 < first) lines.subList(asked + 1, first) else emptyList()
-            // Codex and others ask first and show the command under the question: then that is the body, and it is complete.
-            val under = start == null && below.any { it.isNotBlank() }
-            val body = dedent((if (under) below else above + below).filterNot { DASHES.matches(it) || RULE.matches(it) })
-            val header = start?.let { lines[it].trim() }?.takeIf { HEADER.matches(it) }.orEmpty()
-            val framed = start != null || under
+            val body = dedent((if (asksFirst != null) below else above + below).filterNot { DASHES.matches(it) })
+            val framed = asksFirst != null || start?.sure == true
+            val header = start?.let { lines[it.line].trim() }?.takeIf { HEADER.matches(it) }.orEmpty()
             val raw = if (menu != null) choices(lines, at, menu) else emptyList()
             val multi = raw.any { TICK.containsMatchIn(it.text) }
-            val id = listOf(header, if (framed) body.joinToString("") else "", question, raw.joinToString("|") { it.text }).joinToString("\u0000", transform = ::squash)
-            return PromptDialog(header, body, question, raw, menu, framed, multi, digest(id))
+            val id = listOf(header, body.joinToString(""), question, raw.joinToString("|") { it.text }).joinToString("\u0000", transform = ::squash)
+            return PromptDialog(header, body, question, raw, menu, framed, start != null || asksFirst != null, multi, digest(id))
         }
 
         private fun digest(s: String) = MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).take(12).joinToString("") { "%02x".format(it) }
@@ -95,12 +106,22 @@ data class PromptDialog(
             return out.toList()
         }
 
-        /** The line the prompt starts with: its header, else the rule or box edge above it. Null when it has neither. */
-        private fun start(lines: List<String>, first: Int): Int? {
-            val heads = (0 until first).filter { HEADER.matches(lines[it].trim()) }
-            heads.lastOrNull { h -> (h - 1 downTo 0).firstOrNull { lines[it].isNotBlank() }?.let { RULE.matches(lines[it]) } == true }?.let { return it }
-            heads.lastOrNull()?.let { return it }
-            return (first - 1 downTo maxOf(0, first - 60)).firstOrNull { RULE.matches(lines[it]) }
+        private class Start(val line: Int, val sure: Boolean)
+
+        private fun indent(l: String) = l.length - l.trimStart().length
+
+        /**
+         * The line the prompt starts with: its header, else the rule or box edge above it. Null when it has neither. What a prompt shows is
+         * drawn further right than its question, or inside its box. So a line that far right is never the start, whatever it says: a command
+         * can contain a header and a rule of its own. Of several headers the first counts, for the same reason.
+         */
+        private fun start(drawn: List<String>, lines: List<String>, asked: Int): Start? {
+            val edge = indent(lines[asked])
+            fun rule(i: Int) = RULE.matches(drawn[i]) && indent(drawn[i]) <= edge
+            val heads = (0 until asked).filter { HEADER.matches(lines[it].trim()) && indent(lines[it]) <= edge }
+            (heads.firstOrNull { h -> (h - 1 downTo 0).firstOrNull { lines[it].isNotBlank() }?.let(::rule) == true } ?: heads.firstOrNull())?.let { return Start(it, true) }
+            val r = (asked - 1 downTo maxOf(0, asked - 60)).firstOrNull(::rule) ?: return null
+            return Start(r, BOX.matches(drawn[r]) || indent(drawn[r]) < edge)
         }
 
         private fun question(lines: List<String>, from: Int, first: Int): Int? {

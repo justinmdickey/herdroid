@@ -7,6 +7,7 @@ object PromptReason {
         "(?i)^hook \\S+|^permission rule |^ask rule |^reason:|\\brequires (confirmation|approval|permission)\\b|^claude requested permissions? |^(this )?(command|path|script) .*(contains|includes|requires|outside|could|may)|" +
             "^contains |\\boutside (of )?(the |your |its |allowed |current )*(working|workspace|project|director|folder)|^unhandled |\\bsuspicious\\b|\\bdangerous\\b",
     )
+    private val SURE = Regex("^(Hook |Permission rule |Reason:)")
     /** Lines a dialog adds by itself that are no reason. */
     private val FILLER = Regex("(?i)^claude wants to |^(…|\\.\\.\\.|\\+\\d+ )|\\(ctrl\\+|^description:")
     private val HOOK = Regex("(?i)^hook \\S+?(?:\\s+\\[[^]]*])?:?\\s+requires (?:confirmation|approval|permission)(?: for this \\w+)?\\s*[:.]?\\s*(.*)$")
@@ -17,16 +18,19 @@ object PromptReason {
 
     /**
      * The reason in a dialog's [body], as it stands there; empty when there is none. [own] says whether a line belongs to the request
-     * itself (the command, its description); without it only lines that read like a reason count, and never the first one.
+     * itself (the command, its description).
      */
     fun find(body: List<String>, own: ((String) -> Boolean)?): String {
-        val mine = { l: String -> own?.invoke(l) == true }
-        val at = body.indices.firstOrNull { i -> (i > 0 || own != null || body[i].startsWith("Reason:")) && START.containsMatchIn(body[i].trim()) && !mine(body[i]) }
+        if (own == null) {
+            // Nothing tells the request from what is said about it: only the dialog's own openings count, at the start of a paragraph.
+            val at = body.indices.firstOrNull { i -> if (i == 0) body[i].startsWith("Reason:") else body[i - 1].isBlank() && SURE.containsMatchIn(body[i].trim()) } ?: return ""
+            return body.drop(at).takeWhile { it.isNotBlank() }.joinToString(" ") { it.trim() }
+        }
+        val at = body.indices.firstOrNull { i -> START.containsMatchIn(body[i].trim()) && !own(body[i]) }
         if (at != null) return body.drop(at).takeWhile { it.isNotBlank() }.joinToString(" ") { it.trim() }
-        if (own == null) return ""
         // Words we do not know: what stands last, right above the question, and is not part of the request.
         val last = body.takeLastWhile { it.isNotBlank() }
-        return if (last.size == body.size || last.any { mine(it) || FILLER.containsMatchIn(it.trim()) }) "" else last.joinToString(" ") { it.trim() }
+        return if (last.size == body.size || last.any { own(it) || FILLER.containsMatchIn(it.trim()) }) "" else last.joinToString(" ") { it.trim() }
     }
 
     /** [raw] without the words that say nothing. Cut only at the end, and then visibly. */

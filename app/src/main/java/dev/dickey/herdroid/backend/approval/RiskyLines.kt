@@ -17,7 +17,12 @@ object RiskyLines {
         Regex(GIT + "(?:checkout|restore)\\s+(?:--\\s+)?\\.(?=\\s|$)"),
         Regex(GIT + "(?:filter-branch|filter-repo)\\b|" + GIT + "stash\\s+(?:drop|clear)\\b"),
         Regex("(?:^|[;&|(]\\s*)(?:sudo|doas)\\s"),
-        Regex("\\b(?:curl|wget)\\b[^;&]*\\|\\s*(?:sudo\\s+)?(?:ba|z|da)?sh\\b"),
+        Regex("\\|\\s*(?:sudo\\s+)?(?:/\\S*/)?(?:ba|z|da|k|fi)?sh\\b|\\|\\s*(?:python3?|perl|ruby|node)\\s*(?:-\\s*)?(?:$|[;&|])"),
+        Regex("\\b(?:ba|z|da)?sh\\s+<\\(|(?:\\bsource|(?:^|\\s)\\.)\\s+<\\(|(?:^|[;&|(]\\s*)eval\\s"),
+        Regex("\\s-exec(?:dir)?\\s+(?:\\S*/)?(?:rm|sh|bash)\\b|\\bxargs\\b[^;&|]*\\b(?:rm|sh|bash)\\b"),
+        Regex(GIT + "push\\b"),
+        Regex("(?:^|[;&|(]\\s*)(?:ssh|scp|sftp|nc|ncat)\\s"),
+        Regex(">>?\\s*[\"']?(?:/etc/|\\S*/\\.(?:ssh/|bashrc|zshrc|profile|bash_profile))"),
         Regex("\\bfind\\b[^;&|]*\\s-delete\\b|\\bdd\\s[^;&|]*\\bof=|\\bmkfs\\b|\\bshred\\s|>\\s*/dev/(?:sd|nvme|disk)"),
         Regex("\\bch(?:mod|own)\\s+(?:-\\S+\\s+)*-[a-zA-Z]*R"),
         Regex("(?i)\\bdrop\\s+(?:table|database|schema)\\b|\\btruncate\\s+table\\b|\\bdelete\\s+from\\b"),
@@ -26,9 +31,9 @@ object RiskyLines {
         Regex("\\b(?:npm|pnpm|yarn|cargo)\\s+publish\\b"),
     )
 
-    /** The risky lines of [command] in order. Text that is only [written] into a file does not run, so it does not count. */
+    /** The risky lines of [command] in order. Text [written] into a file counts too: a later line can run that file. */
     fun find(command: String, written: Map<Int, String> = emptyMap()): List<Mark> = command.lines().mapIndexedNotNull { i, l ->
-        if (i in written || l.trimStart().startsWith("#")) null
-        else RISKY.firstNotNullOfOrNull { it.find(l) }?.let { Mark(i, l.trim(), it.value.trim()) }
+        if (l.trimStart().startsWith("#")) null
+        else RISKY.firstNotNullOfOrNull { it.find(l) }?.let { Mark(i, (written[i]?.let { f -> "in $f: " } ?: "") + l.trim(), it.value.trim()) }
     }
 }

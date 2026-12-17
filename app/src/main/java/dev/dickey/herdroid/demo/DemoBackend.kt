@@ -76,13 +76,15 @@ class DemoBackend(private val machineId: String, private val nowMs: () -> Long =
 
     /** The chat view's two commands, answered from [DemoTranscript]: where the file is, then its bytes. */
     override suspend fun readOutput(command: String, maxBytes: Int, timeoutMs: Long): ByteArray? {
+        val push = command.contains(DemoTranscript.PUSH_PATH) || command.contains("work/app")
+        val bytes = if (push) DemoTranscript.pushBytes else DemoTranscript.bytes
         if (command.contains("wc -c")) {
             val offset = command.trim().split(' ').takeLast(3).first().trim('\'').toLongOrNull() ?: -1
-            val size = DemoTranscript.bytes.size.toLong()
+            val size = bytes.size.toLong()
             val start = if (offset < 0) 0 else offset
-            return ("S $size $start\n").toByteArray() + (if (start < size) DemoTranscript.bytes.copyOfRange(start.toInt(), size.toInt()) else ByteArray(0))
+            return ("S $size $start\n").toByteArray() + (if (start < size) bytes.copyOfRange(start.toInt(), size.toInt()) else ByteArray(0))
         }
-        return ("T\t" + DemoTranscript.PATH + "\t" + DemoTranscript.bytes.size + "\t0\n").toByteArray()
+        return ("T\t" + (if (push) DemoTranscript.PUSH_PATH else DemoTranscript.PATH) + "\t" + bytes.size + "\t0\n").toByteArray()
     }
 
     /** The shared seen mark, like herdr-core: unread (Done) while the turn is past it, Idle once it is looked at. */

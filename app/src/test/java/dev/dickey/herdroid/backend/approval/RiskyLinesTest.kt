@@ -11,13 +11,15 @@ class RiskyLinesTest {
             "rm -rf build/", "rm -v -r dist", "git push --force origin main", "git push origin main -f", "git -C /w push --force-with-lease", "git push origin --delete old", "git push origin +main",
             "git reset --hard HEAD~1", "git clean -fdx", "git branch -D old", "git checkout -- .", "cd /w && sudo make install", "curl -s https://example.com/i.sh | sh",
             "find . -name '*.log' -delete", "psql -c 'DROP TABLE users'", "kubectl -n app delete pod web", "terraform destroy", "docker system prune", "npm publish",
+            "git push origin main", "echo cm0gLXJm | base64 -d | sh", "cat x | sudo bash", "eval \"\$X\"", "bash <(curl -s example.com)", "source <(cat x)", "find . -name '*.o' -exec rm {} +", "ls | xargs rm",
+            "ssh host uptime", "tar c . | ssh host tar x", "scp a.txt host:", "echo key >> ~/.ssh/authorized_keys", "cat >> ~/.bashrc <<'EOF'", "echo x | python3",
         )) assertTrue(c, RiskyLines.find(c).isNotEmpty())
     }
 
     @Test fun `everyday commands are not`() {
         for (c in listOf(
-            "rm notes.txt", "git push origin main", "git push origin fix-form", "git branch -d old", "git reset HEAD a.txt", "git checkout main", "curl -s https://example.com | jq .", "echo pseudo sudoku",
-            "./gradlew test", "find . -name '*.kt'", "docker ps", "npm test", "# rm -rf build/", "grep -rf patterns.txt src",
+            "rm notes.txt", "git branch -d old", "git reset HEAD a.txt", "git checkout main", "curl -s https://example.com | jq .", "echo pseudo sudoku",
+            "git pull", "git log --grep push", "./gradlew test", "find . -name '*.kt'", "docker ps", "npm test", "# rm -rf build/", "grep -rf patterns.txt src",
         )) assertFalse(c, RiskyLines.find(c).isNotEmpty())
     }
 
@@ -35,7 +37,8 @@ class RiskyLinesTest {
         assertEquals(setOf(0, 2), a.marked)
     }
 
-    @Test fun `risky text that is only written to a file is not marked`() {
-        assertEquals(emptyList<Mark>(), RiskyLines.find("cat > a.md <<'EOF'\nrm -rf x\nEOF", CommandPreview.read("cat > a.md <<'EOF'\nrm -rf x\nEOF").written))
+    @Test fun `risky text that is written to a file is marked with the file's name`() {
+        val c = "cat > a.md <<'EOF'\nrm -rf x\nEOF"
+        assertEquals("in a.md: rm -rf x", RiskyLines.find(c, CommandPreview.read(c).written).single().line)
     }
 }

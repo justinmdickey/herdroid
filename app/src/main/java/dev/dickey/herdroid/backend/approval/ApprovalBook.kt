@@ -4,6 +4,7 @@ import dev.dickey.herdroid.backend.Agent
 import dev.dickey.herdroid.backend.AgentRef
 import dev.dickey.herdroid.backend.AgentRow
 import dev.dickey.herdroid.backend.AgentState
+import dev.dickey.herdroid.backend.BlockedKind
 import dev.dickey.herdroid.backend.HerdrBackend
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -94,3 +95,7 @@ class ApprovalBook(
 
     private fun publish() { _all.value = entries.value.mapValues { it.value.approval } }
 }
+
+/** [this] plus what little is known of permissions not read yet, which is never certain: no Approve on a prompt nobody has looked at. */
+fun Map<AgentRef, Approval>.withUnread(rows: List<AgentRow>): Map<AgentRef, Approval> =
+    rows.filter { it.agent.live && it.agent.state == AgentState.Blocked && it.agent.kind == BlockedKind.Permission && it.ref !in this }.associate { it.ref to Approvals.of(it.agent) } + this

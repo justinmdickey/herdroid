@@ -9,23 +9,23 @@ import dev.dickey.herdroid.backend.approval.Approval
 import dev.dickey.herdroid.backend.approval.Approvals
 import dev.dickey.herdroid.backend.approval.Choice
 import dev.dickey.herdroid.backend.approval.choose
-import dev.dickey.herdroid.backend.approval.expectShown
+import dev.dickey.herdroid.backend.approval.answerShown
 import dev.dickey.herdroid.ui.agent.ActionResult
 import dev.dickey.herdroid.ui.agent.AgentActions
 
 /**
- * Approve, only while the screen still shows the prompt the user was looking at. [shown] null = nothing was read: the usual guards alone.
- * [agent] as its row showed it, for the guard on a status that was read off the screen ([dev.dickey.herdroid.backend.answer]).
+ * Approve, only while the screen still shows the prompt the user was looking at ([answerShown]). [shown] null = it was not read yet: then
+ * nothing goes out if there is a prompt to read. [agent] as its row showed it.
  */
-suspend fun AgentActions.approveShown(shown: Approval?, agent: Agent? = null): ActionResult = stillShown(shown) ?: approve(agent)
+suspend fun AgentActions.approveShown(shown: Approval?, agent: Agent? = null): ActionResult = answer(shown, agent, true)
 
-suspend fun AgentActions.denyShown(shown: Approval?, agent: Agent? = null): ActionResult = stillShown(shown) ?: deny(agent)
+suspend fun AgentActions.denyShown(shown: Approval?, agent: Agent? = null): ActionResult = answer(shown, agent, false)
 
 /** One of the prompt's own answers. */
 suspend fun AgentActions.choose(shown: Approval, choice: Choice): ActionResult = run { b -> b.choose(agentId, shown, choice); ActionResult(true) }
 
-private suspend fun AgentActions.stillShown(shown: Approval?): ActionResult? =
-    if (shown?.screenKey == null) null else run { b -> b.expectShown(agentId, shown); ActionResult(true) }.takeIf { !it.ok }
+private suspend fun AgentActions.answer(shown: Approval?, agent: Agent?, yes: Boolean): ActionResult =
+    run { b -> b.answerShown(agentId, agent, shown ?: agent?.let { Approvals.of(it) }, yes); ActionResult(true) }
 
 /**
  * What to show above the reply box for [agent]: its open prompt as [read] off the screen, or, until that is there, the program's own message

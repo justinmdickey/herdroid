@@ -19,6 +19,14 @@ object DemoTranscript {
         """{"type":"assistant","uuid":"d6","timestamp":"2026-01-05T09:00:15.000Z","message":{"id":"m3","role":"assistant","content":[{"type":"text","text":"Found it. `roundTax` **truncates** instead of rounding, so every odd cent is lost.\n\n```kotlin\nfun roundTax(cents: Double): Long = Math.round(cents)\n```\n\nI'll change it and run the tests."},{"type":"tool_use","id":"t3","name":"Bash","input":""" + input + "}]}}",
     )
 
+    /** The conversation of the release helper: its waiting call is the one [DemoPrompts.push] asks about. */
+    const val PUSH_PATH = "/home/demo/.claude/projects/demo/demo-push.jsonl"
+    private val pushInput = JsonObject(mapOf("command" to JsonPrimitive(DemoPrompts.PUSH), "description" to JsonPrimitive(DemoPrompts.PUSH_ABOUT))).toString()
+    val pushBytes: ByteArray = (listOf(
+        """{"type":"user","uuid":"p1","sessionId":"demo2","timestamp":"2026-01-05T09:00:00.000Z","message":{"role":"user","content":"Cut the 2.1 release."}}""",
+        """{"type":"assistant","uuid":"p2","timestamp":"2026-01-05T09:00:09.000Z","message":{"id":"p1","role":"assistant","content":[{"type":"text","text":"The notes are written and the tag is ready. Next I'll push it."},{"type":"tool_use","id":"p1","name":"Bash","input":""" + pushInput + "}]}}",
+    ).joinToString("\n") + "\n").toByteArray()
+
     /** The file as bytes. */
     val bytes: ByteArray = (lines.joinToString("\n") + "\n").toByteArray()
 }

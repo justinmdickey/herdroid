@@ -100,10 +100,33 @@ class ApprovalBookTest {
         val book = ApprovalBook(scope, MutableStateFlow(rows), { if (it == "demo-a") a else b }, looks = listOf(0)).apply { start() }
         val all = withTimeout(5_000) { book.all.first { it.size == 3 } }
         val script = all[AgentRef("demo-a", "t1")]!!
-        assertEquals("Add a rounding test and run it", script.title); assertEquals("Hook: Deletes a folder (rm -rf)", script.reason)
+        assertEquals("Run rm -rf build/ +10 lines", script.title); assertEquals("Add a rounding test and run it", script.about); assertEquals("Hook: Deletes a folder (rm -rf)", script.reason)
         assertEquals("rm -rf build/", script.preview(6).lines.single { it.mark }.text); assertTrue(script.certain)
         val push = all[AgentRef("demo-a", "t6")]!!
+        assertTrue(push.certain)
         assertEquals("git push origin v2.1", push.preview(6).lines.first().text); assertEquals("Rule: ask before Bash(git push:*)", push.reason); assertEquals(1, push.choices.size)
         assertEquals(listOf("eu-west-1", "us-east-1"), all[AgentRef("demo-b", "t1")]!!.choices.map { it.text })
+    }
+
+    @Test fun `approve presses the answer that was read with the prompt, also far from the end of the screen`() = runBlocking<Unit> {
+        val options = listOf("Yes") + (2..18).map { "Yes, and don't ask again for folder number $it" } + "No"
+        val text = bash("npm test", *options.toTypedArray())
+        val a = shown(text)
+        assertTrue(a.pair)
+        val b = Screen(text).apply { after = "● Running" }
+        b.answerShown("t1", null, a, yes = true, settleMs = 0)
+        assertEquals(listOf(listOf("enter")), b.keys)
+        val c = Screen(text).apply { after = "● Running" }
+        c.answerShown("t1", null, a, yes = false, settleMs = 0)
+        assertEquals(List(18) { "down" } + "enter", c.keys.single())
+    }
+
+    @Test fun `what was never read is not answered while there is a prompt to read`() = runBlocking<Unit> {
+        val b = Screen(bash("npm test"))
+        val agent = ApprovalSamples.agent("Run: ls")
+        try { b.answerShown("t1", agent, Approvals.of(agent), yes = true, settleMs = 0); fail("answered unread") } catch (e: PromptChanged) { delay(1) }
+        assertEquals(emptyList<List<String>>(), b.keys)
+        val rows = row(agent)
+        assertFalse(emptyMap<AgentRef, Approval>().withUnread(rows)[ref]!!.quick)
     }
 }

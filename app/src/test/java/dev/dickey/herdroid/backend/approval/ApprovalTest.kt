@@ -22,14 +22,15 @@ class ApprovalTest {
 
     @Test fun `a long script says what it does, why it asks and which line that is`() {
         val a = ApprovalSamples.script()
-        assertEquals(ApprovalSamples.SCRIPT_ABOUT, a.title)
+        assertEquals("Run git branch -D sample/tax +18 lines", a.title)
+        assertEquals(ApprovalSamples.SCRIPT_ABOUT, a.about)
         assertEquals("Hook: Destructive git command (force push / reset --hard / clean -f / branch -D)", a.reason)
         assertEquals(ApprovalSamples.HOOK, a.reasonFull)   // the sheet has the hook's own words, all of them
         assertTrue(a.certain)
         assertTrue(a.pair); assertEquals(emptyList<Choice>(), a.choices)
         assertEquals(ApprovalSamples.SCRIPT, a.full)
         val p = a.preview(6)
-        assertEquals(listOf("writes \$S/TaxTest.kt · 6 lines", "writes \$S/notes.md · 2 lines", "git branch -D sample/tax"), p.lines.take(3).map { it.text })
+        assertEquals(listOf("R=/home/user/work/billing", "cd \"\$R\"", "writes \$S/TaxTest.kt · 6 lines", "writes \$S/notes.md · 2 lines", "git branch -D sample/tax"), p.lines.take(5).map { it.text })
         assertEquals("git branch -D sample/tax", p.lines.single { it.mark }.text)
     }
 
@@ -124,14 +125,14 @@ class ApprovalTest {
 
     // ---- the screen decides
 
-    @Test fun `when the transcript and the screen disagree the screen wins`() {
+    @Test fun `when the transcript and the screen disagree the screen comes first`() {
         val a = Approvals.of(agent(), dialog("Bash command", listOf("npm install", "", "Install packages")), calls("Bash", "command" to "npm test", "description" to "Run the tests"))
-        assertEquals("Install packages", a.title)
-        assertEquals("npm install", a.full)
-        assertTrue(a.certain)
+        assertEquals("Run npm install +3 lines", a.title)
+        assertEquals("npm install\n\nInstall packages\n\n# Also waiting, from the conversation:\nnpm test", a.full)   // and the other one is shown too
+        assertFalse(a.certain)
         // Without a gap the description cannot be told from a second line of the command: both are shown, neither is a title.
         val close = Approvals.of(agent(), dialog("Bash command", listOf("npm install", "Install packages")), emptyList())
-        assertEquals("Run npm install", close.title); assertEquals("npm install\nInstall packages", close.full)
+        assertEquals("Run npm install +1 line", close.title); assertEquals("npm install\nInstall packages", close.full)
     }
 
     @Test fun `a command that only starts the same is another command`() {
@@ -142,7 +143,7 @@ class ApprovalTest {
 
     @Test fun `without a dialog the one waiting call is used but not as certain`() {
         val a = Approvals.of(agent(), "", calls("Bash", "command" to "npm test", "description" to "Run the tests"))
-        assertEquals("Run the tests", a.title); assertEquals(listOf("npm test"), texts(a)); assertFalse(a.certain)
+        assertEquals("Run npm test", a.title); assertEquals("Run the tests", a.about); assertEquals(listOf("npm test"), texts(a)); assertFalse(a.certain)
     }
 
     @Test fun `with nothing known it says so`() {

@@ -15,6 +15,8 @@ import kotlinx.serialization.json.JsonPrimitive
  */
 data class Approval(
     val title: String,
+    /** What the agent itself says it is for. Its words, not checked: never shown without the command. */
+    val about: String = "",
     val reason: String = "",
     /** The reason in full, when [reason] is shorter. */
     val reasonFull: String = "",
@@ -29,22 +31,31 @@ data class Approval(
     val marked: Set<Int> = emptySet(),
     /** Plain Approve and Deny fit this prompt. */
     val pair: Boolean = true,
+    /** The answers Approve and Deny stand for, where the prompt is a menu. */
+    val yes: Choice? = null,
+    val no: Choice? = null,
     /** The answers to offer as buttons: all of them without [pair], else the ones Approve and Deny do not stand for. */
     val choices: List<Choice> = emptyList(),
-    /** Read from the prompt that is on the screen. False: it may be another one, or nothing is known. */
+    /** The prompt on the screen was read whole and this is what it asks. False: it may be another one, or not all of it. */
     val certain: Boolean = true,
     /** The end of the screen this was made from. */
     val screen: String = "",
     /** [PromptDialog.key] of the prompt on that screen; null when none was found. */
     val screenKey: String? = null,
 ) {
-    fun preview(max: Int): Preview = CommandPreview.preview(steps, full, max, trimmed, mark, marked)
+    fun preview(max: Int, fromMark: Boolean = false): Preview = CommandPreview.preview(steps, full, max, trimmed, mark, marked, fromMark)
 
     /** The sheet has more than a card with [shown] on it. */
-    fun more(shown: Preview): Boolean = shown.cut.isNotEmpty() || reason.endsWith("…") || CommandPreview.shortPath(place) != place
+    fun more(shown: Preview): Boolean = shown.cut.isNotEmpty() || reason.endsWith("…") || CommandPreview.shortPath(place) != place ||
+        title.length > LONG || about.length > LONG || choices.any { it.text.length > LONG }
 
     /** There is more to say than the title. */
-    val detailed: Boolean get() = steps.isNotEmpty() || choices.isNotEmpty() || reason.isNotEmpty() || !certain
+    val detailed: Boolean get() = steps.isNotEmpty() || choices.isNotEmpty() || reason.isNotEmpty()
+
+    /** One tap away from the prompt (in an alert, in the list) Approve is offered only for what is certain. */
+    val quick: Boolean get() = pair && certain
+
+    private companion object { const val LONG = 80 }
 }
 
 object Approvals {
@@ -62,34 +73,45 @@ object Approvals {
 
     /**
      * The summary of [agent]'s open prompt, from its [screen] and the [calls] its transcript still waits on. The screen decides: a call
-     * counts only when the prompt on the screen shows it. A call that cannot be compared is used alone and marked not [Approval.certain].
+     * counts only when the prompt on the screen shows it. When the two differ both are shown, and whenever it is not sure that this is all
+     * the prompt asks, it is not [Approval.certain].
      */
     fun of(agent: Agent, screen: String, calls: List<PendingCall>): Approval {
         val d = PromptDialog.read(screen)
         val tail = PromptDialog.plain(screen).lines().map { it.trimEnd() }.dropLastWhile { it.isBlank() }.takeLast(SCREEN_LINES).joinToString("\n")
         val asking = calls.filterNot { it.name == "Task" || it.name == "Agent" }   // a helper's work is no prompt; its own prompts show on the screen
-        val match = d?.let { x -> asking.map { it to CallMatch.score(it, x) }.filter { it.second > 0 }.maxByOrNull { it.second }?.first }
-        val silent = d == null || (!d.framed && generic(d.question))   // the prompt does not show what it is about
-        // The server's own message may name it ("Run: npm test"): then a call must agree with that.
-        val said = squash(agent.message).takeUnless { generic(agent.message) }
-        val call = match ?: asking.singleOrNull()?.takeIf { c -> silent && (said == null || (ToolSummary.commandOf(c.args)?.let { squash(it) in said } == true)) }
+        val scored = d?.let { x -> asking.map { it to CallMatch.score(it, x) }.filter { it.second > 0 } }.orEmpty()
+        val best = scored.maxOfOrNull { it.second } ?: 0
+        val match = scored.firstOrNull { it.second == best }?.first
+        val shell = asking.filter { CallView.isShell(it.name) }
+        val silent = d == null || (!d.framed && generic(d.question) && d.body.all { it.isBlank() })   // the prompt does not show what it is about
+        val alone = if (match == null && silent) asking.singleOrNull() else null
         val base = when {
-            call != null -> fromCall(call, d)
-            d != null && !silent -> fromScreen(d)
-            else -> fromMessage(agent, d, tail)
+            match != null -> fromCall(match, d)
+            alone != null -> fromCall(alone, d)
+            d != null && !silent -> fromScreen(agent, d, if (isShell(d)) shell.mapNotNull { ToolSummary.commandOf(it.args) } else emptyList())
+            else -> fromMessage(agent, tail)
         }
-        return answers(base, d).copy(screen = tail, screenKey = d?.key, certain = if (call != null) match != null || said != null else base.certain)
+        val a = answers(base, d)
+        val certain = when {
+            d == null || silent -> false
+            match != null -> d.framed && best > 1 && scored.filter { it.second == best }.distinct().size == 1   // a name alone, or two that fit, is a guess
+            isShell(d) && shell.isNotEmpty() -> false
+            d.framed -> !a.pair || d.body.any { it.isNotBlank() }
+            else -> d.ruled && !a.pair   // a question: each answer says itself what it does
+        }
+        return a.copy(screen = tail, screenKey = d?.key, certain = certain)
     }
 
-    /** What is known before the screen was read: the program's own message. */
-    fun of(agent: Agent): Approval = fromMessage(agent, null, "").copy(certain = true)
+    /** What is known before the screen was read: the program's own message. Anything that prints there can set it. */
+    fun of(agent: Agent): Approval = fromMessage(agent, "")
 
     private fun answers(a: Approval, d: PromptDialog?): Approval {
         val m = d?.menu ?: return a
         if (d.multi) return a.copy(pair = false)
         val yes = m.yes; val no = m.no
         val pair = yes != null && no != null && PLAIN_YES.matches(d.choices[yes].text)
-        return a.copy(pair = pair, choices = d.choices.filterIndexed { i, _ -> !pair || (i != yes && i != no) })
+        return a.copy(pair = pair, yes = if (pair) d.choices[yes!!] else null, no = if (pair) d.choices[no!!] else null, choices = d.choices.filterIndexed { i, _ -> !pair || (i != yes && i != no) })
     }
 
     private val PLAIN_YES = Regex("(?i)^(yes|allow|approve|accept|proceed|ok|okay)([,.]? *(allow|run|proceed|approve|it|this|once|time|command|edit|just)\\b)*[.]?$")
@@ -99,35 +121,45 @@ object Approvals {
     private fun fromCall(c: PendingCall, d: PromptDialog?): Approval {
         val v = CallView.of(c, d)
         val raw = d?.let { x -> PromptReason.find(x.body) { l -> v.owns(l) } }.orEmpty()
-        return finish(v.title, v.place, v.full, v.steps, v.script, raw)
+        return if (v.script) command(v.full, v.about, raw) else finish(v.title, v.place, v.full, v.steps, raw)
     }
 
-    private fun finish(title: String, place: String, full: String, steps: List<Step>, script: CommandPreview.Script?, raw: String): Approval {
+    private fun finish(title: String, place: String, full: String, steps: List<Step>, raw: String, risky: List<Mark> = emptyList()): Approval {
         val short = if (raw.isEmpty()) "" else PromptReason.short(raw)
-        val written = script?.written.orEmpty()
+        val named = PromptReason.mark(raw, full, emptyMap())
+        return Approval(title, "", short, if (short == raw) "" else raw, place, full, steps, mark = named ?: risky.firstOrNull(), marked = (risky.map { it.index } + listOfNotNull(named?.index)).toSet())
+    }
+
+    /** A shell command: the headline is what runs, [about] only stands under it. */
+    private fun command(full: String, about: String, raw: String): Approval {
+        val written = CommandPreview.read(full).written
+        val risky = RiskyLines.find(full, written)
         val named = PromptReason.mark(raw, full, written)
-        val risky = if (script == null) emptyList() else RiskyLines.find(full, written)
-        return Approval(title, short, if (short == raw) "" else raw, place, full, steps, script?.trimmed == true, named ?: risky.firstOrNull(), (risky.map { it.index } + listOfNotNull(named?.index)).toSet())
+        // What runs comes before text that is put in a file.
+        val mark = named?.takeIf { it.index !in written } ?: risky.firstOrNull { it.index !in written } ?: named ?: risky.firstOrNull()
+        val marked = (risky.map { it.index } + listOfNotNull(named?.index)).toSet()
+        val s = if (marked.isEmpty()) CommandPreview.read(full) else CommandPreview.readAround(full, marked)
+        val short = if (raw.isEmpty()) "" else PromptReason.short(raw)
+        return Approval(CommandPreview.title(s, full, mark), about, short, if (short == raw) "" else raw, "", full, s.steps, s.trimmed, mark, marked)
     }
 
     // ---- from the screen alone
 
     private val SHELL_LINE = Regex("^\\$ (.+)$")
 
-    private fun fromScreen(d: PromptDialog): Approval {
+    private fun isShell(d: PromptDialog): Boolean = d.header.lowercase().let { h -> h.startsWith("bash") || h.startsWith("powershell") || (h.isEmpty() && d.framed && d.body.any { SHELL_LINE.matches(it.trim()) }) }
+
+    /** [waiting]: the commands the transcript waits on, none of which is the one on the screen. They are shown as well. */
+    private fun fromScreen(agent: Agent, d: PromptDialog, waiting: List<String>): Approval {
         val raw = PromptReason.find(d.body, null)
-        val rest = withoutReason(d.body, raw)
+        // Nothing is taken out of what the prompt shows: a line that only looks like a reason may be part of the command.
+        val rest = d.body
         val h = d.header.lowercase()
-        val shell = rest.indexOfFirst { SHELL_LINE.matches(it.trim()) }
-        if (h.startsWith("bash") || h.startsWith("powershell") || (h.isEmpty() && shell >= 0)) {
-            val blocks = blocks(if (h.isEmpty()) rest.drop(shell) else rest)
-            val command = blocks.firstOrNull().orEmpty().joinToString("\n").let { if (h.isEmpty()) it.trim().removePrefix("$ ") else it }
-            // Under the command stands the agent's description, when it is a block of its own.
-            val about = blocks.getOrNull(1)?.takeIf { it.size <= 2 }?.joinToString(" ") { it.trim() }
-            val rows = blocks.drop(if (about != null) 2 else 1).flatten()
-            val full = (listOf(command) + rows).filter { it.isNotBlank() }.joinToString("\n")
-            val s = CommandPreview.read(full)
-            return finish(about ?: CallView.runTitle(s), "", full, s.steps, s, raw)
+        if (isShell(d)) {
+            val at = if (h.isEmpty()) rest.indexOfFirst { SHELL_LINE.matches(it.trim()) } else 0
+            val before = rest.take(at).filter { it.isNotBlank() && squash(it) !in squash(raw) }
+            val shown = before + rest.drop(at).mapIndexed { i, l -> if (i == 0 && h.isEmpty()) l.trim().removePrefix("$ ") else l }
+            return command((shown + waiting.flatMap { listOf("", ALSO) + it.lines() }).joinToString("\n").trim('\n'), "", raw)
         }
         val trust = h.startsWith("accessing") || ("trust" in d.question.lowercase() && Regex("(?i)folder|workspace|project|director").containsMatchIn(d.question))
         val path = rest.firstOrNull { Regex("^(/|~/|[A-Za-z]:\\\\|\\.{0,2}/?[\\w.-]+/).*\\S$").matches(it.trim()) || (h.contains("file") && it.isNotBlank()) }?.trim().orEmpty()
@@ -135,39 +167,32 @@ object Approvals {
         if (h.contains("file") || h.contains("notebook")) {
             val verb = when { h.startsWith("create") || h.startsWith("write") -> "Write"; h.startsWith("overwrite") -> "Overwrite"; h.startsWith("read") -> "Read"; else -> "Edit" }
             val lines = rest.filter { it.trim() != path }
-            return finish((verb + " " + path.substringAfterLast('/')).trim(), path, lines.joinToString("\n"), steps(lines), null, raw)
+            return finish((verb + " " + path.substringAfterLast('/')).trim(), path, lines.joinToString("\n"), steps(lines), raw)
         }
-        if (h == "fetch") rest.firstOrNull { "://" in it }?.trim()?.let { return finish("Fetch " + CallView.host(it), it, rest.joinToString("\n"), steps(rest.filter { l -> l.trim() != it }), null, raw) }
+        if (h == "fetch") rest.firstOrNull { "://" in it }?.trim()?.let { return finish("Fetch " + CallView.host(it), it, rest.joinToString("\n"), steps(rest.filter { l -> l.trim() != it }), raw) }
         if (h == "tool use") rest.firstOrNull { it.isNotBlank() }?.trim()?.let { first ->
-            return finish("Use " + first.substringBefore('(').trim(), "", rest.joinToString("\n"), steps(rest), null, raw)
+            return finish("Use " + first.substringBefore('(').trim(), "", rest.joinToString("\n"), steps(rest), raw, RiskyLines.find(rest.joinToString("\n")))
         }
-        val title = if (generic(d.question)) rest.firstOrNull { it.isNotBlank() }?.trim() ?: UNKNOWN else d.question
-        return finish(title, "", rest.joinToString("\n"), if (d.framed) steps(rest.filter { it.trim() != title }) else emptyList(), null, raw)
-    }
-
-    private fun withoutReason(body: List<String>, raw: String): List<String> {
-        if (raw.isEmpty()) return body
-        val r = squash(raw)
-        val at = body.indexOfFirst { it.isNotBlank() && r.startsWith(squash(it)) }
-        return if (at < 0) body else body.take(at) + body.drop(at).dropWhile { it.isNotBlank() }
-    }
-
-    private fun blocks(lines: List<String>): List<List<String>> {
-        val out = ArrayList<ArrayList<String>>(); var open = false
-        for (l in lines) { if (l.isBlank()) open = false else { if (!open) out += ArrayList<String>(); out.last() += l; open = true } }
-        return out
+        val message = PromptDialog.visible(agent.message).trim()
+        val title = if (!generic(d.question)) d.question else if (!generic(message)) message else if (d.framed) rest.firstOrNull { it.isNotBlank() }?.trim() ?: UNKNOWN else UNKNOWN
+        val all = steps(rest)
+        // Without a frame the lines further up may be old talk: the nearest ones are shown, the others are counted.
+        return finish(title, "", rest.joinToString("\n"), if (d.framed) all else all.takeLast(3), raw, RiskyLines.find(rest.joinToString("\n")))
     }
 
     // ---- from the message alone
 
-    private fun fromMessage(agent: Agent, d: PromptDialog?, tail: String): Approval {
-        if (!generic(agent.message)) return Approval(agent.message.trim(), certain = true)
+    private fun fromMessage(agent: Agent, tail: String): Approval {
+        val message = PromptDialog.visible(agent.message).trim()
+        if (!generic(message)) return Approval(message, certain = false)
         // "Permission required" with the request on the next line (OpenCode).
         val lines = tail.lines().filter { it.isNotBlank() }.takeLast(12)
-        if (d == null) lines.indexOfLast { generic(it) }.takeIf { it >= 0 && it + 1 < lines.size }?.let { return Approval(lines[it + 1].trim(), certain = false) }
-        val tool = USE.find(agent.message)?.groupValues?.get(1)?.trimEnd('.')
+        lines.indexOfLast { generic(it) }.takeIf { it >= 0 && it + 1 < lines.size }?.let { return Approval(lines[it + 1].trim(), certain = false) }
+        val tool = USE.find(message)?.groupValues?.get(1)?.trimEnd('.')
         return Approval(if (tool != null) "Use $tool" else UNKNOWN, certain = false)
     }
+
+    private const val ALSO = "# Also waiting, from the conversation:"
 
     internal fun steps(lines: List<String>): List<Step> = lines.mapIndexedNotNull { i, l ->
         if (l.isBlank()) null else Step(l.trimEnd(), i..i, when { DIFF_ADD.containsMatchIn(l) -> LineKind.Add; DIFF_DEL.containsMatchIn(l) -> LineKind.Remove; else -> LineKind.Plain })
@@ -178,7 +203,7 @@ object Approvals {
 }
 
 /** A tool call in words and lines. */
-internal class CallView(val title: String, val place: String, val full: String, val steps: List<Step>, val script: CommandPreview.Script? = null, private val about: String = "") {
+internal class CallView(val title: String, val place: String, val full: String, val steps: List<Step>, /** [full] is a shell command. */ val script: Boolean = false, val about: String = "") {
     private val all = squash(full + about + place + title)
 
     /** [line] of the dialog shows part of this request, not something about it. */
@@ -190,12 +215,6 @@ internal class CallView(val title: String, val place: String, val full: String, 
         fun isShell(name: String) = name.lowercase() in SHELL
 
         fun host(url: String) = url.substringAfter("://").substringBefore('/').substringBefore('?').removePrefix("www.")
-
-        fun runTitle(s: CommandPreview.Script): String {
-            val run = s.steps.firstOrNull { it.kind != LineKind.Note }
-            val t = run?.text ?: return s.steps.firstOrNull()?.text?.substringBefore(" · ")?.replaceFirstChar { it.uppercase() }?.let { if (it.startsWith("Writes ")) "Write " + it.drop(7).substringAfterLast('/') else it } ?: "Run a command"
-            return "Run " + if (t.length <= 60) t else t.take(60).trimEnd() + "…"
-        }
 
         private fun JsonObject.text(vararg k: String) = k.firstNotNullOfOrNull { str(it)?.takeIf { v -> v.isNotBlank() } }
 
@@ -214,12 +233,7 @@ internal class CallView(val title: String, val place: String, val full: String, 
 
         fun of(c: PendingCall, d: PromptDialog?): CallView {
             val a = c.args
-            val about = a.text("description").orEmpty().lineSequence().first().trim()
-            if (isShell(c.name)) {
-                val full = ToolSummary.commandOf(a) ?: args(a)
-                val s = CommandPreview.read(full)
-                return CallView(about.ifEmpty { runTitle(s) }, "", full, s.steps, s, about)
-            }
+            if (isShell(c.name)) return CallView("", "", ToolSummary.commandOf(a) ?: args(a), emptyList(), true, a.text("description").orEmpty().trim())
             val path = a.text("file_path", "path", "notebook_path", "filename").orEmpty()
             val file = path.trimEnd('/').substringAfterLast('/')
             val place = path
@@ -280,7 +294,8 @@ internal object CallMatch {
             "edit", "multiedit", "write", "notebookedit", "read", "edit_file", "write_file", "read_file" -> {
                 val fits = h.isEmpty() || (h.contains("read") == n.startsWith("read") && (h.contains("file") || h.contains("notebook")))
                 if (path.isNullOrEmpty() || !fits || squash(path) !in all) return 0
-                val new = (a.a("edits")?.firstOrNull()?.asObj()?.str("new_string") ?: a.str("new_string") ?: a.str("content") ?: a.str("new_source")).orEmpty()
+                val edits = a.a("edits")?.mapNotNull { it.asObj() } ?: listOf(a)
+                val new = edits.joinToString("\n") { e -> listOfNotNull(e.str("new_string"), e.str("old_string"), e.str("content"), e.str("new_source")).joinToString("\n") }
                 if (new.lines().map(::squash).any { it.length > 5 && it in body }) 2 else 1
             }
             "webfetch" -> a.str("url")?.let { u -> if (squash(u) in body) 2 else if (h == "fetch" && squash(CallView.host(u)) in all && "://" !in body) 1 else 0 } ?: 0
@@ -290,10 +305,13 @@ internal object CallMatch {
             else -> {
                 val m = CallView.mcp(c.name)
                 if (h.isNotEmpty() && h != "tool use") return 0
-                if (m != null) { if (squash(m.second) in body && squash(m.first) in body) 2 else 0 } else if (squash(c.name) in body) 1 else 0
+                if (m != null) { if (squash(m.second) in body && squash(m.first) in body) (if (a.values.all { v -> whole(squash((v as? JsonPrimitive)?.content ?: v.toString()), body) }) 3 else 1) else 0 } else if (squash(c.name) in body) 1 else 0
             }
         }
     }
+
+    /** [value] stands in [body] by itself: "A-1" is not in "A-12". */
+    private fun whole(value: String, body: String) = Regex("(?<!\\w)" + Regex.escape(value) + "(?!\\w)").containsMatchIn(body)
 
     private fun command(want: String, about: String, d: PromptDialog): Boolean {
         if (want.isEmpty()) return false

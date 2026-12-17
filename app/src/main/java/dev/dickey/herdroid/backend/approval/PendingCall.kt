@@ -7,7 +7,10 @@ import dev.dickey.herdroid.backend.chat.Speaker
 import dev.dickey.herdroid.backend.chat.TranscriptLocator
 import dev.dickey.herdroid.backend.chat.TranscriptParser
 import dev.dickey.herdroid.backend.chat.TranscriptParsers
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 /** A tool the agent called that has no result yet, straight from its transcript. */
 data class PendingCall(val name: String, val args: JsonObject)
@@ -17,13 +20,19 @@ object PendingCalls {
     const val TAIL = 256_000L
     private const val SKEW_SEC = 2L
 
+    private fun visible(e: JsonElement): JsonElement = when (e) {
+        is JsonObject -> JsonObject(e.entries.associate { PromptDialog.visible(it.key) to visible(it.value) })
+        is JsonArray -> JsonArray(e.map(::visible))
+        is JsonPrimitive -> if (e.isString) JsonPrimitive(PromptDialog.visible(e.content)) else e
+    }
+
     /** The calls without a result since the user last spoke, oldest first. */
     fun of(lines: List<String>, parser: TranscriptParser): List<PendingCall> {
         val open = LinkedHashMap<String, PendingCall>()
         for ((l, at) in parser.join(lines.map { it to 0L })) {
             if (l.isBlank()) continue
             for (e in parser.parse(l.trimEnd('\r'), at).events) when (e) {
-                is ChatEvent.ToolUse -> open[e.callId] = PendingCall(e.name, e.args)
+                is ChatEvent.ToolUse -> open[e.callId] = PendingCall(e.name, visible(e.args) as JsonObject)
                 is ChatEvent.ToolOut -> open.remove(e.callId)
                 is ChatEvent.Say -> if (e.who == Speaker.User) open.clear()
                 else -> {}
