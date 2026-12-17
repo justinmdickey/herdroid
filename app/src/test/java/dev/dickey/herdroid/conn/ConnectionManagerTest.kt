@@ -333,6 +333,91 @@ class ConnectionManagerTest {
         assertEquals(2, attempts)           // flapping network: not again straight away
     }
 
+    @Test fun `a nudge during the gap asks again when the gap ends, not at the end of the backoff`() = runTest {
+        val at = ArrayList<Long>()
+        val cm = ConnectionManager(backgroundScope, store(), BackendFactory { at += testScheduler.currentTime; throw LinkLost("down") }, backoffMs = listOf(30_000), clock = { testScheduler.currentTime })
+        cm.start(); runCurrent()
+        assertEquals(listOf(0L), at)
+        advanceTimeBy(3_000); cm.nudge(); runCurrent()
+        assertEquals(listOf(0L), at)        // still inside the 10 s gap: the nudge waits, it is not dropped
+        advanceTimeBy(7_500); runCurrent()
+        assertEquals("the extra attempt is when the gap ends, not at 30 s", listOf(0L, 10_000L), at)
+    }
+
+    @Test fun `many nudges during the gap give one extra attempt, not many`() = runTest {
+        var attempts = 0
+        val cm = ConnectionManager(backgroundScope, store(), BackendFactory { attempts++; throw LinkLost("down") }, backoffMs = listOf(30_000), clock = { testScheduler.currentTime })
+        cm.start(); runCurrent()
+        assertEquals(1, attempts)
+        repeat(5) { advanceTimeBy(1_000); cm.nudge(); runCurrent() }   // five nudges, all inside the gap
+        assertEquals(1, attempts)
+        advanceTimeBy(5_500); runCurrent() // t = 10 s: the gap ends
+        assertEquals("one extra attempt, not five", 2, attempts)
+    }
+
+    @Test fun `a machine that connected while a nudge waited gets no extra attempt`() = runTest {
+        var attempts = 0
+        val cm = ConnectionManager(backgroundScope, store(), BackendFactory { attempts++; if (attempts == 1) throw LinkLost("down") else ScriptedBackend("m1", listOf(agent), null) }, backoffMs = listOf(30_000), clock = { testScheduler.currentTime })
+        cm.start(); runCurrent()
+        assertEquals(1, attempts)
+        advanceTimeBy(3_000); cm.nudge(); runCurrent()   // too fresh: the nudge waits for the gap to end
+        cm.reconnect("m1"); runCurrent()                 // the machine is up again before the gap ends
+        assertEquals(LinkState.Connected, cm.status.value["m1"]!!.state)
+        advanceTimeBy(7_500); runCurrent()               // t = 10.5 s: the pending nudge fires into a connected machine
+        assertEquals("a connected machine gets no extra login", 2, attempts)
+    }
+
+    @Test fun `a nudge that lands while an attempt runs adds one try, no more`() = runTest {
+        val at = ArrayList<Long>()
+        val cm = ConnectionManager(backgroundScope, store(), BackendFactory { at += testScheduler.currentTime; kotlinx.coroutines.delay(3_000); throw LinkLost("down") }, backoffMs = listOf(30_000), clock = { testScheduler.currentTime })
+        cm.start(); runCurrent()
+        advanceTimeBy(3_000); runCurrent()   // the first try ended at 3 s
+        assertEquals(listOf(0L), at)
+        cm.nudge(); runCurrent()             // inside the gap: it waits
+        advanceTimeBy(10_000); runCurrent()  // the gap ends: the machine tries again at 13 s
+        assertEquals(listOf(0L, 13_000L), at)
+        advanceTimeBy(1_000); cm.nudge(); runCurrent()   // that try is still running: the ask waits in the channel
+        advanceTimeBy(7_000); runCurrent()   // it failed at 16 s, so the ask is spent 5 s later, not at once
+        assertEquals(listOf(0L, 13_000L, 21_000L), at)
+        advanceTimeBy(19_000); runCurrent()  // no fourth try from a kick left in the channel
+        assertEquals(3, at.size)
+    }
+
+    /**
+     * Each nudge inside the gap replaces the one before it, and the one that took its place must be the one left to ask.
+     * (The identity check that keeps a job ending late from taking out its newer one only matters when [nudge] runs on
+     * another thread than the ask; here every job runs on the test dispatcher, one after another.)
+     */
+    @Test fun `the ask left by a nudge that replaced another is the one that asks`() = runTest {
+        val at = ArrayList<Long>()
+        val cm = ConnectionManager(backgroundScope, store(), BackendFactory { at += testScheduler.currentTime; throw LinkLost("down") }, backoffMs = listOf(30_000), clock = { testScheduler.currentTime })
+        cm.start(); runCurrent()
+        repeat(4) { advanceTimeBy(2_000); cm.nudge(); runCurrent() }   // four asks inside the gap: one is left, the newest
+        assertEquals(listOf(0L), at)
+        advanceTimeBy(2_000); runCurrent(); advanceTimeBy(1); runCurrent()   // 10 s: the ask left fires, so does the try
+        assertEquals(listOf(0L, 10_000L), at)
+    }
+
+    @Test fun `a waiting nudge is gone after a stop, a removed machine or a reconnect`() = runTest {
+        for (what in listOf("stop", "removed", "reconnect")) {
+            val at = ArrayList<Long>()
+            val st = store()
+            val cm = ConnectionManager(backgroundScope, st, BackendFactory { at += testScheduler.currentTime; throw LinkLost("down") }, backoffMs = listOf(20_000), clock = { testScheduler.currentTime })
+            cm.start(); runCurrent()
+            advanceTimeBy(3_000); cm.nudge(); runCurrent()   // inside the gap: it waits for 13 s
+            when (what) {
+                "stop" -> cm.stop()
+                "removed" -> st.remove("m1")
+                "reconnect" -> cm.reconnect("m1")            // the try the user asked for answers the nudge
+            }
+            runCurrent()
+            advanceTimeBy(12_000); runCurrent(); advanceTimeBy(1); runCurrent()   // past 13 s: the waiting ask would ask by then
+            val start = at.firstOrNull() ?: 0L
+            assertEquals(what, (if (what == "reconnect") listOf(0L, 3_000L) else listOf(0L)).map { it + start }, at)
+            cm.stop(); runCurrent()
+        }
+    }
+
     @Test fun `jitter only ever lengthens the wait`() = runTest {
         var attempts = 0
         val cm = ConnectionManager(backgroundScope, store(), BackendFactory { attempts++; throw LinkLost("down") }, backoffMs = listOf(1_000), jitter = 0.5, clock = { testScheduler.currentTime })
