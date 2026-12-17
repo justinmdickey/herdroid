@@ -171,9 +171,12 @@ class CombinedBackend(
     override suspend fun startAgent(spec: StartSpec): String =
         if (spec.what is StartWhat.Template || spec.space != null) CORE + core.running().startAgent(spec) else TUI + tui.running().startAgent(spec)
 
-    override suspend fun moveToSpace(id: String, alsoIds: List<String>, spaceId: String) {
+    /** The layout is herdr-core's, so only its side has spaces. */
+    override fun keepsSpaces(id: String) = runCatching { route(id).let { (b, i) -> b.keepsSpaces(i) } }.getOrDefault(false)
+
+    override suspend fun moveToSpace(id: String, alsoIds: List<String>, to: SpaceTarget) {
         val (b, i) = route(id)
-        b.moveToSpace(i, alsoIds.map { it.removePrefix(sideOf(it).prefix) }, spaceId)
+        b.moveToSpace(i, alsoIds.map { it.removePrefix(sideOf(it).prefix) }, to)
     }
 
     override suspend fun templates() = core.running().templates()

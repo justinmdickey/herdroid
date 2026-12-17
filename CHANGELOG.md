@@ -2,8 +2,18 @@
 
 ## Unreleased
 
+- An agent that reports no status but waits for you now counts as waiting everywhere: alerts, the widget, the "Next" pill, Spaces, the agent screen and the long-press sheet. Before, its status was only worked out while the Agents tab was open. The app reads it from the terminal title where that is enough and otherwise from the screen, one agent at a time on the existing connection: every 10 seconds with the app open, every 30 seconds in the background. A status the server reports is never replaced.
+- Such a prompt alerts once two reads in a row show it, so a half-drawn screen does not alert. A different prompt alerts again, the same one does not. Approve and Deny are offered only when the screen shows a clear yes and no, in the app too, and are sent only if the same prompt is still there; otherwise the alert just opens the agent. These alerts have no Reply.
+- No alerts for the session you have open. While its chat, screen text or live terminal is in front of you, it makes no alert and is left out of the summary; opening it takes down the alert it has. What was on screen does not alert again after you leave, a new prompt or finish does. Other sessions and helpers alert as before.
+
+## 0.27.0
+
 - Chat: text Claude Code puts in a conversation by itself no longer shows as a message from you. A background task that ends is one small grey line ("Background task finished", "failed" or "stopped"), also when it ends while the agent is busy; other automatic text is a grey line too. Reminders attached to something you typed are cut and your own text stays. The summary written when a conversation is compacted is hidden ("Conversation compacted" already says it).
 - A machine that runs both herdr-core and the Herdr TUI no longer reconnects as a whole when one of them fails. The other one keeps working, the failed one is tried again by itself on the same sign-in (after 1, 2, 5, 10, then every 30 seconds), its sessions stay listed, and an action on one of them says which server is not answering. The machine reconnects only when both are down or the connection itself is lost. One of them being down at the start no longer keeps the machine on Connecting. If a server is stopped for good, its last sessions stay listed until the machine reconnects. Tested with fake servers, not against real ones.
+- Fixed: Move to space could do nothing, without a word, on a machine that is not very close. The tap closed the sheet first, and closing it cancelled the move between its round trips. The move now runs to its end and says how it went ("Moved to web-app", "Couldn't move it. Try again."). If the link is just coming back it waits up to 10 seconds for it.
+- Move to space has "New space" as its first choice: one tap makes a space with the agent's folder and moves the agent and its helpers there. It has no name of its own, so it shows as the folder. It is not offered when the agent already has a space to itself.
+- An agent in "No space", and one the machine's layout does not list yet, can be moved too: it gets a pane in the new tab. Terminals of the Herdr TUI have no spaces, so they do not show Move, also on a machine that runs both servers.
+- A tab that was already empty in the layout is no longer dropped when an agent is moved.
 
 ## 0.26.1
 

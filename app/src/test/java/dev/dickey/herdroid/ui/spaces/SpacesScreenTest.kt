@@ -1,6 +1,14 @@
 package dev.dickey.herdroid.ui.spaces
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import dev.dickey.herdroid.backend.SpacePlace
+import dev.dickey.herdroid.ui.theme.Raised
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -85,6 +93,17 @@ class SpacesScreenTest {
         onNodeWithText("Laptop · feature · 2 changed").assertIsDisplayed()
         onNodeWithContentDescription("New session in web-app").performClick()
         assertEquals(1, started)
+    } }
+
+    @Test fun `the move sheet offers a new space first, then the machine's other spaces`() { with(rule) {
+        var fresh = 0; var picked = ""
+        shot("move-sheet") {
+            Column(Modifier.fillMaxWidth().background(Raised).padding(top = 16.dp)) {
+                MoveSheetContent("tests", listOf(SpacePlace("a", "billing-api"), SpacePlace("b", "docs-site")), { picked = it.spaceId }, { fresh++ })
+            }
+        }
+        onNodeWithText("New space").performClick(); onNodeWithText("docs-site").performClick()
+        assertEquals(1, fresh); assertEquals("b", picked)
     } }
 
     @Test fun `the subtitle drops what it does not know`() {

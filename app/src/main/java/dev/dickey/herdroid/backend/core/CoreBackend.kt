@@ -18,6 +18,7 @@ import dev.dickey.herdroid.ssh.ShellQuote
 import dev.dickey.herdroid.backend.Unsupported
 import dev.dickey.herdroid.backend.Seen
 import dev.dickey.herdroid.backend.SpaceLayout
+import dev.dickey.herdroid.backend.SpaceTarget
 import dev.dickey.herdroid.backend.Spaces
 import dev.dickey.herdroid.backend.CallTimeout
 import kotlinx.coroutines.CompletableDeferred
@@ -339,12 +340,21 @@ class CoreBackend(
         }
     }
 
-    override suspend fun moveToSpace(id: String, alsoIds: List<String>, spaceId: String) {
+    override suspend fun moveToSpace(id: String, alsoIds: List<String>, to: SpaceTarget) {
         val all = listOf(id) + alsoIds.filter { it != id }
+        val known = _agents.value.associateBy { it.id }
+        // Made once, so a write repeated after a conflict is the same move.
         val tabId = SpacesDoc.newId("tb")
-        editDoc { SpacesDoc.move(it, all, spaceId, tabId) }
+        val spaceId = to.spaceId ?: SpacesDoc.newId("sp")
+        val fresh = if (to.spaceId == null) SpacesDoc.NewSpace(to.name, known[id]?.cwd.orEmpty()) else null
+        val panes = all.filter { t -> t == id || known[t]?.let { it.live && it.spaceId.isNotBlank() } == true }.associateWith { SpacesDoc.newId("p") }
+        var moved = emptyList<String>()
+        editDoc { doc -> SpacesDoc.move(doc, all, spaceId, tabId, panes, fresh).also { moved = SpacesDoc.terminalsOf(it, spaceId, tabId) } }
         // The document says where the panes are; the labels follow so a restart and `hc ls` agree. A failed label is not worth undoing the move for.
-        for (t in all) runCatching { label(t, mapOf(Spaces.SPACE_LABEL to spaceId, Spaces.TAB_LABEL to tabId)) }
+        for (t in moved) {
+            try { label(t, mapOf(Spaces.SPACE_LABEL to spaceId, Spaces.TAB_LABEL to tabId)) }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { /* the document has it */ }
+        }
     }
 
     override suspend fun rename(id: String, name: String) = label(id, TerminalTable.NAME_LABEL, name)

@@ -19,10 +19,10 @@ Source root: `app/src/main/java/dev/dickey/herdroid/`. Tests mirror it under `ap
 | `backend/tui/` | Herdr TUI backend: JSON lines over the TUI's Unix socket (reached with `herdr` on the SSH side). `TuiBackend`, `TuiAttach` (runs `herdr agent attach` on an SSH pty). |
 | `backend/detect/` | Evaluator for Herdr's agent-detection manifests (TOML, bundled unchanged in `app/src/main/resources/agent-detection/`). See `docs/HARNESSES.md`. |
 | `backend/chat/` | Chat view: transcript locator (read-only shell commands that find a session file or database on the machine), one parser per program (Claude, Codex, Pi, Hermes, Qwen, Gemini, Kimi, Aider, Crush, goose), `ChatReducer`. |
-| `conn/` | `ConnectionManager` (one per machine; owns reconnecting, backoff, probe on foreground), `BackendDetector` (core vs TUI vs both), `SshBackendFactory`, `ServerScan`. |
+| `conn/` | `ConnectionManager` (one per machine; owns reconnecting, backoff, probe on foreground; its `rows` are the one list everything follows), `StatusReader` (the status of agents that report none, see `docs/HARNESSES.md`), `BackendDetector` (core vs TUI vs both), `SshBackendFactory`, `ServerScan`. |
 | `ssh/` | JSch transport, identity (Ed25519 key in an Android Keystore-encrypted file), host-key trust, `ShellQuote`, `SshApi`. |
 | `data/` | Machines, drafts, settings, recents, `SecretCipher` (Keystore AES-GCM), per-session view choice. |
-| `notify/` | Foreground `WatchService`, `AlertEngine`/`AlertTracker`, notifier with Approve/Deny/Reply actions, roll-up summary. |
+| `notify/` | Foreground `WatchService`, `AlertEngine`/`AlertTracker`, `OpenSession` (the session on screen makes no alerts), notifier with Approve/Deny/Reply actions, roll-up summary. |
 | `ui/` | One folder per screen area: `spaces`, `agents`, `agent` (Chat/Screen), `terminal`, `newsession`, `machines`, `settings`, `shell` (root, session pager), `components`, `theme`, `logo`. |
 | `widget/`, `update/`, `voice/`, `demo/`, `attach/` | Glance widget, updater (GitHub release API, PackageInstaller, release notes), dictation, demo backend, photo/file attach. |
 | `org/connectbot/terminal/` | Vendored ConnectBot termlib glue (Apache-2.0; libvterm MIT). Its JNI finds Kotlin members by name, so it is kept whole in R8. |
@@ -56,12 +56,12 @@ One SSH session per machine carries the events/RPC channel. The live terminal op
 - **Spaces** live in the per-machine core document **`herdr-app`**: `{ spaces: [ { id, name, folder, tabs: [ { id, name, root } ] } ] }`, where `root` is the desktop's pane tree (`content.terminal` in leaves, `children` in splits). Rules, all non-negotiable:
   - Read the document with its version, edit **the JSON that was read** (every field we do not name passes through untouched, in order, so a newer Herdr's fields survive), `doc.set` with that version, on `conflict` read again and redo the edit (4 tries, then stop and say so).
   - Never write a document that is not an object with a `spaces` array.
-  - Only `backend/core/SpacesDoc.kt` and `CoreBackend.editDoc` do this. Writes today: a terminal started into a space (space and tab, as Herdr's own `hm` does it) and move to space. Nothing closes or renames spaces.
+  - Only `backend/core/SpacesDoc.kt` and `CoreBackend.editDoc` do this. Writes today: a terminal started into a space (space and tab, as Herdr's own `hm` does it) and move to space (an existing space or a new one; an agent without a pane gets one, so one in "No space" or placed only by its labels can move). Nothing renames a space, and only a move that takes the last pane out closes one.
   - Placement of an agent: the document wins; a live terminal the document does not list yet is placed by its `herdr.space`/`herdr.tab` labels; a helper without a place follows its parent. Spaces are re-read at connect, on a document change and every 20 s. A layout that cannot be read leaves agents where they were, without an error.
   - The TUI has no spaces: everything there is "No space".
 - **Templates** (`hc run <template> "<task>"`): the New session screen starts shells, commands and installed agent CLIs; it probes the machine (`HostProbe`) for about 30 known agent CLIs, home folder and the login shell's PATH.
 - **Programs and resume**: `Programs.kt`, `Resume.kt`, `AgentProgram.kt` hold recognition (looking through node/bun/python/uv/sudo/env launchers) and per-program resume flags (Herdr's own table).
-- **Status for terminals that report none** comes from Herdr's detection manifests, then the terminal title, then our own patterns (`docs/HARNESSES.md`). A server-reported status is never overridden.
+- **Status for terminals that report none** comes from Herdr's detection manifests, then the terminal title, then our own patterns, worked out by `conn/StatusReader` and marked `Agent.inferred` (`docs/HARNESSES.md`). A server-reported status is never overridden.
 
 ## 4. Build and test locally
 
@@ -179,6 +179,7 @@ The repo skill `.claude/skills/release/SKILL.md` has the same procedure as a che
 - **The live terminal needs its own SSH connection**; core replay starts with alt-screen-off resets that are stripped; full-screen programs have no scrollback so a drag sends wheel events or Page keys; Kitty images only draw for output received while the terminal is open.
 - **Send guard**: core refuses a send into a blocked terminal unless forced; the TUI has no such guard, so the client guard (`sendGuard`) applies to both and sending into a blocked agent needs a second explicit tap. Approve/Deny walks select menus (Claude's folder-trust prompt included) on both backends.
 - **Notifications**: a foreground service type `remoteMessaging`, no wake lock, no boot receiver. Android drops activity launches from the background; hold the intent and notify.
+- **A call started by a tap that closes its sheet or dialog must run in the app scope** (`AppContainer.scope`), never in `rememberCoroutineScope`: closing removes the composable and cancels the call at its next round trip, without a message. It looks fine on a fast link. This hit End, Rename and Move to space; test with a delayed backend (`MoveDialogTest`) and, on a container, `tc qdisc add dev eth0 root netem delay 400ms`.
 - **Debug installs** are signed differently per machine: uninstall before reinstalling.
 - **CI**: flaky plugin download, re-run the job; the release job also runs unit tests. Pinned container digest: if it vanishes, update `ci/Dockerfile`, `ci/setup.sh` and both workflows in one commit.
 - **Robolectric** reports `isImeVisible` true from first composition and misses rest-at-top scroll bugs after flings; only an emulator catches those. A model (or a human) confidently inverting `SystemBarStyle` is caught only on the emulator.
