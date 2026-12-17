@@ -1,6 +1,6 @@
 # Release notes
 
-## Unreleased
+## 0.26.1
 
 - Agents show up again in New session.
 

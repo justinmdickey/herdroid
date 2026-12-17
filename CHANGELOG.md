@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.26.1
 
 - Fixed: New session said "No agents found here" on a machine whose `sh` is bash (Arch, Fedora, Nix) once a native agent binary such as claude or codex was installed. The probe's `head -n 1` on a binary made bash print a null-byte warning on stderr, and the SSH reader throws away the whole answer when stderr has text. The probe now silences stderr from its first command and strips NUL bytes before reading the first line.
 
