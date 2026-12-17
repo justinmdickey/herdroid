@@ -25,6 +25,7 @@ import dev.dickey.herdroid.backend.LinkLost
 import dev.dickey.herdroid.data.TERM_FONT_DEFAULT
 import dev.dickey.herdroid.data.TERM_FONT_MAX
 import dev.dickey.herdroid.data.TERM_FONT_MIN
+import dev.dickey.herdroid.data.QuickKeys
 import dev.dickey.herdroid.ui.approval.approveShown
 import dev.dickey.herdroid.ui.approval.choose
 import dev.dickey.herdroid.ui.approval.denyShown
@@ -43,28 +44,7 @@ import org.connectbot.terminal.TerminalCells
 import org.connectbot.terminal.rememberTerminalScrollHandle
 import org.connectbot.terminal.TerminalEmulator
 import org.connectbot.terminal.TerminalEmulatorFactory
-import org.connectbot.terminal.VTermKey
 import org.connectbot.terminal.pages
-
-private const val CTRL = 4 // libvterm's VTERM_MOD_CTRL
-
-/** The named keys as termlib's key codes; null for a name it has no key for (then nothing goes out). */
-internal fun vtermKey(name: String): Int? = when (name) {
-    "esc" -> VTermKey.ESCAPE
-    "tab" -> VTermKey.TAB
-    "enter" -> VTermKey.ENTER
-    "up" -> VTermKey.UP
-    "down" -> VTermKey.DOWN
-    "left" -> VTermKey.LEFT
-    "right" -> VTermKey.RIGHT
-    "home" -> VTermKey.HOME
-    "end" -> VTermKey.END
-    "pageup" -> VTermKey.PAGEUP
-    "pagedown" -> VTermKey.PAGEDOWN
-    "backspace" -> VTermKey.BACKSPACE
-    "delete" -> VTermKey.DEL
-    else -> null
-}
 
 /** The full-screen live terminal of one agent: attaches at the view's cell size and keeps it in step. */
 @Composable
@@ -80,7 +60,7 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)
     val row = rows.firstOrNull { it.ref == ref }
     dev.dickey.herdroid.ui.agent.MarkSeenWhileShown(ref)
     val fontSp by c.settings.terminalFontSp.collectAsState(initial = TERM_FONT_DEFAULT)
-    val quickKeys by c.settings.quickTerminal.collectAsState(initial = dev.dickey.herdroid.data.QuickKeys.DEFAULT_TERMINAL)
+    val quickKeys by c.settings.quickTerminal.collectAsState(initial = QuickKeys.DEFAULT_TERMINAL)
 
     var ctrl by remember { mutableStateOf(false) }
     // Opens taking control unless Settings says "View only" (and only where the server can watch without owning the size).
@@ -148,13 +128,6 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)
     LaunchedEffect(Unit) { delay(1_500); emulator.dimensions.let { pump.onSize(it.columns, it.rows) } }
     val state by pump.state.collectAsState()
 
-    // Typing from the extra keys goes round termlib's own key handler, so snap back to live ourselves, as typing on the keyboard does.
-    // A saved quick key may carry its own modifiers; the sticky Ctrl joins them, then clears either way.
-    fun pressWith(extra: Int, key: Int) { scrollHandle.jumpToBottom(); emulator.dispatchKey((if (ctrl) CTRL else 0) or extra, key); ctrl = false }
-    fun press(key: Int) = pressWith(0, key)
-    fun typeWith(extra: Int, code: Int) { scrollHandle.jumpToBottom(); emulator.dispatchCharacter((if (ctrl) CTRL else 0) or extra, code); ctrl = false }
-    fun typeChar(ch: Char) = typeWith(0, ch.code)
-
     fun paste() {
         val text = dev.dickey.herdroid.ui.reply.clipboardText(context) ?: return
         scrollHandle.jumpToBottom(); ctrl = false
@@ -183,16 +156,15 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)
         ),
         TerminalCallbacks(
             onBack = onBack,
+            // What a quick key becomes is [quickSend]'s decision, pure and tested; sending snaps back to live, as typing on the keyboard does.
             onKey = { k ->
-                when (k) {
-                    dev.dickey.herdroid.data.QuickKey.StickyCtrl -> ctrl = !ctrl
-                    dev.dickey.herdroid.data.QuickKey.Paste -> paste()
-                    is dev.dickey.herdroid.data.QuickKey.Text -> k.value.forEach { typeWith(0, it.code) }   // typed without Enter
-                    is dev.dickey.herdroid.data.QuickKey.Key -> when {
-                        k.name.length == 1 -> typeWith(k.mods, k.name[0].code)
-                        k.name == "space" -> typeWith(k.mods, ' '.code)
-                        else -> vtermKey(k.name)?.let { pressWith(k.mods, it) }
-                    }
+                when (val send = quickSend(k, ctrl)) {
+                    is QuickSend.ToggleCtrl -> ctrl = send.on
+                    QuickSend.Paste -> paste()
+                    is QuickSend.Snippet -> { scrollHandle.jumpToBottom(); holder[0]?.write(send.value.toByteArray()) }   // UTF-8 in one go: no split emoji, no Enter, no paste marks, and the sticky Ctrl stays
+                    is QuickSend.Char -> { scrollHandle.jumpToBottom(); emulator.dispatchCharacter(send.mods, send.code); ctrl = false }
+                    is QuickSend.Key -> { scrollHandle.jumpToBottom(); emulator.dispatchKey(send.mods, send.key); ctrl = false }
+                    null -> {}
                 }
             },
             onCopy = {

@@ -2,6 +2,7 @@ package dev.dickey.herdroid.ui.agent
 
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -61,12 +63,13 @@ fun QuickKeyPanel(digits: List<String>, enabled: Boolean, onKey: (String) -> Uni
             }
         }
         if (more && (keys.isNotEmpty() || digits.isNotEmpty())) {
-            Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            // A long saved list or a long snippet must not run off the edge: the row scrolls sideways.
+            Row(Modifier.padding(top = 4.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (digits.isNotEmpty()) SmallKey("Enter", enabled) { onKey("enter") } // a digit usually answers a numbered prompt; Enter stays one tap away
                 keys.forEach { k ->
                     when (k) {
-                        is QuickKey.Text -> SmallKey(QuickKeys.label(k), enabled) { onInsert(k.value) }
-                        else -> QuickKeys.wire(k)?.let { SmallKey(QuickKeys.label(k), enabled) { onKey(it) } }
+                        is QuickKey.Text -> SmallKey(QuickKeys.chipLabel(k), enabled, QuickKeys.chipSpeech(k)) { onInsert(k.value) }
+                        else -> QuickKeys.wire(k)?.let { SmallKey(QuickKeys.chipLabel(k), enabled, QuickKeys.chipSpeech(k)) { onKey(it) } }
                     }
                 }
             }
@@ -91,10 +94,11 @@ private fun DPad(enabled: Boolean, onKey: (String) -> Unit) {
 }
 
 @Composable
-private fun SmallKey(label: String, enabled: Boolean, onClick: () -> Unit) {
+private fun SmallKey(label: String, enabled: Boolean, speech: String = label, onClick: () -> Unit) {
     Box(
         Modifier.defaultMinSize(minWidth = 40.dp, minHeight = 32.dp).clip(RoundedCornerShape(8.dp)).border(1.dp, Track, RoundedCornerShape(8.dp))
-            .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier).semantics { role = Role.Button }.padding(horizontal = 10.dp),
+            .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier)
+            .semantics { role = Role.Button; contentDescription = speech }.padding(horizontal = 10.dp),
         contentAlignment = Alignment.Center,
     ) { Text(label, color = if (enabled) TextSecondary else TextMuted, fontSize = 12.sp, maxLines = 1) }
 }

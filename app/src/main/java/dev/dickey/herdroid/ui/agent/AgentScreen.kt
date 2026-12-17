@@ -41,6 +41,8 @@ import androidx.compose.ui.unit.sp
 import dev.dickey.herdroid.backend.AgentRow
 import dev.dickey.herdroid.backend.AgentState
 import dev.dickey.herdroid.backend.Seen
+import dev.dickey.herdroid.data.QuickKey
+import dev.dickey.herdroid.data.QuickKeys
 import dev.dickey.herdroid.ui.Format
 import dev.dickey.herdroid.ui.components.IconAction
 import dev.dickey.herdroid.ui.search.Hits
@@ -117,7 +119,7 @@ data class AgentUi(
     val log: OutputLog? = null,
     val hits: Hits = Hits(),
     /** The quick keys behind "Keys" (Settings > Quick keys); the default unless the person changed them. */
-    val quickKeys: List<dev.dickey.herdroid.data.QuickKey> = dev.dickey.herdroid.data.QuickKeys.DEFAULT_SCREEN,
+    val quickKeys: List<QuickKey> = QuickKeys.DEFAULT_SCREEN,
 )
 
 class AgentCallbacks(

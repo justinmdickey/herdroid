@@ -21,6 +21,7 @@ import dev.dickey.herdroid.LocalContainer
 import dev.dickey.herdroid.backend.AgentRef
 import dev.dickey.herdroid.backend.AgentState
 import dev.dickey.herdroid.backend.LinkLost
+import dev.dickey.herdroid.data.QuickKeys
 import dev.dickey.herdroid.backend.ScreenText
 import dev.dickey.herdroid.backend.Seen
 import dev.dickey.herdroid.conn.LinkState
@@ -128,7 +129,7 @@ fun AgentRoute(ref: AgentRef, onBack: () -> Unit, onTerminal: () -> Unit = {}, o
     LaunchedEffect(ref, folder, connected, row?.agent?.state) { if (connected) c.git.refresh(ref.machineId, folder) }
     fun clearNotice() { notice = null; needsForce = false }
 
-    val quickKeys by c.settings.quickScreen.collectAsState(initial = dev.dickey.herdroid.data.QuickKeys.DEFAULT_SCREEN)
+    val quickKeys by c.settings.quickScreen.collectAsState(initial = QuickKeys.DEFAULT_SCREEN)
 
     fun act(block: suspend () -> ActionResult, after: (ActionResult) -> Unit = {}) {
         scope.launch {
@@ -181,7 +182,7 @@ fun AgentRoute(ref: AgentRef, onBack: () -> Unit, onTerminal: () -> Unit = {}, o
             onToggleChat = { val next = !chatShown; showChat = next; scope.launch { c.settings.setChatChoice(programKey, next) } },
             reply = box.callbacks(connected, REPLY_TARGET, onExpand = { composing = true }, onDraft = ::clearNotice, onDismissNotice = ::clearNotice),
             onKey = { k -> act({ actions.keys(k) }) },
-            onInsertText = { text -> reply.onDraft(reply.draft + text) },
+            onInsertText = { text -> reply.onDraft(QuickKeys.insertSnippet(reply.draft, text)) },
             onApprove = { act({ actions.approveShown(asks, row?.agent) }, after = { if (it.ok) c.next.after(ref) else scope.launch { c.approvals.refresh(ref) } }) },
             onDeny = { act({ actions.denyShown(asks, row?.agent) }, after = { if (it.ok) c.next.after(ref) else scope.launch { c.approvals.refresh(ref) } }) },
             onChoose = { o -> if (asks != null) act({ actions.choose(asks, o) }, after = { if (it.ok) c.next.after(ref) else scope.launch { c.approvals.refresh(ref) } }) },
