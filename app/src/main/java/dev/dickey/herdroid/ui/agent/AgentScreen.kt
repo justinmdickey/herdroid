@@ -216,8 +216,8 @@ fun AgentContent(ui: AgentUi, cb: AgentCallbacks, pill: @Composable () -> Unit =
                 StatePill(Format.stateLabel(a), stateColor(a.state))
                 Spacer(Modifier.width(8.dp))
                 // The age gives way (it may be cut) before "Changes" ever wraps.
-                Text(Format.ago(ui.nowMs, a.sinceMs), color = TextMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                if (ui.canChanges) { Spacer(Modifier.weight(1f)); dev.dickey.herdroid.ui.changes.ChangesLink(cb.onChanges) }
+                Text(Format.ago(ui.nowMs, a.sinceMs), color = TextMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                if (ui.canChanges) dev.dickey.herdroid.ui.changes.ChangesLink(cb.onChanges)
             }
             val body = if (chatOn && a.state != AgentState.Error) "" else Format.taskLine(if (asksPermission(a)) a.task else if (a.state == AgentState.Blocked || a.state == AgentState.Error) a.message.ifBlank { a.task } else a.task)
             if (body.isNotBlank()) {

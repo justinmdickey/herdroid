@@ -45,15 +45,6 @@ fun DiffStat(g: GitInfo, modifier: Modifier = Modifier, fontSize: TextUnit = 12.
     }
 }
 
-/** "main · 3 changed" in one line. */
-@Composable
-fun BranchLine(g: GitInfo, modifier: Modifier = Modifier, fontSize: TextUnit = 12.sp) {
-    Text(
-        g.branch + if (g.dirty > 0) " · ${g.dirty} changed" else "",
-        color = TextSecondary, fontSize = fontSize, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = modifier,
-    )
-}
-
 /** What the whole git strip says aloud: plain words, only the parts that are shown. */
 internal fun stripSpeech(g: GitInfo, latency: Long?): String = buildString {
     append(when {
@@ -94,6 +85,8 @@ fun GitStrip(g: GitInfo, latency: Long?, onClick: () -> Unit, modifier: Modifier
     val hasDiff = g.added > 0 || g.removed > 0
     // A measured width is not a painted pixel: a little slack keeps the fit honest.
     val wChanged = if (changed.isEmpty()) 0.dp else widthOf(changed) + 2.dp
+    // The start of the branch name is worth more than the ms and the word "changed".
+    val wBranch = minOf(widthOf(g.branch), widthOf("feat/abcd…")) + 2.dp
     val wDiff = if (hasDiff) widthOf("+${g.added}", monoMed) + widthOf("-${g.removed}", monoMed) + 8.dp else 0.dp
     val wMs = latency?.let { 8.dp + widthOf("$it ms") + 2.dp } ?: 0.dp
     BoxWithConstraints(
@@ -102,8 +95,9 @@ fun GitStrip(g: GitInfo, latency: Long?, onClick: () -> Unit, modifier: Modifier
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = stripSpeech(g, latency) }
             .defaultMinSize(minHeight = 48.dp),
+        contentAlignment = Alignment.CenterStart,
     ) {
-        val fit = stripFit(maxWidth - 32.dp, wChanged, wDiff, wMs)
+        val fit = stripFit(maxWidth - 32.dp, wBranch + wChanged, wDiff, wMs)
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
