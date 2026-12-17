@@ -46,4 +46,10 @@ class QuickSendTest {
         assertEquals(QuickSend.Paste, quickSend(QuickKey.Paste, false))
         assertNull(quickSend(QuickKey.Key("f13"), false))   // never saved, but nothing goes out if one arrives
     }
+
+    @Test fun `a capital after the sticky ctrl is the plain control key`() {
+        val capital = QuickKey.Key("a", QuickKeys.MOD_SHIFT)
+        assertEquals(QuickSend.Char(CTRL_MOD, 'a'.code), quickSend(capital, sticky = true))
+        assertEquals(QuickSend.Char(0, 'A'.code), quickSend(capital, sticky = false))
+    }
 }

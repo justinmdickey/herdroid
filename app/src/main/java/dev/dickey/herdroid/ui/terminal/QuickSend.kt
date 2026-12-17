@@ -52,10 +52,11 @@ fun quickSend(key: QuickKey, sticky: Boolean): QuickSend? = when (key) {
         val ctrlBit = if (sticky) CTRL_MOD else 0
         val name = key.name
         // Shift alone with a single letter or space is that character in its plain form: 'A', not shift + 'a'.
+        // After the sticky Ctrl it is the small letter: Ctrl with 'A' comes out as CSI 65;5u, which few programs read as Ctrl+A.
         // A named key keeps its shift (that is how "Shift+Tab" reaches the program).
         val shiftAlone = key.mods == QuickKeys.MOD_SHIFT
         when {
-            name.length == 1 -> QuickSend.Char(ctrlBit or (if (shiftAlone) 0 else key.mods), if (shiftAlone && name[0] in 'a'..'z') name[0].code - 32 else name[0].code)
+            name.length == 1 -> QuickSend.Char(ctrlBit or (if (shiftAlone) 0 else key.mods), if (shiftAlone && !sticky && name[0] in 'a'..'z') name[0].code - 32 else name[0].code)
             name == "space" -> QuickSend.Char(ctrlBit or (if (shiftAlone) 0 else key.mods), ' '.code)
             else -> vtermKey(name)?.let { QuickSend.Key(ctrlBit or key.mods, it) }
         }
