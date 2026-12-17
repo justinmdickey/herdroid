@@ -48,6 +48,19 @@ interface HerdrBackend {
     /** One cheap round trip (`server.status` / `ping`) that must answer within [timeoutMs]; false when it does not. Used when the app returns to the front. */
     suspend fun probe(timeoutMs: Long = 4_000): Boolean = true
 
+    /**
+     * The core's own identity from `server.status`: its process id and how long it has been up. Null when the server cannot
+     * answer within [timeoutMs]. A restart gives the new core a different pid and a small uptime, which is how a restart is
+     * known to have worked.
+     */
+    suspend fun coreIdentity(timeoutMs: Long = 5_000): CoreIdentity? = null
+
+    /**
+     * Restarts the core (`server.restart`): its programs keep running and the next core adopts them. Only a herdr-core machine can;
+     * [TuiBackend] and the demo refuse it. A hung core may never answer, which is [CoreRestart.NoAnswer], not a failure.
+     */
+    suspend fun restartCore(timeoutMs: Long = 5_000): CoreRestart = throw Unsupported("Restarting is not available on this server")
+
     suspend fun readScreen(id: String, historyLines: Int = 0): ScreenText
 
     /** The screen with its colours as ANSI escapes where the server can give them (the Herdr TUI can; herdr-core's read has no such option, so it returns plain text). */
@@ -158,4 +171,19 @@ interface HerdrBackend {
 
     /** Releases what the connection holds (the SSH session). Called once after [run] ended. */
     fun close() {}
+}
+
+/** A core's identity from `server.status`; a null field is one the server did not give. */
+data class CoreIdentity(val pid: Long?, val uptimeMs: Long?)
+
+/** What a core's answer to a restart was. Success is decided by the facts (a new [HerdrBackend.coreIdentity]), not by this. */
+sealed interface CoreRestart {
+    /** The core took the call and answered; the new core adopts the terminals. */
+    data object Accepted : CoreRestart
+
+    /** The core said no; [message] is what it said. */
+    data class Refused(val message: String) : CoreRestart
+
+    /** No answer in time: the core is hung, or it went away while it answered. Not a failure by itself. */
+    data object NoAnswer : CoreRestart
 }

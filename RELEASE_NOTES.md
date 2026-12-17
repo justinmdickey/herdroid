@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Restart a stuck core from the machine's page. Your programs keep running.
 - Finds two more agents: PiG and DeepSeek Harness.
 
 ## 0.35.0

@@ -27,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -134,6 +135,9 @@ fun MachineEditScreen(machineId: String?, onBack: () -> Unit, onShowKey: () -> U
     var trust by remember { mutableStateOf<TrustState>(TrustState.Checking) }
     var scan by remember { mutableStateOf<ScanState>(ScanState.Scanning) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var askRestart by remember { mutableStateOf(false) }
+    /** The one line a finished restart left: a refusal's message, or "The core did not come back". */
+    var restartNote by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
     var runId by remember { mutableStateOf(0) }
     val answer = remember { arrayOfNulls<CompletableDeferred<Boolean>>(1) }
@@ -277,7 +281,11 @@ fun MachineEditScreen(machineId: String?, onBack: () -> Unit, onShowKey: () -> U
                         onCopyLine = { copyText(context, "authorized_keys line", WizardText.authorizedLine(publicKey)) },
                         hasSavedSecret = hasSavedSecret,
                     )
-                    if (existing != null) SettingsSection("") { ActionRow("Delete machine", destructive = true) { confirmDelete = true } }
+                    if (existing != null) {
+                        val st = machineId?.let { c.connections.status.collectAsState().value[it] }
+                        MachineActions(existing, st, onRestart = { askRestart = true }, onDelete = { confirmDelete = true })
+                        restartNote?.let { FieldNote(it, TextSecondary) }
+                    }
                 }
                 1 -> TrustStep(trust, onTrust = { answer[0]?.complete(true) }, onCancel = { answer[0]?.complete(false) }, onRetry = { startTrust() }, onBack = { step = 0 })
                 else -> ServersStep(
@@ -296,6 +304,14 @@ fun MachineEditScreen(machineId: String?, onBack: () -> Unit, onShowKey: () -> U
 
     if (confirmDelete && existing != null) {
         ConfirmDialog("Delete ${existing.name}?", "Its saved sign-in and trusted host key go with it.", "Delete", onConfirm = { scope.launch { c.machines.remove(existing.id); onBack() } }, onDismiss = { confirmDelete = false })
+    }
+
+    if (askRestart && existing != null) {
+        RestartConfirm(existing.name, onConfirm = {
+            restartNote = null
+            // The connection manager owns the restart: it runs in the app scope, past this screen.
+            c.connections.restartCore(existing.id) { msg -> restartNote = msg }
+        }, onDismiss = { askRestart = false })
     }
 }
 

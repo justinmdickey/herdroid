@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- "Restart core" on a machine's page restarts herdr-core while the programs in its terminals keep running. It also works on a core that is frozen: when it gives no answer for 5 seconds, Herdroid stops only the stuck core process, and only if there is exactly one and Herdr's separate holder process is keeping the programs alive. Otherwise it leaves the core alone and says why.
 - New session also finds PiG and DeepSeek Harness when they are installed, and both have a name and a logo in the lists.
 - An agent started through sudo, env, uv or watch is recognized by the program that really runs: a user or package name on the way is no longer taken for it.
 

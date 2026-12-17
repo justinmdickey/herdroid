@@ -72,19 +72,21 @@ object Format {
 
     /** What the machine card says beside its state dot: nothing while connected and fast, the latency once it is 150 ms or more, else the state in words. */
     fun linkNote(s: MachineStatus?): String = when {
+        s?.restarting == true -> "Restarting"
         s?.state == LinkState.Connected -> s.latencyMs?.takeIf { it >= 150 }?.let { "$it ms" }.orEmpty()
         s?.state == LinkState.Reconnecting -> "Reconnecting"   // the reason is in Settings > Diagnostics; it does not fit a card line
         else -> linkLabel(s)
     }
 
-    fun linkLabel(s: MachineStatus?): String = when (s?.state) {
-        null -> "Starting"
-        LinkState.Connecting -> "Connecting"
-        LinkState.Connected -> "Connected" + (s.latencyMs?.let { " · $it ms" } ?: "")
-        LinkState.Reconnecting -> "Reconnecting" + if (s.detail.isNotBlank()) " · ${s.detail}" else ""
-        LinkState.NeedsTrust -> "Trust this host"
-        LinkState.KeyChanged -> "Host key changed"
-        LinkState.AuthFailed -> "Sign-in refused"
-        LinkState.Failed -> s.detail.ifBlank { "Failed" }
+    fun linkLabel(s: MachineStatus?): String = when {
+        s?.restarting == true -> "Restarting"
+        s?.state == null -> "Starting"
+        s.state == LinkState.Connecting -> "Connecting"
+        s.state == LinkState.Connected -> "Connected" + (s.latencyMs?.let { " · $it ms" } ?: "")
+        s.state == LinkState.Reconnecting -> "Reconnecting" + if (s.detail.isNotBlank()) " · ${s.detail}" else ""
+        s.state == LinkState.NeedsTrust -> "Trust this host"
+        s.state == LinkState.KeyChanged -> "Host key changed"
+        s.state == LinkState.AuthFailed -> "Sign-in refused"
+        else -> s.detail.ifBlank { "Failed" }
     }
 }
