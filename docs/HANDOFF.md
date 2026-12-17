@@ -77,7 +77,22 @@ ci/gradle-retry.sh testDebugUnitTest assembleDebug assembleRelease   # exactly w
 ./gradlew testDebugUnitTest -Proborazzi.test.verify=true             # check them
 ```
 
-**With Docker (no JDK or SDK needed, the checked setup on the owner's laptop):** `scripts/docker-gradle.sh` runs Gradle in the image `release.yml` uses, plus `ci/setup.sh`. With no arguments it runs `testDebugUnitTest assembleRelease` (about 8 min on 8 cores, 8 GB limit); any Gradle arguments work. Output lands in `app/build/` as usual, release APKs are unsigned, the Gradle cache and debug key live in the `android-gradle-home` volume. Do not edit the tree while it runs: tests read `RELEASE_NOTES.md` and the sources from it.
+**With Docker (no JDK or SDK needed, the checked setup on the owner's laptop):** `scripts/docker-gradle.sh` runs Gradle in the image `release.yml` uses, plus `ci/setup.sh`. Output lands in `app/build/` as usual, release APKs are unsigned.
+
+| Mode | Command | What it proves |
+|---|---|---|
+| Quick, while iterating | `scripts/docker-gradle.sh quick` | It compiles, and the tests that name something you changed since `main` pass. A change under `ui/` also runs every screenshot class. A change to resources, the manifest or build files runs all tests. |
+| Quick, your pick | `scripts/docker-gradle.sh quick '*SpacesTest'` | It compiles and these tests pass. |
+| **Full, before every merge** | `scripts/docker-gradle.sh` | Every test really ran (never taken from a cache), all screenshots match, and the debug and minified release APKs build. |
+
+Quick is a guess (`scripts/tests-for-change.sh`): it misses tests that reach your change through other code, and it never runs R8. Do not call work done on a quick run. Any other arguments go to Gradle as they are.
+
+- **Screenshots are only compared with `-Proborazzi.test.verify=true`.** Quick and full pass it. A plain `./gradlew testDebugUnitTest`, and so CI and `release.yml`, draws the screens but compares nothing.
+- All worktrees share one container, `android-gradle-build`, with warm Gradle daemons. It starts by itself and stops after 15 minutes without a build. One build runs at a time, the others wait their turn. Killing the script stops its build.
+- The container sees only this repo's own folders: the main checkout and the worktrees from `git worktree list`. A worktree made while it runs is not in it, so the first build there replaces the container once it is free, with a cold start. The Gradle cache, Robolectric jars and debug key live in the `android-gradle-shared` volume. Never use that volume from a second container: Gradle's locks only work inside one.
+- The daemon, incremental Kotlin, build and configuration cache and four test JVMs are switched on by the script only. `gradle.properties` keeps the CI values.
+- Do not edit the tree while a build runs: tests read `RELEASE_NOTES.md` and the sources from it.
+- A screenshot of something that loads off the main thread (markdown, images) needs `shot(name, loads = true)`, or it may be taken too early.
 
 - Goldens: `app/src/test/screenshots/`. Re-record only when the change is meant to alter pixels, then **look at the PNGs** and commit them with the change. Light theme is covered by goldens too.
 - Test fakes: `app/src/test/java/dev/dickey/herdroid/testing/` (`FakeCoreServer`, `FakeTuiServer`, `Fixtures`, `MemoryByteLink`, `Eventually`). Screen fixtures for harness detection: `app/src/test/resources/screens/`.
