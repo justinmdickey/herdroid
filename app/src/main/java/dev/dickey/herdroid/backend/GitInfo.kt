@@ -1,38 +1,35 @@
 package dev.dickey.herdroid.backend
 
-import dev.dickey.herdroid.ssh.ShellQuote
-
 /** What git says about a project folder: the branch, how many files differ from the last commit, and the line counts. */
 data class GitInfo(val branch: String, val dirty: Int = 0, val added: Int = 0, val removed: Int = 0) {
     val changed: Boolean get() = dirty > 0 || added > 0 || removed > 0
 }
 
 /**
- * Reads a folder's git state with two plain git calls over the machine's existing SSH link (nothing is installed there):
+ * Reads a folder's git state with two read-only git calls ([SafeGit]) over the machine's existing SSH link (nothing is installed there):
  * `git status --porcelain -b` for the branch and the number of changed files, `git diff --shortstat HEAD` for +N -N.
  * Anything that is not a repository, or a failure, parses to null and the UI hides the line.
  */
 object GitProbe {
     private const val MARK = "---diff---"
 
-    fun command(dir: String): String {
-        val d = ShellQuote.single(dir)
-        val script = "cd $d 2>/dev/null || exit 3; command -v git >/dev/null 2>&1 || exit 4; " +
-            "git -c core.quotepath=off status --porcelain -b 2>/dev/null | head -n 400 || exit 5; echo $MARK; git diff --shortstat HEAD 2>/dev/null; true"
-        return "sh -c " + ShellQuote.single(script)
+    private val BODY = "git \"\$@\" status --porcelain -b ${SafeGit.SUBMODULES} | head -n 400; echo $MARK; git \"\$@\" diff --shortstat ${SafeGit.DIFF} \"\$base\" --"
+
+    fun command(dir: String): String = SafeGit.command(BODY, dir)
+
+    /** The branch in the "## " line of `git status -b`; null when it is not that line. */
+    internal fun branch(line: String): String? {
+        if (!line.startsWith("## ")) return null
+        val b = line.removePrefix("## ")
+        val name = when {
+            b.startsWith("HEAD (no branch)") -> "detached"
+            else -> b.removePrefix("No commits yet on ").removePrefix("Initial commit on ")
+        }
+        return name.substringBefore("...").substringBefore(" [").trim().ifEmpty { null }
     }
 
     fun parse(lines: List<String>): GitInfo? {
-        val head = lines.firstOrNull { it.startsWith("## ") } ?: return null
-        var branch = head.removePrefix("## ")
-        branch = when {
-            branch.startsWith("No commits yet on ") -> branch.removePrefix("No commits yet on ")
-            branch.startsWith("HEAD (no branch)") -> "detached"
-            branch.startsWith("Initial commit on ") -> branch.removePrefix("Initial commit on ")
-            else -> branch
-        }
-        branch = branch.substringBefore("...").substringBefore(" [").trim()
-        if (branch.isEmpty()) return null
+        val branch = lines.firstOrNull { it.startsWith("## ") }?.let(::branch) ?: return null
         val cut = lines.indexOf(MARK).let { if (it < 0) lines.size else it }
         val dirty = lines.take(cut).count { it.isNotBlank() && !it.startsWith("## ") }
         var added = 0
