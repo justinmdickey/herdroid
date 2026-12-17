@@ -42,6 +42,8 @@ data class Approval(
     val screen: String = "",
     /** [PromptDialog.key] of the prompt on that screen; null when none was found. */
     val screenKey: String? = null,
+    /** The program's own message, where the prompt on the screen does not show all it is about. Anything printed there can set it. */
+    val said: String = "",
 ) {
     fun preview(max: Int, fromMark: Boolean = false): Preview = CommandPreview.preview(steps, full, max, trimmed, mark, marked, fromMark)
 
@@ -50,12 +52,19 @@ data class Approval(
         title.length > LONG || about.length > LONG || choices.any { it.text.length > LONG }
 
     /** There is more to say than the title. */
-    val detailed: Boolean get() = steps.isNotEmpty() || choices.isNotEmpty() || reason.isNotEmpty()
+    val detailed: Boolean get() = steps.isNotEmpty() || choices.isNotEmpty() || reason.isNotEmpty() || said.isNotEmpty()
 
     /** One tap away from the prompt (in an alert, in the list) Approve is offered only for what is certain. */
     val quick: Boolean get() = pair && certain
 
-    private companion object { const val LONG = 80 }
+    /** A list, which shows [LIST_LINES] lines, leaves some out or has one marked as risky: look at the card before you approve. */
+    val lookFirst: Boolean get() = marked.isNotEmpty() || preview(LIST_LINES).cut.isNotEmpty()
+
+    companion object {
+        /** How many lines of a command a list shows. */
+        const val LIST_LINES = 2
+        private const val LONG = 80
+    }
 }
 
 object Approvals {
@@ -102,11 +111,20 @@ object Approvals {
             d.framed -> !a.pair || d.body.any { it.isNotBlank() }
             else -> question
         }
-        return a.copy(screen = tail, screenKey = d?.key, certain = certain)
+        // Without a frame the request itself may be further up or not there at all: what the program said about it helps, as its words.
+        val said = if (d != null && !d.framed && !certain && match == null && alone == null) said(agent, a) else ""
+        return a.copy(screen = tail, screenKey = d?.key, certain = certain, said = said)
     }
 
     /** What is known before the screen was read: the program's own message. Anything that prints there can set it. */
     fun of(agent: Agent): Approval = fromMessage(agent, "")
+
+    /** [agent]'s own message on one line; empty when it says nothing, or nothing that [a] does not show already. */
+    private fun said(agent: Agent, a: Approval): String {
+        val m = PromptDialog.visible(agent.message).replace(Regex("\\s+"), " ").trim()
+        fun flat(s: String) = squash(s).lowercase()
+        return if (generic(m) || flat(m) in flat(a.title + a.steps.joinToString("") { it.text })) "" else m
+    }
 
     private fun answers(a: Approval, d: PromptDialog?): Approval {
         val m = d?.menu ?: return a

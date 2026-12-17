@@ -202,4 +202,29 @@ class ApprovalTest {
         assertEquals("Run the unit tests", sum("command" to "S=/tmp/x\n./gradlew test", "description" to "Run the unit tests"))
         assertEquals("./gradlew test", sum("command" to "S=/tmp/x\ncd \$S\n./gradlew test"))
     }
+
+    @Test fun `a question without a frame gets the program's own message, and stays not certain`() {
+        val a = ApprovalSamples.plainQuestion()
+        assertEquals("Continue? (y/n)", a.title); assertEquals("Run: make test", a.said)
+        assertFalse(a.certain); assertFalse(a.quick)
+        assertEquals("Run: make test --all", ApprovalSamples.plainQuestion("Run:\n  make\u200B test --all").said)   // one line, nothing hidden in it
+    }
+
+    @Test fun `the program's message is left out when it says nothing new`() {
+        assertEquals("", ApprovalSamples.plainQuestion("permission prompt").said)
+        assertEquals("", ApprovalSamples.plainQuestion("Continue? (y/n)").said)
+        assertEquals("", ApprovalSamples.plainQuestion("Run: make test", "I want to run: make test\nContinue? (y/n) ").said)
+        // A prompt that was read whole says it itself; the message could only be about another one.
+        assertEquals("", Approvals.of(ApprovalSamples.agent("Run: ls"), ApprovalSamples.dialog("Bash command", listOf("make test")), emptyList()).said)
+    }
+
+    @Test fun `a list lets you approve only a command it shows whole and without a marked line`() {
+        assertFalse(ApprovalSamples.shortCommand().lookFirst)
+        assertTrue(ApprovalSamples.script().lookFirst)   // cut, and a risky line
+        fun bash(c: String) = Approvals.of(ApprovalSamples.agent(), ApprovalSamples.dialog("Bash command", c.lines()), ApprovalSamples.calls("Bash", "command" to c))
+        assertFalse(bash("make a\nmake b").lookFirst)
+        assertTrue(bash("make a\nmake b\nmake c").lookFirst)   // one line more than the list shows
+        assertTrue(bash("rm -rf build").lookFirst)              // all of it is there, but marked
+        assertTrue(bash("cd /srv && make a").lookFirst)         // the folder is left out
+    }
 }
