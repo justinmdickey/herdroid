@@ -1,6 +1,7 @@
 package dev.dickey.herdroid.ui.changes
 
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -55,6 +56,13 @@ class ChangesScreenTest {
             ChangedFile("line\nbreak \u202Etxt.exe", FileMark.New, untracked = true), ChangedFile("src/Both.kt", FileMark.Conflict, added = 4, removed = 0), ChangedFile("vendor/lib/", FileMark.New, untracked = true),
         )
         list("changes-long-names", billing, ChangesResult.Files("feature/a-long-branch-name", f, cut = true))
+    }
+
+    @Test fun `two names that look the same are two rows`() {
+        // a\xff.sh and a\xfe.sh: neither is UTF-8, so both come out with the same replacement character.
+        val f = List(2) { ChangedFile("a\uFFFD.sh", FileMark.New, untracked = true) }
+        rule.setContent { HerdroidTheme { ChangesContent(billing, ChangesResult.Files("main", f), {}, {}, {}) } }
+        rule.onAllNodes(androidx.compose.ui.test.hasText("a\uFFFD.sh", substring = true)).assertCountEquals(2)
     }
 
     @Test fun diff() = with(rule) { val f = files(billing).first { it.path.endsWith("/Tax.kt") }; shot("changes-diff") { DiffContent(f, DemoChanges.diff(billing, f), {}, {}) } }

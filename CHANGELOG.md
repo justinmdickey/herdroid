@@ -8,6 +8,7 @@
 - The cards on the Spaces tab list helpers under their agent.
 - Reconnecting: when the network comes back within 10 seconds of a failed try, the app tries again as soon as those 10 seconds are over. It could wait up to 39 seconds.
 - Security: on a machine whose PATH looks in the current folder first, opening Changes could run a program that lies in that folder under a name such as `git` or `head`. Such PATH entries are now ignored.
+- Fixed: Changes closed the app when a folder had two changed files whose unreadable names look the same.
 - Known limits: Files was not tried on a Mac or a real phone.
 
 ## 0.31.0

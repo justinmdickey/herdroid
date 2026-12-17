@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
@@ -155,10 +156,17 @@ private const val MAX_PATH = 200
 
 private fun key(f: ChangedFile) = f.mark.name + ":" + f.path
 
+/** One key for each row: names that are not UTF-8 can look the same, and a list with the same key twice crashes. */
+internal fun rowKeys(files: List<ChangedFile>): List<String> {
+    val seen = HashMap<String, Int>()
+    return files.map { f -> key(f).let { k -> val n = seen.merge(k, 1, Int::plus)!!; if (n == 1) k else "$k\u0000$n" } }
+}
+
 /** The files that differ from the last commit. [result] null = still reading. */
 @Composable
 fun ChangesContent(folder: String, result: ChangesResult?, onBack: () -> Unit, onOpen: (ChangedFile) -> Unit, onRefresh: () -> Unit, state: LazyListState = rememberLazyListState(), nowMs: Long = System.currentTimeMillis()) {
     val files = result as? ChangesResult.Files
+    val keys = remember(result) { rowKeys(files?.files.orEmpty()) }
     Column(Modifier.fillMaxSize()) {
         ScreenHeader("Changes", listOfNotNull(Folders.name(folder).ifEmpty { null }, files?.branch, files?.commit?.let { "commit ${it.id} ${Format.ago(nowMs, it.atMs)}" }).joinToString(" · ", transform = Visible::text), onBack = onBack)
         PullRefresh(onRefresh) {
@@ -171,7 +179,7 @@ fun ChangesContent(folder: String, result: ChangesResult?, onBack: () -> Unit, o
                         // At the top: nobody scrolls past 500 files to learn that there are more.
                         val missing = listOfNotNull("Only the first ${files.files.size} files".takeIf { files.cut }, notShown(files))
                         if (missing.isNotEmpty()) item { Notice(missing.joinToString("\n")) }
-                        items(files.files, key = ::key) { FileRow(it) { onOpen(it) } }
+                        itemsIndexed(files.files, key = { i, _ -> keys[i] }) { _, f -> FileRow(f) { onOpen(f) } }
                         if (files.cut) item { Notice("Only the first ${files.files.size} files") }
                     }
                 }
