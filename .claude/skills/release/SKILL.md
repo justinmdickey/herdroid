@@ -41,7 +41,7 @@ adb uninstall dev.dickey.herdroid || true     # release applicationId has no .de
 adb install -g $T/signed.apk
 adb logcat -c; scripts/emu.sh launch dev.dickey.herdroid; sleep 6
 adb logcat -b crash -d                        # must be empty
-adb logcat -d | grep -E "FATAL|AndroidRuntime" # must be empty
+adb logcat -d | grep -E "FATAL|E AndroidRuntime" # must be empty
 scripts/emu.sh shot $T/first.png              # LOOK at it: the first screen rendered
 ```
 Then drive the app a little: Spaces tab, open the demo from the empty state, open an agent, Settings. If the change touched SSH, serialization, notifications or the terminal, also connect to a throwaway Herdr test host (AGENTS.md) on the release build. Any crash: stop, fix, restart the gate.

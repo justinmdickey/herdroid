@@ -76,6 +76,8 @@ ci/gradle-retry.sh testDebugUnitTest assembleDebug assembleRelease   # exactly w
 ./gradlew testDebugUnitTest -Proborazzi.test.verify=true             # check them
 ```
 
+**With Docker (no JDK or SDK needed, the checked setup on the owner's laptop):** `scripts/docker-gradle.sh` runs Gradle in the image `release.yml` uses, plus `ci/setup.sh`. With no arguments it runs `testDebugUnitTest assembleRelease` (about 8 min on 8 cores, 8 GB limit); any Gradle arguments work. Output lands in `app/build/` as usual, release APKs are unsigned, the Gradle cache and debug key live in the `android-gradle-home` volume. Do not edit the tree while it runs: tests read `RELEASE_NOTES.md` and the sources from it.
+
 - Goldens: `app/src/test/screenshots/`. Re-record only when the change is meant to alter pixels, then **look at the PNGs** and commit them with the change. Light theme is covered by goldens too.
 - Test fakes: `app/src/test/java/dev/dickey/herdroid/testing/` (`FakeCoreServer`, `FakeTuiServer`, `Fixtures`, `MemoryByteLink`, `Eventually`). Screen fixtures for harness detection: `app/src/test/resources/screens/`.
 - A 4 GB machine will OOM a parallel Gradle run (a cancelled CI run is an OOM). Use `--max-workers=4`, one Gradle at a time, and do not start an emulator while a Gradle build is running on a small machine.
@@ -87,7 +89,11 @@ ci/gradle-retry.sh testDebugUnitTest assembleDebug assembleRelease   # exactly w
 
 ### Emulator checks (local)
 
+The SDK can live in your home folder, no root needed. Without a JDK for `sdkmanager`, run it from the CI image with `~/Android/Sdk` mounted and `--sdk_root` pointing at it (packages below plus `cmdline-tools;latest` and `build-tools;37.0.0`, 6.5 GB). Then:
+
 ```bash
+export ANDROID_HOME=$HOME/Android/Sdk JAVA_HOME=<a JDK 17 or 21>
+export PATH=$JAVA_HOME/bin:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH
 sdkmanager "emulator" "platform-tools" "system-images;android-37.0;google_apis;x86_64"
 echo no | avdmanager create avd -n herdroid -k "system-images;android-37.0;google_apis;x86_64" -d pixel_6
 emulator -avd herdroid -no-audio -gpu host &            # add -no-window on a headless box
@@ -141,7 +147,7 @@ Before every tag:
 1. `./gradlew assembleRelease` (minified).
 2. `scripts/check-release-dex.sh app/build/outputs/apk/release app/build/outputs/mapping/release/seeds.txt <classes>`: lists classes that are only ever created by name. At minimum the three manifest components (`dev/dickey/herdroid/update/UpdateInstallReceiver`, `notify/AlertReceiver`, `notify/WatchService`), `androidx/work/impl/WorkDatabase_Impl` and `dev/dickey/herdroid/widget/HerdroidWidgetReceiver`. Note: as of this writing `check-release-dex.sh` is **not wired into CI**; it is a manual step (wiring it into `ci.yml` after `assembleRelease` is an open follow-up).
 3. Sign that APK with a **throwaway** key (never the release key): `keytool -genkeypair -keystore /tmp/throwaway.jks -alias t -keyalg RSA -validity 30 -storepass <any> -keypass <any> -dname CN=throwaway`, `zipalign -f 4 in.apk aligned.apk`, then `apksigner sign --ks /tmp/throwaway.jks --out signed.apk aligned.apk` (build-tools 37.0.0).
-4. Install on the emulator as `dev.dickey.herdroid` (the release applicationId has no `.debug` suffix; uninstall any other signature first), launch it, `adb logcat -b crash -d` and `adb logcat -d | grep -E "FATAL|AndroidRuntime"` must be empty, and the first screen must render. Walk the Spaces tab, open the demo, open Settings.
+4. Install on the emulator as `dev.dickey.herdroid` (the release applicationId has no `.debug` suffix; uninstall any other signature first), launch it, `adb logcat -b crash -d` and `adb logcat -d | grep -E "FATAL|E AndroidRuntime"` must be empty (plain `AndroidRuntime` lines at level D or I come from the launch tool), and the first screen must render. Walk the Spaces tab, open the demo, open Settings.
 5. If the change touched SSH, serialization, notifications or the terminal, also exercise that on the release build against a throwaway Herdr test host (section 4).
 
 It takes about 3 minutes. If an agent has uncommitted edits in the main checkout, build the hotfix in a separate `git worktree`.
