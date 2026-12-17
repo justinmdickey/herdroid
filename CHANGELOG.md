@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.29.0
+
+- Spaces: an agent that waits on you shows what it asks and its answer buttons on the Spaces tab and inside a space, also when it is a helper of another agent. Long-press an agent there for its peek sheet, which now has Move to space. The Next pill shows there too.
+- With more than one machine, an agent's line in the Agents list says the space and the machine.
+- Where a command is cut short or has a risky line, the lists, the swipe and the alert offer Review, which opens the agent, instead of Approve.
+- A plain yes/no question also shows the program's own message, marked as its words.
+- An answer tapped in a list goes through even if you leave the screen at once.
+- Mute an agent for 1 hour, 8 hours or until you unmute it, from its alert or the long-press sheet. It still counts as waiting and shows a small crossed-out bell. If it still waits on a prompt you have not seen when the mute ends, it alerts then.
+- Settings: alerts on or off per machine, Android's sound and vibration page, and Send test alert.
+- Alerts: Interrupt on a waiting agent that has no Approve, and Mark read on a finished one. Alerts with Approve or Review and Deny have Mute instead of Reply.
+
 ## 0.28.0
 
 - An approval says what it is for, on every screen, in the Agents list and in its notification: the command that would run as the headline, why it asks (your hook or rule), the agent's own description marked as its words, and the first lines with the risky ones highlighted. Show all opens the rest. A file edit shows the lines removed and added, a plan shows the plan.

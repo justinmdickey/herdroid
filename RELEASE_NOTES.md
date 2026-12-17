@@ -1,5 +1,13 @@
 # Release notes
 
+## 0.29.0
+
+- Answer waiting agents right from Spaces, and long-press them for more.
+- Mute an agent for 1 hour, 8 hours or until you unmute it. Turn alerts off per machine in Settings.
+- Long or risky commands show Review instead of Approve in lists and alerts.
+- With several machines, the Agents list shows space and machine.
+- Alerts can interrupt an agent or mark it read, and Settings can send a test alert.
+
 ## 0.28.0
 
 - See at a glance what an approval will run and why it asks, with risky lines marked. Pick any answer by its own words.
