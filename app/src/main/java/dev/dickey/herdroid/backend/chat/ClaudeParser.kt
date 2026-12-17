@@ -38,7 +38,7 @@ object ClaudeParserV1 : TranscriptParser {
             "user" -> user(o, id, ms)
             "assistant" -> assistant(o, id, ms)
             "system" -> if (o.str("subtype") == "compact_boundary") LineResult.chat(ChatEvent.Note(id, "Conversation compacted", ms)) else LineResult.noise(type)
-            "attachment" -> queuedNote(o, id, ms)
+            "attachment" -> queued(o, id, ms)
             in NOISE -> LineResult.noise(type)
             else -> LineResult.unknown(type)
         }
@@ -143,11 +143,25 @@ object ClaudeParserV1 : TranscriptParser {
         }
     }
 
-    /** A background task that ended while the agent was busy is an attachment line, not a user line. Every other attachment is bookkeeping. */
-    private fun queuedNote(o: JsonObject, id: String, ms: Long?): LineResult {
+    /**
+     * What came in while the agent was busy is an attachment line and never a user line: a message you typed, or a background task that ended.
+     * Every other attachment is bookkeeping.
+     */
+    private fun queued(o: JsonObject, id: String, ms: Long?): LineResult {
         val a = o.o("attachment")
-        if (a?.str("type") != "queued_command" || a.str("commandMode") != "task-notification") return LineResult.noise("attachment")
-        return LineResult.chat(ChatEvent.Note(id, taskNote(a.str("prompt").orEmpty()), ms))
+        if (a?.str("type") != "queued_command") return LineResult.noise("attachment")
+        return when (a.str("commandMode")) {
+            "task-notification" -> LineResult.chat(ChatEvent.Note(id, taskNote(a.str("prompt").orEmpty()), ms))
+            "prompt" -> {
+                val blocks = a["prompt"] as? kotlinx.serialization.json.JsonArray
+                val text = blocks?.mapNotNull { b -> b.asObj()?.takeIf { it.str("type") == "text" }?.str("text") }?.joinToString("\n\n") ?: a.str("prompt").orEmpty()
+                val images = blocks.orEmpty().mapNotNull { b -> b.asObj()?.takeIf { it.str("type") == "image" } }
+                val events = ArrayList<ChatEvent>()
+                userText(text, id, ms, images.map { "Image" }, events, images.mapNotNull { ImageRefs.fromBlock(it) }, a.o("origin")?.str("kind"))
+                LineResult.chat(events)
+            }
+            else -> LineResult.noise("attachment")
+        }
     }
 
     private fun resultText(b: JsonObject): String {
