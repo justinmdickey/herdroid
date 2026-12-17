@@ -209,8 +209,8 @@ fun PeekSheet(ref: AgentRef, onOpen: () -> Unit, onReply: () -> Unit, onStage: (
             PeekContent(
                 r, lines, connected,
                 PeekCallbacks(
-                    onApprove = { scope.launch { if (actions.approve().ok) { c.next.after(ref); onClose() } else say("Could not approve") } },
-                    onDeny = { scope.launch { if (actions.deny().ok) { c.next.after(ref); onClose() } else say("Could not deny") } },
+                    onApprove = { scope.launch { if (actions.approve(r.agent).ok) { c.next.after(ref); onClose() } else say("Could not approve") } },
+                    onDeny = { scope.launch { if (actions.deny(r.agent).ok) { c.next.after(ref); onClose() } else say("Could not deny") } },
                     onReply = onReply,
                     onPin = { scope.launch { val res = actions.setPinned(!r.agent.pinned); if (!res.ok) say(res.notice ?: "Could not change the pin") else onClose() } },
                     onUnread = { scope.launch { val t = Seen.unreadTarget(r.agent); if (t != null) { val res = actions.setSeen(t); if (!res.ok) say(res.notice ?: "Could not mark it unread") else onClose() } } },

@@ -53,8 +53,6 @@ import dev.dickey.herdroid.data.Machine
 import dev.dickey.herdroid.data.MachineStore
 import dev.dickey.herdroid.ui.agent.AgentRoute
 import dev.dickey.herdroid.backend.AgentProgram
-import dev.dickey.herdroid.backend.InferredStatus
-import dev.dickey.herdroid.backend.ScreenInference
 import dev.dickey.herdroid.ui.agent.AgentActions
 import dev.dickey.herdroid.ui.agent.DelayedEnd
 import dev.dickey.herdroid.ui.agents.AgentFilter
@@ -86,7 +84,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private const val MAX_PREVIEWS = 8
-private const val MAX_READINGS = 16
 private const val MAX_GIT_FOLDERS = 12
 
 private enum class Tab(val label: String, val icon: ImageVector) {
@@ -245,25 +242,9 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
     var fMachine by rememberSaveable { mutableStateOf<String?>(null) }
     val filter = AgentFilter(fQuery, fNeeds, fMachine)
     val sortMode by c.settings.sortMode.collectAsState(initial = dev.dickey.herdroid.backend.SortMode.Priority)
-    // Terminals that report no status: what their screen shows (an agent CLI's footer or prompt), read while the list is up.
-    val readings = remember { mutableStateMapOf<AgentRef, Pair<AgentProgram, ScreenInference.Inferred>>() }
-    val silent = rows.filter { InferredStatus.wantsScreen(it) }.map { it.agent }.take(MAX_READINGS)
-    LaunchedEffect(silent.map { it.ref }, tab) {
-        while (tab == Tab.Agents && silent.isNotEmpty()) {
-            for (a in silent) {
-                val b = c.connections.backend(a.machineId) ?: continue
-                runCatching { b.readScreen(a.id) }.onSuccess { sc ->
-                    val x = InferredStatus.read(a, sc.text)
-                    if (x != null) readings[a.ref] = x else readings.remove(a.ref)
-                }
-            }
-            delay(6_000)
-        }
-    }
-    val shownRows = InferredStatus.overlay(rows, readings)
     val layouts by c.connections.layouts.collectAsState()
-    val board = remember(shownRows, layouts, machines, showAll) { dev.dickey.herdroid.ui.spaces.SpaceBoard.of(shownRows, layouts, machines, showAll) }
-    val view = InboxView.of(filter.apply(shownRows), hasMachines = machines.isNotEmpty(), showFinished = showAll, mode = sortMode)
+    val board = remember(rows, layouts, machines, showAll) { dev.dickey.herdroid.ui.spaces.SpaceBoard.of(rows, layouts, machines, showAll) }
+    val view = InboxView.of(filter.apply(rows), hasMachines = machines.isNotEmpty(), showFinished = showAll, mode = sortMode)
     // The last screen line of the quiet terminals (the few the list shows), refreshed while the Agents tab is up.
     val previews = remember { mutableStateMapOf<String, String>() }
     val quiet = (view as? InboxView.Items)?.other.orEmpty().filter { it.agent.live }.take(MAX_PREVIEWS).map { it.ref }
@@ -351,7 +332,7 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
     val answer: (AgentRow, Boolean) -> Unit = { r, yes ->
         scope.launch {
             val a = AgentActions({ c.connections.backend(r.ref.machineId) }, r.ref.agentId)
-            val res = if (yes) a.approve() else a.deny()
+            val res = if (yes) a.approve(r.agent) else a.deny(r.agent)
             if (!res.ok) dev.dickey.herdroid.ui.agent.sayOnList(context, res.notice ?: "Failed") else c.next.after(r.ref)
         }
     }
@@ -370,7 +351,7 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
                     onRefresh = { scope.launch { c.connections.retryNow() } },
                 )
                 Tab.Agents -> AgentsContent(
-                    view = view, needsYou = AgentSort.needsYou(shownRows), nowMs = now, previews = previews,
+                    view = view, needsYou = AgentSort.needsYou(rows), nowMs = now, previews = previews,
                     filter = filter, canFilter = rows.isNotEmpty(), machines = machines.map { MachineChip(it.id, it.name) },
                     sort = sortMode, onSort = { m -> scope.launch { c.settings.setSortMode(m) } },
                     git = git, folded = folded, onFold = { k -> foldedRaw = (if (k in folded) folded - k else folded + k).joinToString("\n") },
@@ -433,7 +414,7 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
                 ) { Text(d.visuals.message) }
             }
         }
-        if (!(tab == Tab.Settings && settingsSub)) BottomBar(tab, needsYou = AgentSort.needsYou(shownRows)) { tab = it; exited = null }
+        if (!(tab == Tab.Settings && settingsSub)) BottomBar(tab, needsYou = AgentSort.needsYou(rows)) { tab = it; exited = null }
     }
 
     launcherSheet()

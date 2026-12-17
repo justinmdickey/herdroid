@@ -33,6 +33,7 @@ data class Agent(
     /**
      * Identifies WHICH prompt a blocked agent is on, so a different prompt is told apart from the same one seen again after a reconnect.
      * herdr-core: the status time plus the message. Herdr TUI: its state-change counter plus the question read off the screen.
+     * Read off the screen ([inferred]): the words of the prompt ([InferredPrompt]).
      */
     val promptKey: String = "",
     /** herdr-core's shared `herdr.seen` label: the last turn somebody looked at. Null when the terminal has none. */
@@ -59,6 +60,8 @@ data class Agent(
     /** herdr-core's `herdr.space` / `herdr.tab` labels: where the terminal was started or placed. Empty when it has none. Where it is really shown is [AgentRow.space]. */
     val spaceId: String = "",
     val tabId: String = "",
+    /** The server reported no status: [state] was read off the screen or the title ([InferredStatus]). */
+    val inferred: Boolean = false,
 ) {
     /** Which program this is, for its logo; null when unknown. */
     val programKind: AgentProgram? get() = AgentProgram.of(app, program, name)

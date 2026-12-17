@@ -24,6 +24,7 @@ import dev.dickey.herdroid.update.GitHubUpdateSource
 import dev.dickey.herdroid.update.PackageInstallerApkInstaller
 import dev.dickey.herdroid.update.UpdateManager
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -46,7 +47,9 @@ class AppContainer(private val context: Context, val scope: CoroutineScope) {
     val transport: SshTransport by lazy { JschTransport() }
     val stats by lazy { dev.dickey.herdroid.conn.ConnectionStats() }
     private val factory: BackendFactory by lazy { SshBackendFactory(transport, identity, machines, stats) }
-    val connections by lazy { ConnectionManager(scope, machines, factory, jitter = 0.3, stats = stats) }
+    /** The app is on screen. MainActivity sets it. */
+    val foreground = MutableStateFlow(false)
+    val connections by lazy { ConnectionManager(scope, machines, factory, jitter = 0.3, stats = stats, foreground = foreground) }
 
     /** The git state of project folders (branch, changes), shared by the list, the group headers and the status strip. */
     val git by lazy { dev.dickey.herdroid.backend.GitStatusCache({ connections.backend(it) }) }
@@ -58,7 +61,7 @@ class AppContainer(private val context: Context, val scope: CoroutineScope) {
     val slash by lazy { dev.dickey.herdroid.backend.SlashCatalog({ connections.backend(it) }) }
 
     /** The "Next waiting" pill: after you answer an agent, the next one that needs you. */
-    val next by lazy { dev.dickey.herdroid.ui.agent.NextWaitingState(scope, { connections.rows.value }) }
+    val next by lazy { dev.dickey.herdroid.ui.agent.NextWaitingState(scope, { connections.rows.value }, onAnswered = { connections.answered(it) }) }
 
     private val alertDetails by lazy { settings.alertsDetails.stateIn(scope, SharingStarted.Eagerly, false) }   // private until the saved choice is read: never leak on a cold start
     val notifier by lazy { AlertNotifier(context) { alertDetails.value } }
@@ -71,7 +74,7 @@ class AppContainer(private val context: Context, val scope: CoroutineScope) {
         }
     }
     val alertEngine by lazy { AlertEngine(scope, realRows, settings.alerts, settings.alertsDone, notifier) }
-    val alertActions by lazy { AlertActions({ ref -> connections.rows.value.firstOrNull { it.ref == ref } }, { alertEngine.tracker.token(it) }, { connections.backend(it) }) }
+    val alertActions by lazy { AlertActions({ ref -> connections.rows.value.firstOrNull { it.ref == ref } }, { alertEngine.tracker.token(it) }, { connections.backend(it) }, { connections.answered(it) }) }
 
     val http: OkHttpClient by lazy { OkHttpClient.Builder().build() }
     val fonts: dev.dickey.herdroid.ui.terminal.font.FontStore by lazy { dev.dickey.herdroid.ui.terminal.font.FontStore(java.io.File(context.filesDir, "fonts"), http) }

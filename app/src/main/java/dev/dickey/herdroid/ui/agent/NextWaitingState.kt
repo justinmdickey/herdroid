@@ -62,10 +62,10 @@ fun nextText(row: AgentRow): String = "Next: " + Format.displayName(row.agent) +
 
 /**
  * After Approve or Deny on any agent: offers the next one that needs you for [SHOW_MS], or "All clear". One per app, so the
- * pill follows you from a pushed screen back to the list. [rows] reads the live list.
+ * pill follows you from a pushed screen back to the list. [rows] reads the live list; [onAnswered] hears of every answer.
  */
 @Stable
-class NextWaitingState(private val scope: CoroutineScope, private val rows: () -> List<AgentRow>, private val showMs: Long = SHOW_MS) {
+class NextWaitingState(private val scope: CoroutineScope, private val rows: () -> List<AgentRow>, private val showMs: Long = SHOW_MS, private val onAnswered: (AgentRef) -> Unit = {}) {
     var offer by mutableStateOf<NextOffer?>(null)
         private set
     private var job: Job? = null
@@ -73,6 +73,7 @@ class NextWaitingState(private val scope: CoroutineScope, private val rows: () -
     private var hapticFor = 0L
 
     fun after(from: AgentRef) {
+        onAnswered(from)
         val n = NextWaiting.pick(rows(), from)
         val id = ++counter
         offer = if (n != null) NextOffer.Next(id, n.ref, nextText(n)) else NextOffer.AllClear(id)
