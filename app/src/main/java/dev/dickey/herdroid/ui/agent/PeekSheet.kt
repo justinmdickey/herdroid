@@ -93,13 +93,15 @@ class PeekCallbacks(
     val onReply: () -> Unit = {},
     val onPin: () -> Unit = {},
     val onUnread: () -> Unit = {},
+    /** Null = unmute. */
+    val onMute: (dev.dickey.herdroid.notify.MuteFor?) -> Unit = {},
     val onRename: () -> Unit = {},
     val onEnd: () -> Unit = {},
 )
 
 /**
  * What the long-press on a card lifts: the agent, the last lines of its terminal, the question with its answer buttons, and
- * Pin / Rename / End as an icon row. Stateless; [PeekSheet] feeds it. Laid out for the top half of the sheet; the lower half is
+ * Pin / Mute / Rename / End as an icon row. Stateless; [PeekSheet] feeds it. Laid out for the top half of the sheet; the lower half is
  * the room the drag up into the full terminal travels through.
  */
 @Composable
@@ -111,7 +113,10 @@ fun PeekContent(row: AgentRow, lines: List<String>, connected: Boolean, cb: Peek
                 AgentLogo(a, size = 36.dp)
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(Format.displayName(a), color = TextPrimary, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(Format.displayName(a), color = TextPrimary, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                        dev.dickey.herdroid.ui.components.MutedMark(row.ref)
+                    }
                     Text(row.machineName, color = TextSecondary, fontSize = 13.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 if (a.live) StatePill(Format.stateLabel(a), stateColor(a.state))
@@ -136,10 +141,18 @@ fun PeekContent(row: AgentRow, lines: List<String>, connected: Boolean, cb: Peek
             if (asks != null) ApprovalCard(asks, connected, cb.onApprove, cb.onDeny, cb.onChoose, Modifier.weight(if (asks.detailed) 4f else 2f, fill = false), maxLines = 2)
             else if (blocked) ReplyRow(a.message.ifBlank { a.task }, connected, cb.onReply)
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                if (Seen.unreadTarget(a) != null) PeekIcon(HerdroidIcons.Unread, "Mark unread", connected, onClick = cb.onUnread)
-                if (a.pinSync) PeekIcon(HerdroidIcons.Pin, if (a.pinned) "Unpin" else "Pin", connected, active = a.pinned, onClick = cb.onPin)
-                PeekIcon(HerdroidIcons.Pencil, "Rename", connected, onClick = cb.onRename)
-                PeekIcon(HerdroidIcons.Close, if (a.live) "End" else "Remove", connected, tint = Error, onClick = cb.onEnd)
+                val fit = Modifier.weight(1f, fill = false)   // five of them share a narrow phone
+                if (Seen.unreadTarget(a) != null) PeekIcon(HerdroidIcons.Unread, "Mark unread", connected, fit, text = "Unread", onClick = cb.onUnread)
+                if (a.pinSync) PeekIcon(HerdroidIcons.Pin, if (a.pinned) "Unpin" else "Pin", connected, fit, active = a.pinned, onClick = cb.onPin)
+                val muted = row.ref in dev.dickey.herdroid.ui.components.LocalMuted.current
+                // A terminal that reports no status makes no alerts. Muting is the phone's own, so it works without a connection.
+                if (muted || (a.live && a.state != AgentState.None)) Box(fit) {
+                    var asking by remember { mutableStateOf(false) }
+                    PeekIcon(if (muted) HerdroidIcons.BellOff else HerdroidIcons.Bell, if (muted) "Unmute" else "Mute", true, active = muted) { if (muted) cb.onMute(null) else asking = true }
+                    dev.dickey.herdroid.ui.components.MuteMenu(asking, cb.onMute) { asking = false }
+                }
+                PeekIcon(HerdroidIcons.Pencil, "Rename", connected, fit, onClick = cb.onRename)
+                PeekIcon(HerdroidIcons.Close, if (a.live) "End" else "Remove", connected, fit, tint = Error, onClick = cb.onEnd)
             }
         }
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -161,17 +174,17 @@ private fun ReplyRow(question: String, enabled: Boolean, onReply: () -> Unit) {
     }
 }
 
-/** A 56 dp tap target: a 24 dp icon over a 12 sp label. */
+/** A 56 dp tap target: a 24 dp icon over a 12 sp [text]. [label] is what a screen reader says. */
 @Composable
-private fun PeekIcon(icon: ImageVector, label: String, enabled: Boolean, tint: Color = TextPrimary, active: Boolean = false, onClick: () -> Unit) {
+private fun PeekIcon(icon: ImageVector, label: String, enabled: Boolean, modifier: Modifier = Modifier, tint: Color = TextPrimary, active: Boolean = false, text: String = label, onClick: () -> Unit) {
     val ink = if (!enabled) TextMuted else if (active) AccentText else tint
     Column(
-        Modifier.width(72.dp).height(56.dp).clip(RoundedCornerShape(12.dp)).then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier)
+        modifier.width(72.dp).height(56.dp).clip(RoundedCornerShape(12.dp)).then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier)
             .semantics { contentDescription = label; role = Role.Button },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
         Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(24.dp))
-        Text(label, color = ink, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1)
+        Text(text, color = ink, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1)
     }
 }
 
@@ -225,6 +238,7 @@ fun PeekSheet(ref: AgentRef, onOpen: () -> Unit, onReply: () -> Unit, onStage: (
                     onReply = onReply,
                     onPin = { scope.launch { val res = actions.setPinned(!r.agent.pinned); if (!res.ok) say(res.notice ?: "Could not change the pin") else onClose() } },
                     onUnread = { scope.launch { val t = Seen.unreadTarget(r.agent); if (t != null) { val res = actions.setSeen(t); if (!res.ok) say(res.notice ?: "Could not mark it unread") else onClose() } } },
+                    onMute = { how -> c.scope.launch { if (how == null) c.mutes.unmute(ref) else c.mutes.mute(ref, how) }; onClose() },
                     onRename = { onStage(SessionStage.Rename) },
                     onEnd = { onStage(SessionStage.End) },
                 ),
