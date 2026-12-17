@@ -1,5 +1,6 @@
 package dev.dickey.herdroid.backend
 
+import dev.dickey.herdroid.ssh.ShellQuote
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -108,6 +109,43 @@ class ResumeTest {
         assertEquals(listOf("--conversation", "conv-1"), a(AgentProgram.Letta, "conv-1"))
         assertEquals(listOf("--conversation", "default", "--agent", "agent-9"), a(AgentProgram.Letta, "default:agent-9"))
         assertEquals(emptyList<String>(), a(AgentProgram.Letta, "default:"))
+    }
+
+    /**
+     * A session id comes from a server and ends up on a shell command line, so every agent in the table gets the same hostile
+     * ids: the ones Herdr's `valid_session_id` accepts (quote, `$()`, a leading dash, spaces, the 512-character cap) reach the
+     * command verbatim; empty, over the cap and control characters never do. One loop over the whole table.
+     */
+    @Test fun `hostile ids pass or fail the same way for every agent in the table`() {
+        val agents = listOf(
+            AgentProgram.Claude, AgentProgram.Codex, AgentProgram.Pi, AgentProgram.OpenCode, AgentProgram.Hermes,
+            AgentProgram.Crush, AgentProgram.Kilo, AgentProgram.OpenHands, AgentProgram.MistralVibe, AgentProgram.Grok,
+            AgentProgram.Antigravity, AgentProgram.Copilot, AgentProgram.Devin, AgentProgram.Droid, AgentProgram.Kimi,
+            AgentProgram.Mastra, AgentProgram.Omp, AgentProgram.Qoder, AgentProgram.Qwen, AgentProgram.Cursor, AgentProgram.Letta,
+        )
+        val hostile = listOf(
+            "o'brien", "say \"hi\"", "\$(rm -rf /)", "a && b | c` `x`d", "-leading-dash", "--resume", "two words",
+            "tab\there", "x".repeat(512), "x".repeat(513), "", "a\nb", "a\u0000b",
+        )
+        for (p in agents) for (id in hostile) {
+            val args = ResumeCommands.args(p, ResumeMode.Session(id))
+            if (ResumeCommands.validId(id)) {
+                // The id itself is on the command, never rewritten or split: a whole argument, or the value of `--flag=`.
+                assertTrue("$p / <$id>", args.any { it == id || it == "--resume=$id" })
+            } else {
+                assertEquals("$p / <$id>", emptyList<String>(), args)
+            }
+        }
+    }
+
+    /** The quoted word a hostile id becomes on a shell command line gives the id back exactly. */
+    @Test fun `a hostile id survives the quoting it is typed with`() {
+        val ids = listOf("o'brien", "\$(rm -rf /)", "-leading-dash", "two words", "say \"hi\"", "x".repeat(512))
+        for (id in ids) {
+            val proc = ProcessBuilder("sh", "-c", "printf %s " + ShellQuote.word(id)).start()
+            val out = proc.inputStream.bufferedReader().readText(); proc.waitFor()
+            assertEquals(id, out)
+        }
     }
 
     @Test fun `an id that is empty, too long or holds a control character never reaches a command`() {

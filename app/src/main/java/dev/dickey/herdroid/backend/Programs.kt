@@ -179,9 +179,15 @@ object Programs {
      */
     fun seeThrough(name: String, argv: List<String>): String {
         if (!isInterpreter(name) || argv.size < 2) return name
+        val valued = VALUE_FLAGS[AgentProgram.normalise(name)].orEmpty()
+        var valued_next = false
         var looked = 0
         for (arg in argv.drop(1)) {
-            if (arg.startsWith("-") || arg.contains('=') && !arg.contains('/')) continue
+            // The word after a flag that takes a value is the value (sudo's user, uv's package), never the program.
+            if (valued_next) { valued_next = false; continue }
+            if (arg.startsWith("-")) { if (arg in valued) valued_next = true; continue }
+            // An environment assignment (`env A=B`, `env PATH=/x`): a value is not a program, whatever follows its slash.
+            if (arg.substringBefore('/').contains('=')) continue
             // The script or command comes first; later words are its own arguments ("node server.js --editor vim").
             if (++looked > 3) break
             val segments = arg.split('/', '\\').filter { it.isNotEmpty() }
@@ -198,6 +204,18 @@ object Programs {
         }
         return name
     }
+
+    /**
+     * Flags of the wrappers whose next word is a value, not the program (the user of `sudo`, the package of `uv run --with`): a
+     * value that happens to be a known program's name is skipped, so a wrapper never resolves to a wrong program.
+     */
+    private val VALUE_FLAGS: Map<String, Set<String>> = mapOf(
+        "sudo" to setOf("-u", "-g", "-h", "-r", "-T", "--user", "--group", "--host", "--type", "--role"),
+        "uv" to setOf("--with", "--with-editable", "--with-requirements", "--python", "--directory"),
+        "uvx" to setOf("--with", "--with-editable", "--with-requirements", "--python"),
+        "nice" to setOf("-n", "--adjustment"),
+        "watch" to setOf("-n"),
+    )
 
     private fun known(n: String): AgentProgram? = AgentProgram.fromName(n)?.takeIf { it !in WRAPPERS }
 
