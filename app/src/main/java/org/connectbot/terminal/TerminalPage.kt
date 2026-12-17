@@ -32,7 +32,11 @@ class TerminalPage internal constructor(internal val screen: TerminalSnapshot, v
     /** A full-screen program: it has no history here. The history kept is of what ran before it. */
     val fullScreen: Boolean get() = screen.alternateScreen
 
-    internal fun cells(line: Long): PackedCells? = (line - first).let { if (it in 0 until history + screen.lines.size) screen.getLine(it.toInt()).cells else null }
+    internal fun cells(line: Long): PackedCells? {
+        val i = line - first
+        if (i < 0 || i >= history + screen.lines.size) return null
+        return screen.getLine(i.toInt()).cells
+    }
 
     /** Where the view is; null while it does not show this page (yet). */
     fun at(scroll: TerminalScrollHandle): ViewAt? = if (scroll.history == history) ViewAt(first, history, rows, scroll.back) else null
@@ -65,7 +69,7 @@ class TerminalSearcher {
     fun find(page: TerminalPage, words: String): List<Match> {
         if (words.isBlank()) return emptyList()
         val s = page.screen
-        val lines = if (page.fullScreen) s.lines else s.scrollback + s.lines
+        val lines: List<TerminalLine> = if (page.fullScreen) s.lines else s.scrollback + s.lines
         val next = IdentityHashMap<PackedCells, SearchRow>(lines.size * 2)
         val rows = lines.map { l -> (known[l.cells]?.takeIf { it.wrapped == l.softWrapped } ?: SearchRow(l.cells.texts(), l.softWrapped)).also { next[l.cells] = it } }
         known = next
