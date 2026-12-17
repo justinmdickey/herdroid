@@ -562,6 +562,17 @@ class ScreensShotTest {
         shot("settings") { SettingsContent(SettingsUi(showAll = false, theme = ThemeMode.Dark, version = "0.1.0", update = UpdateState.Idle), SettingsCallbacks()) }
     }
 
+    @Test fun quickKeys() = with(rule) {
+        val ui = dev.dickey.herdroid.ui.settings.QuickKeysUi(
+            dev.dickey.herdroid.data.QuickKeys.DEFAULT_SCREEN, dev.dickey.herdroid.data.QuickKeys.DEFAULT_TERMINAL,
+        )
+        shot("quick-keys") { dev.dickey.herdroid.ui.settings.QuickKeysContent(ui, dev.dickey.herdroid.ui.settings.QuickKeysCallbacks()) }
+    }
+
+    @Test fun quickKeysAdd() = with(rule) {
+        shot("quick-keys-add") { dev.dickey.herdroid.ui.settings.AddKeyDialog(dev.dickey.herdroid.ui.settings.QuickKeyList.Terminal, {}, {}) }
+    }
+
     @Test fun key() = with(rule) {
         shot("key") { KeyContent("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEXAMPLEEXAMPLEEXAMPLEEXAMPLEEXAMPLEEXAMPLEEXAMPL herdroid", {}, {}, {}, {}, {}) }
     }

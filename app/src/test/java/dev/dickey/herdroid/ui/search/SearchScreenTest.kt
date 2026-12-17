@@ -79,7 +79,7 @@ class SearchScreenTest {
         rule.setContent {
             TerminalContent(
                 TerminalUi("build", "box", TermState.Live, composer = ComposerUi(), search = SearchUi()),
-                TerminalCallbacks(onKey = { other += it.label }, search = SearchCallbacks(onWords = { words += it }), composer = ComposerCallbacks(onDraft = { other += it }, onSend = { other += "send" })),
+                TerminalCallbacks(onKey = { other += dev.dickey.herdroid.data.QuickKeys.label(it) }, search = SearchCallbacks(onWords = { words += it }), composer = ComposerCallbacks(onDraft = { other += it }, onSend = { other += "send" })),
             ) {}
         }
         rule.onNodeWithContentDescription("Search").performTextInput("ls")

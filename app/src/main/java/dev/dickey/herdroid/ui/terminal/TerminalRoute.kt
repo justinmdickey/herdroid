@@ -48,6 +48,24 @@ import org.connectbot.terminal.pages
 
 private const val CTRL = 4 // libvterm's VTERM_MOD_CTRL
 
+/** The named keys as termlib's key codes; null for a name it has no key for (then nothing goes out). */
+internal fun vtermKey(name: String): Int? = when (name) {
+    "esc" -> VTermKey.ESCAPE
+    "tab" -> VTermKey.TAB
+    "enter" -> VTermKey.ENTER
+    "up" -> VTermKey.UP
+    "down" -> VTermKey.DOWN
+    "left" -> VTermKey.LEFT
+    "right" -> VTermKey.RIGHT
+    "home" -> VTermKey.HOME
+    "end" -> VTermKey.END
+    "pageup" -> VTermKey.PAGEUP
+    "pagedown" -> VTermKey.PAGEDOWN
+    "backspace" -> VTermKey.BACKSPACE
+    "delete" -> VTermKey.DEL
+    else -> null
+}
+
 /** The full-screen live terminal of one agent: attaches at the view's cell size and keeps it in step. */
 @Composable
 fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)? = null, onHop: (AgentRef, Boolean) -> Unit = { _, _ -> }, focusComposer: Boolean = false, onEnded: (String) -> Unit = {}, onNext: (AgentRef) -> Unit = {}, inPager: Boolean = false, keepKeyboard: () -> Boolean = { false }) {
@@ -62,6 +80,7 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)
     val row = rows.firstOrNull { it.ref == ref }
     dev.dickey.herdroid.ui.agent.MarkSeenWhileShown(ref)
     val fontSp by c.settings.terminalFontSp.collectAsState(initial = TERM_FONT_DEFAULT)
+    val quickKeys by c.settings.quickTerminal.collectAsState(initial = dev.dickey.herdroid.data.QuickKeys.DEFAULT_TERMINAL)
 
     var ctrl by remember { mutableStateOf(false) }
     // Opens taking control unless Settings says "View only" (and only where the server can watch without owning the size).
@@ -130,8 +149,11 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)
     val state by pump.state.collectAsState()
 
     // Typing from the extra keys goes round termlib's own key handler, so snap back to live ourselves, as typing on the keyboard does.
-    fun press(key: Int) { scrollHandle.jumpToBottom(); emulator.dispatchKey(if (ctrl) CTRL else 0, key); ctrl = false }
-    fun typeChar(ch: Char) { scrollHandle.jumpToBottom(); emulator.dispatchCharacter(if (ctrl) CTRL else 0, ch.code); ctrl = false }
+    // A saved quick key may carry its own modifiers; the sticky Ctrl joins them, then clears either way.
+    fun pressWith(extra: Int, key: Int) { scrollHandle.jumpToBottom(); emulator.dispatchKey((if (ctrl) CTRL else 0) or extra, key); ctrl = false }
+    fun press(key: Int) = pressWith(0, key)
+    fun typeWith(extra: Int, code: Int) { scrollHandle.jumpToBottom(); emulator.dispatchCharacter((if (ctrl) CTRL else 0) or extra, code); ctrl = false }
+    fun typeChar(ch: Char) = typeWith(0, ch.code)
 
     fun paste() {
         val text = dev.dickey.herdroid.ui.reply.clipboardText(context) ?: return
@@ -152,7 +174,7 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)
     }
 
     TerminalContent(
-        TerminalUi(row?.agent?.let { Format.displayName(it) } ?: "Terminal", row?.machineName, state, ctrl, fontSp, canCopy = true, viewOnly = canView && !control, canSwitch = canView, agent = row?.agent, showResizeNotice = control && !noticeSeen, scrolledUp = scrollHandle.scrolledUp, hasDraft = reply.draft.isNotBlank(), approval = asks, search = finder?.ui,
+        TerminalUi(row?.agent?.let { Format.displayName(it) } ?: "Terminal", row?.machineName, state, ctrl, fontSp, canCopy = true, viewOnly = canView && !control, canSwitch = canView, agent = row?.agent, showResizeNotice = control && !noticeSeen, scrolledUp = scrollHandle.scrolledUp, hasDraft = reply.draft.isNotBlank(), approval = asks, search = finder?.ui, keys = quickKeys,
             composer = dev.dickey.herdroid.ui.reply.ComposerUi(
                 draft = reply.draft, connected = state == TermState.Live, working = row?.agent?.state == dev.dickey.herdroid.backend.AgentState.Working,
                 sending = reply.sending, notice = box.notice, needsForce = reply.needsForce, keysShown = keysShown, typeInTerminal = typeInTerminal,
@@ -163,18 +185,14 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)
             onBack = onBack,
             onKey = { k ->
                 when (k) {
-                    ExtraKey.Esc -> press(VTermKey.ESCAPE)
-                    ExtraKey.Tab -> press(VTermKey.TAB)
-                    ExtraKey.Ctrl -> ctrl = !ctrl
-                    ExtraKey.Left -> press(VTermKey.LEFT)
-                    ExtraKey.Down -> press(VTermKey.DOWN)
-                    ExtraKey.Up -> press(VTermKey.UP)
-                    ExtraKey.Right -> press(VTermKey.RIGHT)
-                    ExtraKey.Paste -> paste()
-                    ExtraKey.One -> typeChar('1')
-                    ExtraKey.Two -> typeChar('2')
-                    ExtraKey.Three -> typeChar('3')
-                    ExtraKey.Enter -> press(VTermKey.ENTER)
+                    dev.dickey.herdroid.data.QuickKey.StickyCtrl -> ctrl = !ctrl
+                    dev.dickey.herdroid.data.QuickKey.Paste -> paste()
+                    is dev.dickey.herdroid.data.QuickKey.Text -> k.value.forEach { typeWith(0, it.code) }   // typed without Enter
+                    is dev.dickey.herdroid.data.QuickKey.Key -> when {
+                        k.name.length == 1 -> typeWith(k.mods, k.name[0].code)
+                        k.name == "space" -> typeWith(k.mods, ' '.code)
+                        else -> vtermKey(k.name)?.let { pressWith(k.mods, it) }
+                    }
                 }
             },
             onCopy = {

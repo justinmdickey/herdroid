@@ -29,6 +29,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.dickey.herdroid.data.QuickKey
+import dev.dickey.herdroid.data.QuickKeys
 import dev.dickey.herdroid.ui.components.KeyChip
 import dev.dickey.herdroid.ui.theme.AccentText
 import dev.dickey.herdroid.ui.theme.TextMuted
@@ -38,29 +40,35 @@ import dev.dickey.herdroid.ui.theme.Track
 
 /**
  * One calm row under the screen. 1/2/3 appear only while a numbered prompt is on screen, the arrows are one d-pad control and
- * Enter is the only full-size key; Esc, Ctrl+C and Tab sit behind "Keys". Approve and Deny (above it) and the Reply box stay the main ways in.
+ * Enter is the only full-size key; those stay automatic. The keys behind "Keys" are the person's saved quick keys (Settings):
+ * a key goes out through [onKey], a snippet goes into the reply box through [onInsert] and is never sent by itself.
  */
 @Composable
-fun QuickKeyPanel(digits: List<String>, enabled: Boolean, onKey: (String) -> Unit) {
+fun QuickKeyPanel(digits: List<String>, enabled: Boolean, onKey: (String) -> Unit, keys: List<QuickKey> = QuickKeys.DEFAULT_SCREEN, onInsert: (String) -> Unit = {}) {
     var more by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             digits.forEach { d -> KeyChip(d, enabled = enabled) { onKey(d) } }
             DPad(enabled, onKey)
             if (digits.isEmpty()) KeyChip("Enter", enabled = enabled) { onKey("enter") }
-            Spacer(Modifier.weight(1f))
-            Text(
-                if (more) "Less" else "Keys", color = AccentText, fontSize = 13.sp, fontWeight = FontWeight.Medium,
-                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { more = !more }.padding(horizontal = 8.dp, vertical = 10.dp)
-                    .semantics { role = Role.Button; contentDescription = if (more) "Hide more keys" else "More keys" },
-            )
+            if (keys.isNotEmpty() || digits.isNotEmpty()) {
+                Spacer(Modifier.weight(1f))
+                Text(
+                    if (more) "Less" else "Keys", color = AccentText, fontSize = 13.sp, fontWeight = FontWeight.Medium,
+                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { more = !more }.padding(horizontal = 8.dp, vertical = 10.dp)
+                        .semantics { role = Role.Button; contentDescription = if (more) "Hide more keys" else "More keys" },
+                )
+            }
         }
-        if (more) {
+        if (more && (keys.isNotEmpty() || digits.isNotEmpty())) {
             Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (digits.isNotEmpty()) SmallKey("Enter", enabled) { onKey("enter") } // a digit usually answers a numbered prompt; Enter stays one tap away
-                SmallKey("Esc", enabled) { onKey("esc") }
-                SmallKey("Ctrl+C", enabled) { onKey("ctrl+c") }
-                SmallKey("Tab", enabled) { onKey("tab") }
+                keys.forEach { k ->
+                    when (k) {
+                        is QuickKey.Text -> SmallKey(QuickKeys.label(k), enabled) { onInsert(k.value) }
+                        else -> QuickKeys.wire(k)?.let { SmallKey(QuickKeys.label(k), enabled) { onKey(it) } }
+                    }
+                }
             }
         }
     }

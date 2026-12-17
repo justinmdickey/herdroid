@@ -116,6 +116,8 @@ data class AgentUi(
     /** What is searched, and what was found in it. */
     val log: OutputLog? = null,
     val hits: Hits = Hits(),
+    /** The quick keys behind "Keys" (Settings > Quick keys); the default unless the person changed them. */
+    val quickKeys: List<dev.dickey.herdroid.data.QuickKey> = dev.dickey.herdroid.data.QuickKeys.DEFAULT_SCREEN,
 )
 
 class AgentCallbacks(
@@ -143,6 +145,8 @@ class AgentCallbacks(
     /** Opens the search of the screen text. Null hides it. */
     val onSearch: (() -> Unit)? = null,
     val search: SearchCallbacks = SearchCallbacks(),
+    /** A snippet quick key tapped: it goes into the reply box, it is never sent by itself. */
+    val onInsertText: (String) -> Unit = {},
 )
 
 /** A small grey spinner, and only once it takes a moment: most chats are there before that. */
@@ -217,7 +221,7 @@ fun AgentContent(ui: AgentUi, cb: AgentCallbacks, pill: @Composable () -> Unit =
         if (asks != null) dev.dickey.herdroid.ui.approval.ApprovalCard(asks, ui.connected, cb.onApprove, cb.onDeny, cb.onChoose)
         val answers = asks != null && dev.dickey.herdroid.ui.approval.answersShown(ui.approval)
         // With every answer on the card the keys add little: on a small screen that room goes to the conversation.
-        if (!(answers && dev.dickey.herdroid.ui.approval.tightScreen())) QuickKeyPanel(if (answers) emptyList() else NumberedPrompt.digits(ui.screen), ui.connected, cb.onKey)
+        if (!(answers && dev.dickey.herdroid.ui.approval.tightScreen())) QuickKeyPanel(if (answers) emptyList() else NumberedPrompt.digits(ui.screen), ui.connected, cb.onKey, ui.quickKeys, cb.onInsertText)
         pill()
         Composer(
             ComposerUi(

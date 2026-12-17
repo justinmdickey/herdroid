@@ -48,6 +48,16 @@ class Settings(private val kv: KeyValueStore) {
 
     suspend fun setTerminalImages(on: Boolean) = kv.put(TERM_IMAGES, if (on) null else "0")
 
+    /** The agent screen's quick keys. Never saved, or saved unreadably: today's defaults. */
+    val quickScreen: Flow<List<QuickKey>> = kv.flow(QUICK_SCREEN).map { QuickKeys.decode(it, QuickKeys.DEFAULT_SCREEN) }.distinctUntilChanged()
+
+    suspend fun setQuickScreen(list: List<QuickKey>) = kv.put(QUICK_SCREEN, QuickKeys.encode(list))
+
+    /** The live terminal's extra keys, with the same rules. */
+    val quickTerminal: Flow<List<QuickKey>> = kv.flow(QUICK_TERMINAL).map { QuickKeys.decode(it, QuickKeys.DEFAULT_TERMINAL) }.distinctUntilChanged()
+
+    suspend fun setQuickTerminal(list: List<QuickKey>) = kv.put(QUICK_TERMINAL, QuickKeys.encode(list))
+
     /** The one-time note that taking control resizes the session on the desktop too. */
     val resizeNoticeSeen: Flow<Boolean> = kv.flow(RESIZE_NOTICE).map { it == "1" }
 
@@ -179,6 +189,8 @@ class Settings(private val kv: KeyValueStore) {
         const val TERM_VIEW_ONLY = "terminal_view_only"
         const val TERM_IMAGES = "terminal_images"
         const val RESIZE_NOTICE = "resize_notice_seen"
+        const val QUICK_SCREEN = "quick_screen_keys"
+        const val QUICK_TERMINAL = "quick_terminal_keys"
         const val FOLDED_HELPERS = "folded_helpers"
     }
 }
