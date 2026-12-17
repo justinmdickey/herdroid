@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Keep after restart: a new entry in the menu of an agent and of the live terminal, with a check mark when it is on. A kept terminal comes back as a shell after a crash or a restart of the machine. herdr-core only.
+- Clear finished: with finished terminals shown, the Other terminals group has one button that removes the finished ones. It asks first with the number, and a running terminal is never removed.
+
 ## 0.33.0
 
 - Quick keys: Settings has a Quick keys page where you add, remove and reorder the keys behind Keys on an agent's screen and the keys under the live terminal. Each list is its own, up to 20 entries. Reset puts the default back, and the defaults are as they were.

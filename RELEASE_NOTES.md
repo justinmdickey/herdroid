@@ -1,5 +1,10 @@
 # Release notes
 
+## Unreleased
+
+- Keep a terminal after a restart, from its menu.
+- Clear all finished terminals with one button.
+
 ## 0.33.0
 
 - Choose your own quick keys in Settings: add, remove and reorder them, with Ctrl, Alt and Shift.
