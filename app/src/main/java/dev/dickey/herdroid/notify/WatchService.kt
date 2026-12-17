@@ -12,6 +12,7 @@ import androidx.core.app.ServiceCompat
 import dev.dickey.herdroid.HerdroidApp
 import dev.dickey.herdroid.MainActivity
 import dev.dickey.herdroid.R
+import dev.dickey.herdroid.data.Machine
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -69,6 +70,9 @@ class WatchService : Service() {
     }
 
     companion object {
+        /** Whether there is anything to watch for: alerts are on and a real machine is not switched off ([off], by id). */
+        fun wanted(machines: List<Machine>, alerts: Boolean, off: Set<String>): Boolean = alerts && machines.any { !it.demo && it.id !in off }
+
         /** Starts or stops the service. Android refuses to start a foreground service from the background: that is not an error here, the app just keeps running as before. */
         fun set(context: Context, on: Boolean) {
             val i = Intent(context, WatchService::class.java)

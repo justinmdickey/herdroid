@@ -34,7 +34,12 @@ class AlertEngine(
     val tracker: AlertTracker = AlertTracker(),
     /** The session on screen, which stays quiet (see [OpenSession]). */
     private val open: Flow<AgentRef?> = flowOf(null),
+    /** The agents and machines that make no alerts. The first value is waited for: nothing sounds before the mutes are known. */
+    private val quiet: Flow<Quiet> = flowOf(Quiet.NONE),
+    private val clock: () -> Long = System::currentTimeMillis,
 ) {
+    private class Now(val rows: List<AgentRow>, val done: Boolean, val open: AgentRef?, val quiet: Quiet)
+
     private var job: Job? = null
     private var lastRollUp: String? = null
 
@@ -43,13 +48,15 @@ class AlertEngine(
         job = scope.launch {
             alertsOn.collectLatest { on ->
                 if (!on) { tracker.reset(); lastRollUp = null; sink.clearAll(); return@collectLatest }
-                combine(rows, alertOnDone, open) { r, d, o -> Triple(r, d, o) }.collect { (r, d, o) ->
-                    for (e in tracker.observe(r, d, o)) when (e) {
+                combine(rows, alertOnDone, open, quiet, ::Now).collect { n ->
+                    val at = clock()
+                    val hush = { ref: AgentRef -> n.quiet.has(ref, at) }
+                    for (e in tracker.observe(n.rows, n.done, n.open, hush)) when (e) {
                         is AlertEvent.Blocked -> sink.blocked(e.row, e.token)
                         is AlertEvent.Finished -> sink.finished(e.row)
                         is AlertEvent.Cleared -> sink.cleared(e.ref)
                     }
-                    val summary = RollUp.of(r.filter { it.ref != o && !tracker.wasSeen(it.ref) })
+                    val summary = RollUp.of(n.rows.filter { it.ref != n.open && !tracker.wasSeen(it.ref) && !hush(it.ref) })
                     if (summary?.key != lastRollUp) { lastRollUp = summary?.key; sink.rollUp(summary) }
                 }
             }

@@ -16,6 +16,7 @@ import dev.dickey.herdroid.MainActivity
 import dev.dickey.herdroid.R
 import dev.dickey.herdroid.backend.AgentRef
 import dev.dickey.herdroid.backend.AgentRow
+import dev.dickey.herdroid.backend.AgentState
 import dev.dickey.herdroid.backend.approval.Approval
 
 /** Ids and extras shared by the notifier, the receiver and the activity. Every intent here is explicit and every component not exported. */
@@ -24,6 +25,7 @@ object AlertIds {
     const val CHANNEL_WATCH = "watch"
     const val WATCH_NOTIFICATION = 1
     const val ROLLUP_NOTIFICATION = 2
+    const val TEST_NOTIFICATION = 3
     const val GROUP = "dev.dickey.herdroid.NEEDS_YOU"
     const val EXTRA_REF = "dev.dickey.herdroid.REF"
     const val EXTRA_TURN = "dev.dickey.herdroid.TURN"
@@ -34,12 +36,24 @@ object AlertIds {
     const val ACTION_APPROVE = "dev.dickey.herdroid.action.APPROVE"
     const val ACTION_DENY = "dev.dickey.herdroid.action.DENY"
     const val ACTION_REPLY = "dev.dickey.herdroid.action.REPLY"
+    const val ACTION_INTERRUPT = "dev.dickey.herdroid.action.INTERRUPT"
+    const val ACTION_MARK_READ = "dev.dickey.herdroid.action.MARK_READ"
+    const val ACTION_MUTE = "dev.dickey.herdroid.action.MUTE"
+
+    /** One action per length: two intents that differ only in their extras would be one PendingIntent. */
+    fun muteAction(how: MuteFor) = ACTION_MUTE + "_" + how.name
 
     /** The token an action intent carries (the notifier writes it, the receiver reads it back). */
     fun tokenOf(intent: Intent) = BlockToken(intent.getLongExtra(EXTRA_TURN, -1), intent.getIntExtra(EXTRA_EPISODE, -1), intent.getIntExtra(EXTRA_PROMPT, 0))
 
     /** Stable per agent, well away from the fixed ids. */
     fun notificationId(ref: AgentRef): Int = 1000 + (ref.encode().hashCode() and 0x3fffff)
+
+    /** Android's own page for the sound, vibration and importance of the alerts. */
+    fun soundSettings(context: Context): Intent = Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+        .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)
+        .putExtra(android.provider.Settings.EXTRA_CHANNEL_ID, CHANNEL_ALERTS)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
     fun channels(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java)
@@ -56,7 +70,7 @@ object AlertIds {
 /** Marks an alert that still waits for an answer, unlike one that says what a tap did. */
 private const val WAITING = "herdroid.waiting"
 
-/** The notification manager end of [AlertSink]: builds the alert, its Approve / Deny / Reply buttons and the tap. */
+/** The notification manager end of [AlertSink]: builds the alert, its buttons ([AlertText.buttons]) and the tap. */
 class AlertNotifier(private val context: Context, private val asks: (AgentRef) -> Approval? = { null }, private val showDetails: () -> Boolean = { true }) : AlertSink {
     private val nm = context.getSystemService(NotificationManager::class.java)
 
@@ -119,17 +133,7 @@ class AlertNotifier(private val context: Context, private val asks: (AgentRef) -
         val b = base(ref, id, title, noted(AlertText.body(named))).setPriority(NotificationCompat.PRIORITY_HIGH)
         b.addExtras(android.os.Bundle().apply { putBoolean(WAITING, true) })
         if (a != null) b.setStyle(NotificationCompat.BigTextStyle().bigText(noted(AlertText.expanded(named, a))))
-        fun action(label: String, pi: PendingIntent) = NotificationCompat.Action.Builder(0, label, pi).setAuthenticationRequired(true)
-        if (AlertText.canApprove(row, a)) {
-            b.addAction(action("Approve", receiver(AlertIds.ACTION_APPROVE, ref, token, title, id * 4 + 1, mutable = false)).build())
-            b.addAction(action("Deny", receiver(AlertIds.ACTION_DENY, ref, token, title, id * 4 + 2, mutable = false)).build())
-        }
-        if (AlertText.canReply(row)) b.addAction(
-            action("Reply", receiver(AlertIds.ACTION_REPLY, ref, token, title, id * 4 + 3, mutable = true))
-                .addRemoteInput(RemoteInput.Builder(AlertIds.KEY_REPLY).setLabel("Reply").build())
-                .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY)
-                .build(),
-        )
+        addButtons(b, AlertText.buttons(row, a), ref, token, title, id)
         post(id, b.build())
     }
 
@@ -140,9 +144,59 @@ class AlertNotifier(private val context: Context, private val asks: (AgentRef) -
         blocked(row, token)
     }
 
-    override fun finished(row: AgentRow) {
+    private fun addButtons(b: NotificationCompat.Builder, buttons: List<AlertButton>, ref: AgentRef, token: BlockToken, title: String, id: Int) {
+        for (k in buttons) b.addAction(
+            when (k) {
+                AlertButton.Approve -> button(k.label, receiver(AlertIds.ACTION_APPROVE, ref, token, title, id * 4 + 1, mutable = false))
+                AlertButton.Deny -> button(k.label, receiver(AlertIds.ACTION_DENY, ref, token, title, id * 4 + 2, mutable = false))
+                AlertButton.Reply -> button(k.label, receiver(AlertIds.ACTION_REPLY, ref, token, title, id * 4 + 3, mutable = true))
+                    .addRemoteInput(RemoteInput.Builder(AlertIds.KEY_REPLY).setLabel("Reply").build())
+                    .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY)
+                AlertButton.Interrupt -> button(k.label, receiver(AlertIds.ACTION_INTERRUPT, ref, token, title, id * 4, mutable = false))
+                AlertButton.MarkRead -> button(k.label, receiver(AlertIds.ACTION_MARK_READ, ref, token, title, id * 4, mutable = false))
+                    .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ)
+                AlertButton.Mute -> button(k.label, receiver(AlertIds.ACTION_MUTE, ref, token, title, id * 4, mutable = false))
+                    .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MUTE)
+            }.build(),
+        )
+    }
+
+    private fun button(label: String, pi: PendingIntent) = NotificationCompat.Action.Builder(0, label, pi).setAuthenticationRequired(true)
+
+    /** Mute was tapped: the same alert, silently, with the lengths as its buttons. The next prompt brings the usual buttons back. */
+    fun askMute(row: AgentRow, token: BlockToken) {
+        val ref = row.ref
+        val id = AlertIds.notificationId(ref)
+        val title = AlertText.title(row)
+        val done = row.agent.state == AgentState.Done
+        val body = if (done) AlertText.finishedBody(row) else AlertText.body(ApprovalAlerts.name(row, asks(ref)))
+        val b = base(ref, id, title, body + "\n" + AlertText.MUTE_HOW_LONG, if (done) AlertText.PUBLIC_DONE else AlertText.PUBLIC_NEEDS_YOU)
+            .setContentText(AlertText.MUTE_HOW_LONG).setPriority(if (done) NotificationCompat.PRIORITY_DEFAULT else NotificationCompat.PRIORITY_HIGH)
+        for (how in MuteFor.entries) b.addAction(button(how.label, receiver(AlertIds.muteAction(how), ref, token, title, id * 4, mutable = false)).build())
+        post(id, b.build())
+    }
+
+    override fun finished(row: AgentRow) = finished(row, "")
+
+    fun finished(row: AgentRow, note: String) {
         val id = AlertIds.notificationId(row.ref)
-        post(id, base(row.ref, id, AlertText.title(row), AlertText.finishedBody(row), AlertText.PUBLIC_DONE).setPriority(NotificationCompat.PRIORITY_DEFAULT).build())
+        val title = AlertText.title(row)
+        val b = base(row.ref, id, title, AlertText.finishedBody(row) + if (note.isBlank()) "" else "\n" + note, AlertText.PUBLIC_DONE).setPriority(NotificationCompat.PRIORITY_DEFAULT)
+        addButtons(b, AlertText.finishedButtons(row), row.ref, BlockToken(row.agent.turn, 0), title, id)
+        post(id, b.build())
+    }
+
+    /** "Send test alert": on the same channel as the real ones, so it sounds and shows like them. Again on every tap. */
+    fun test() {
+        nm.cancel(AlertIds.TEST_NOTIFICATION)
+        post(
+            AlertIds.TEST_NOTIFICATION,
+            NotificationCompat.Builder(context, AlertIds.CHANNEL_ALERTS)
+                .setSmallIcon(R.drawable.ic_notify).setContentTitle("Test alert").setContentText("Alerts look and sound like this.")
+                .setPriority(NotificationCompat.PRIORITY_HIGH).setCategory(NotificationCompat.CATEGORY_MESSAGE).setAutoCancel(true)
+                .setContentIntent(PendingIntent.getActivity(context, 8, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+                .build(),
+        )
     }
 
     override fun cleared(ref: AgentRef) = nm.cancel(AlertIds.notificationId(ref))

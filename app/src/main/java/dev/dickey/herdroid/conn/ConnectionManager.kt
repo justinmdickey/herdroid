@@ -53,6 +53,8 @@ data class MachineStatus(
     val layout: dev.dickey.herdroid.backend.SpaceLayout? = null,
     /** True once the current connection's first snapshot has replaced [agents]; false from the moment a (re)connect starts. Until then a missing agent is not known to be gone. */
     val synced: Boolean = false,
+    /** Id prefixes of servers behind the connection that gave no list yet ([HerdrBackend.pending]), as of [agents]: their missing agents are not known to be gone. */
+    val pending: Set<String> = emptySet(),
     /** For [LinkState.NeedsTrust] and [LinkState.KeyChanged]: what the host showed. */
     val fingerprint: String = "",
     val offeredHostKey: String = "",
@@ -276,7 +278,7 @@ class ConnectionManager(
         val pending = b.pending.value   // read before the agents: a prefix leaves it only once they are in the list
         val now = b.agents.value
         val kept = if (pending.isEmpty()) emptyList() else s.agents.filter { a -> pending.any { a.id.startsWith(it) } && now.none { it.id == a.id } }
-        s.copy(agents = now + kept, synced = true)
+        s.copy(agents = now + kept, synced = true, pending = pending)
     }
 
     /**

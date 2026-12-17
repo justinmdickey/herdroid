@@ -5,6 +5,8 @@ import dev.dickey.herdroid.ui.theme.AccentState
 import dev.dickey.herdroid.ui.theme.ThemeMode
 import dev.dickey.herdroid.ui.theme.ThemeState
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 const val TERM_FONT_MIN = 8
@@ -61,6 +63,14 @@ class Settings(private val kv: KeyValueStore) {
     val alerts: Flow<Boolean> = kv.flow(ALERTS).map { it != "0" }
 
     suspend fun setAlerts(on: Boolean) = kv.put(ALERTS, if (on) null else "0")
+
+    /** The machines whose agents make no alerts (ids). Kept apart from the machine itself: changing that would reconnect it. */
+    val alertsOffMachines: Flow<Set<String>> = kv.flow(ALERTS_OFF_MACHINES).map { it.orEmpty().split('\n').filter { id -> id.isNotBlank() }.toSet() }.distinctUntilChanged()
+
+    suspend fun setMachineAlerts(machineId: String, on: Boolean) {
+        val off = alertsOffMachines.first()
+        kv.put(ALERTS_OFF_MACHINES, (if (on) off - machineId else off + machineId).joinToString("\n").ifEmpty { null })
+    }
 
     /** Also alert when an agent is done. Off unless switched on. */
     val alertsDone: Flow<Boolean> = kv.flow(ALERTS_DONE).map { it == "1" }
@@ -136,6 +146,7 @@ class Settings(private val kv: KeyValueStore) {
         const val ACCENT = "accent"
         const val SHOW_ALL = "show_all"
         const val ALERTS = "alerts"
+        const val ALERTS_OFF_MACHINES = "alerts_off_machines"
         const val ALERTS_DONE = "alerts_done"
         const val ALERTS_DETAILS = "alerts_details"
         const val NOTIF_ASKED = "notif_asked"
