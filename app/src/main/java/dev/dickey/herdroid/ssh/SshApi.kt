@@ -1,6 +1,7 @@
 package dev.dickey.herdroid.ssh
 
 import dev.dickey.herdroid.backend.BackendException
+import dev.dickey.herdroid.backend.CoreRestart
 import dev.dickey.herdroid.backend.core.LineChannel
 
 /** Where to connect and how to sign in. [hostKey] is the trusted "<type> <base64>" or null when the host is not trusted yet. */
@@ -75,10 +76,68 @@ object CoreCommand {
 
     val command: String = "sh -c '$SCRIPT'"
 
-    /** `hc server restart` over a fresh exec channel: the same restart from the command line, for a core that does not answer. Its stderr joins its stdout, so a refusal's words are readable. */
-    val SERVER_RESTART: String = "sh -c 'PATH=\"\$HOME/.local/bin:\$HOME/.cargo/bin:/usr/local/bin:\$PATH\"; " +
-        "if command -v hc >/dev/null 2>&1; then exec hc server restart 2>&1; " +
-        "else echo \"hc not found on PATH\"; exit 127; fi'"
+    /**
+     * The fallback for a core that does not answer, in POSIX sh for any login shell (Linux and macOS, no /proc, no timeout),
+     * run over a fresh exec channel. `hc server restart` hangs on a frozen core too, so this does not use it as the last resort:
+     * it checks `hc server status` against a 5 s limit made in plain sh, and when that answers runs a normal `hc server restart`.
+     * Otherwise it finds the signed-in user's one `herdr-core serve` process (whole words of `ps`, never a pattern that could
+     * match an editor or this script), gives it TERM, waits up to 3 s, reads the candidate again, and only then KILLs it. The
+     * `herdr-core hold` process, which keeps the user's programs, never gets a signal. Prints one word: `restarted`, `killed`,
+     * `none`, `several` or `noholder`.
+     */
+    val SERVER_RESTART: String = "sh -c '" +
+        """
+        set -f; PATH="${'$'}HOME/.local/bin:${'$'}HOME/.cargo/bin:/usr/local/bin:${'$'}PATH"; U=${'$'}(id -u);
+        found() {
+          w=${'$'}1
+          ps -eo uid=,pid=,args= | while read -r pu pi rest; do
+            [ "${'$'}pu" = "${'$'}U" ] || continue
+            set -- ${'$'}rest
+            prog=${'$'}{1##*/}
+            [ "${'$'}prog" = "herdr-core" ] && [ "${'$'}{2-}" = "${'$'}w" ] && echo "${'$'}pi"
+          done
+        }
+        if command -v hc >/dev/null 2>&1; then
+          hc server status >/dev/null 2>&1 &
+          sp=${'$'}!
+          i=0
+          while [ "${'$'}i" -lt 5 ]; do env kill -0 "${'$'}sp" 2>/dev/null || break; sleep 1; i=${'$'}((i+1)); done
+          if env kill -0 "${'$'}sp" 2>/dev/null; then
+            env kill "${'$'}sp" 2>/dev/null
+          else
+            hc server restart >/dev/null 2>&1
+            echo restarted
+            exit 0
+          fi
+        fi
+        c=${'$'}(found serve)
+        [ -n "${'$'}c" ] || { echo none; exit 0; }
+        n=${'$'}(printf "%s\n" "${'$'}c" | grep -c .)
+        [ "${'$'}n" -le 1 ] || { echo several; exit 0; }
+        found hold | grep -q . || { echo noholder; exit 0; }
+        env kill -TERM "${'$'}c"
+        i=0
+        while [ "${'$'}i" -lt 3 ]; do sleep 1; i=${'$'}((i+1)); found serve | grep -x "${'$'}c" >/dev/null || break; done
+        if found serve | grep -x "${'$'}c" >/dev/null; then
+          env kill -KILL "${'$'}c"
+          i=0
+          while [ "${'$'}i" -lt 3 ]; do sleep 1; i=${'$'}((i+1)); found serve | grep -x "${'$'}c" >/dev/null || break; done
+          found serve | grep -x "${'$'}c" >/dev/null && exit 0
+        fi
+        echo killed
+        """.trimIndent() + "'"
+}
+
+/**
+ * Reads the fallback restart's answer: each fixed word becomes the result it stands for; anything else (no output, an answer
+ * lost) is [CoreRestart.NoAnswer], and the facts decide (a core that answers again and is a new one).
+ */
+fun coreRestartOf(out: List<String>?): CoreRestart = when (out?.lastOrNull { it.isNotBlank() }?.trim()) {
+    "killed", "restarted" -> CoreRestart.Accepted
+    "none" -> CoreRestart.Refused("The core is not running")
+    "several" -> CoreRestart.Refused("More than one core is running. Restart it on the machine.")
+    "noholder" -> CoreRestart.Refused("Programs would stop, so the core was left alone.")
+    else -> CoreRestart.NoAnswer
 }
 
 /** Remote commands for the Herdr TUI backend. Each runs under `sh -c` so a fish login shell does not matter. */

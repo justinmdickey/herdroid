@@ -101,6 +101,13 @@ class SshBackendFactory(
         try { return ServerScanner.scan(session) } finally { session.close() }
     }
 
+    /** The fallback restart over a login of its own (same host key and sign-in checks as every login), closed afterwards. */
+    override suspend fun restartShell(machine: Machine): List<String>? {
+        if (machine.demo) return null
+        val session = acquire(machine, "restart", "restart")
+        try { return execLines(session, CoreCommand.SERVER_RESTART, 40, SHELL_RESTART_MS) } finally { session.close() }
+    }
+
     /** How to reach [m], jump host included. Throws [AuthFailed] when a saved secret cannot be read back. */
     private suspend fun targetFor(m: Machine): SshTarget {
         val key: ByteArray? = when (m.auth) {
@@ -149,15 +156,15 @@ private class SessionBackend(private val inner: HerdrBackend, private val sessio
     override suspend fun readOutput(command: String, maxBytes: Int, timeoutMs: Long): ByteArray? = execBytesLimited(session, command, maxBytes, timeoutMs)
 
     /**
-     * A hung core may never answer `server.restart`. Then the same restart runs from the command line over this login's own
-     * exec channel (`hc server restart`), like every other remote command here; its answer decides nothing, the new core's pid does.
+     * A hung core may never answer `server.restart`. Then the fallback runs from the command line over this login's own exec
+     * channel, like every other remote command here; its answer decides nothing, the new core's identity does.
      */
     override suspend fun restartCore(timeoutMs: Long): dev.dickey.herdroid.backend.CoreRestart {
         val r = try { inner.restartCore(timeoutMs) } catch (e: CancellationException) { throw e } catch (e: Exception) {
             dev.dickey.herdroid.backend.CoreRestart.Refused(e.message ?: "The core refused the restart.")
         }
         if (r !is dev.dickey.herdroid.backend.CoreRestart.NoAnswer) return r
-        return if (execLines(session, CoreCommand.SERVER_RESTART, 40, SHELL_RESTART_MS) != null) dev.dickey.herdroid.backend.CoreRestart.Accepted else r
+        return dev.dickey.herdroid.ssh.coreRestartOf(execLines(session, CoreCommand.SERVER_RESTART, 40, SHELL_RESTART_MS))
     }
 
     override suspend fun upload(dir: String, name: String, input: java.io.InputStream, onProgress: (Long) -> Unit): String = session.upload(dir, name, input, onProgress)
@@ -167,8 +174,10 @@ private class SessionBackend(private val inner: HerdrBackend, private val sessio
         session.discard()   // the link ended: its login is not reused for the next one (it may be the reason it ended)
     }
 
-    private companion object { const val SHELL_RESTART_MS = 10_000L }
 }
+
+/** The fallback script bounds itself (5 s status, 3 s TERM, 3 s KILL); this is that, with room for a slow `hc server restart`. */
+internal const val SHELL_RESTART_MS = 15_000L
 
 /**
  * A live terminal gets its own SSH connection. Opening a pseudo-terminal channel on the session the Herdr TUI backend keeps busy
