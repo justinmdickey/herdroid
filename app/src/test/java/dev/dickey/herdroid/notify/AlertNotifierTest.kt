@@ -9,6 +9,7 @@ import dev.dickey.herdroid.backend.AgentRow
 import dev.dickey.herdroid.backend.AgentState
 import dev.dickey.herdroid.backend.BlockedKind
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -103,8 +104,17 @@ class AlertNotifierTest {
         n.update(row, BlockToken(7, 1))
         val big = posted().extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString()
         for (t in listOf(asks.title, asks.reason, "git branch -D sample/tax", "more lines")) assertTrue(t, t in big)
+        assertTrue(big.lines().indexOfFirst { it == "git branch -D sample/tax" } < big.lines().indexOfFirst { it.startsWith("git switch") })
+        assertFalse(big, "writes" in big)   // it starts at the marked line
         assertTrue(asks.title in posted().extras.getCharSequence(Notification.EXTRA_TEXT).toString())
         assertEquals(listOf("Approve", "Deny", "Reply"), posted().actions.map { it.title.toString() })
+    }
+
+    @Test fun `what is not certain gets no Approve in its alert`() {
+        val asks = dev.dickey.herdroid.backend.approval.ApprovalSamples.script().copy(certain = false)
+        AlertNotifier(context, { asks }).blocked(row, BlockToken(7, 1))
+        assertEquals(listOf("Reply"), posted().actions.map { it.title.toString() })
+        assertTrue("May not be the current request" in posted().extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString())
     }
 
     @Test fun `a prompt without a plain yes has no Approve in its alert, and details off keeps it all private`() {

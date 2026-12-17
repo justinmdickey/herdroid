@@ -144,7 +144,7 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)
     LaunchedEffect(ref, waiting) { if (waiting) c.approvals.watch(ref) }
     // An answer that did not go out says so, with the reason.
     fun answer(send: suspend () -> dev.dickey.herdroid.ui.agent.ActionResult) {
-        scope.launch { val r = send(); if (r.ok) c.next.after(ref) else dev.dickey.herdroid.ui.agent.toastOnMain(context, r.notice ?: "Could not answer") }
+        scope.launch { val r = send(); if (r.ok) c.next.after(ref) else { dev.dickey.herdroid.ui.agent.toastOnMain(context, r.notice ?: "Could not answer"); c.approvals.refresh(ref) } }
     }
 
     TerminalContent(

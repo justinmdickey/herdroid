@@ -19,18 +19,18 @@ object AlertText {
 
     fun finishedBody(row: AgentRow): String = "${row.machineName} · Done"
 
-    /** Approve and Deny only make sense for a permission prompt; a question or a sign-in is answered with Reply. [asks] may know it has no plain yes and no. */
-    fun canApprove(row: AgentRow, asks: Approval? = null): Boolean = row.agent.kind == BlockedKind.Permission && asks?.pair != false
+    /** Approve and Deny only make sense for a permission prompt; a question or a sign-in is answered with Reply. With [asks] known, only where they mean just that and it is certain. */
+    fun canApprove(row: AgentRow, asks: Approval? = null): Boolean = row.agent.kind == BlockedKind.Permission && asks?.quick != false
 
-    /** The opened alert: what it asks, why, and the first lines of the command or the change. */
+    /** The opened alert: what it asks, why, and some lines of the command or the change, from the marked one on. */
     fun expanded(row: AgentRow, asks: Approval): String {
-        val p = asks.preview(EXPANDED_LINES)
+        val p = asks.preview(EXPANDED_LINES, fromMark = true)
         val lines = p.lines.map { it.text } + p.cut
-        return (listOf("${row.machineName} · ${asks.title}", asks.reason, dev.dickey.herdroid.backend.approval.CommandPreview.shortPath(asks.place)) + lines + if (asks.certain) "" else UNSURE).filter { it.isNotBlank() }.joinToString("\n")
+        return (listOf(body(row), asks.reason, dev.dickey.herdroid.backend.approval.CommandPreview.shortPath(asks.place)) + lines + (if (asks.about.isEmpty()) "" else "Agent says: " + asks.about.lineSequence().first().take(120)) + if (asks.certain) "" else UNSURE).filter { it.isNotBlank() }.joinToString("\n")
     }
 
     private const val EXPANDED_LINES = 4
-    const val UNSURE = "Open it to check what it asks."
+    const val UNSURE = "May not be the current request. Open it to check."
 
     /** A prompt read off the screen takes no typed reply from here: the app cannot be sure what the text would answer. */
     fun canReply(row: AgentRow): Boolean = !row.agent.inferred

@@ -32,6 +32,7 @@ import dev.dickey.herdroid.ui.theme.Surface
 import dev.dickey.herdroid.ui.theme.TextMuted
 import dev.dickey.herdroid.ui.theme.TextPrimary
 import dev.dickey.herdroid.ui.theme.TextSecondary
+import dev.dickey.herdroid.ui.theme.Warning
 
 /** Everything a prompt asks for, full height: the whole command or change, the full reason, and the answers under it. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -51,16 +52,18 @@ fun ApprovalDetails(a: Approval, enabled: Boolean, onApprove: () -> Unit, onDeny
     Column(modifier.fillMaxWidth().background(Surface)) {
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
             item { Text(a.title, color = TextPrimary, fontSize = 20.sp, lineHeight = 27.sp, fontWeight = FontWeight.Bold) }
+            if (!a.certain) item { Text(NOT_SURE, color = Warning, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 8.dp)) }
+            if (a.about.isNotEmpty()) item { Column(Modifier.padding(top = 8.dp)) { AgentSays(a.about) } }
             if (a.reason.isNotEmpty()) item { Column(Modifier.padding(top = 8.dp)) { ReasonLine(a.reasonFull.ifEmpty { a.reason }) } }
             if (a.place.isNotEmpty()) item { Text(a.place, color = TextSecondary, fontFamily = FontFamily.Monospace, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 12.dp)) }
-            item { Spacer(Modifier.height(12.dp)) }
-            itemsIndexed(full) { i, l -> CodeLine(PreviewLine(l.ifEmpty { " " }, kinds[i] ?: LineKind.Plain, mark = i in a.marked)) }
             if (screen.isNotEmpty()) {
                 item { Text("On its screen", color = TextMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 16.dp, bottom = 8.dp)) }
                 itemsIndexed(screen) { _, l -> CodeLine(PreviewLine(l.ifEmpty { " " })) }
             }
-            if (a.choices.isNotEmpty()) item { Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { a.choices.forEach { ChoiceButton(it, enabled) { onChoose(it) } } } }
+            item { Spacer(Modifier.height(12.dp)) }
+            itemsIndexed(full) { i, l -> CodeLine(PreviewLine(l.ifEmpty { " " }, kinds[i] ?: LineKind.Plain, mark = i in a.marked)) }
+            if (a.choices.isNotEmpty()) item { Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { a.choices.forEach { if (a.pair && it.lasting) LastingButton(it, enabled) { onChoose(it) } else ChoiceButton(it, enabled) { onChoose(it) } } } }
         }
-        if (a.pair) AnswerPair(enabled, onApprove, onDeny, Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
+        if (a.pair) AnswerPair(enabled, onApprove, onDeny, Modifier.padding(horizontal = 16.dp, vertical = 12.dp), sure = a.certain)
     }
 }

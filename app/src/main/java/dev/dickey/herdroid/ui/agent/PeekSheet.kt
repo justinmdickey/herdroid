@@ -133,7 +133,7 @@ fun PeekContent(row: AgentRow, lines: List<String>, connected: Boolean, cb: Peek
                     modifier = Modifier.wrapContentHeight(Alignment.Bottom, unbounded = true).semantics { contentDescription = "Last lines of the terminal" },
                 )
             }
-            if (asks != null) ApprovalCard(asks, connected, cb.onApprove, cb.onDeny, cb.onChoose, Modifier.weight(if (asks.detailed) 4f else 1.2f, fill = false), maxLines = 2)
+            if (asks != null) ApprovalCard(asks, connected, cb.onApprove, cb.onDeny, cb.onChoose, Modifier.weight(if (asks.detailed) 4f else 2f, fill = false), maxLines = 2)
             else if (blocked) ReplyRow(a.message.ifBlank { a.task }, connected, cb.onReply)
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                 if (Seen.unreadTarget(a) != null) PeekIcon(HerdroidIcons.Unread, "Mark unread", connected, onClick = cb.onUnread)
@@ -219,9 +219,9 @@ fun PeekSheet(ref: AgentRef, onOpen: () -> Unit, onReply: () -> Unit, onStage: (
             PeekContent(
                 r, lines, connected,
                 PeekCallbacks(
-                    onApprove = { scope.launch { val res = actions.approveShown(asks, r.agent); if (res.ok) { c.next.after(ref); onClose() } else say(res.notice ?: "Could not approve") } },
-                    onDeny = { scope.launch { val res = actions.denyShown(asks, r.agent); if (res.ok) { c.next.after(ref); onClose() } else say(res.notice ?: "Could not deny") } },
-                    onChoose = { o -> scope.launch { val res = asks?.let { actions.choose(it, o) } ?: return@launch; if (res.ok) { c.next.after(ref); onClose() } else say(res.notice ?: "Could not answer") } },
+                    onApprove = { scope.launch { val res = actions.approveShown(asks, r.agent); if (res.ok) { c.next.after(ref); onClose() } else { say(res.notice ?: "Could not approve"); c.approvals.refresh(ref) } } },
+                    onDeny = { scope.launch { val res = actions.denyShown(asks, r.agent); if (res.ok) { c.next.after(ref); onClose() } else { say(res.notice ?: "Could not deny"); c.approvals.refresh(ref) } } },
+                    onChoose = { o -> scope.launch { val res = asks?.let { actions.choose(it, o) } ?: return@launch; if (res.ok) { c.next.after(ref); onClose() } else { say(res.notice ?: "Could not answer"); c.approvals.refresh(ref) } } },
                     onReply = onReply,
                     onPin = { scope.launch { val res = actions.setPinned(!r.agent.pinned); if (!res.ok) say(res.notice ?: "Could not change the pin") else onClose() } },
                     onUnread = { scope.launch { val t = Seen.unreadTarget(r.agent); if (t != null) { val res = actions.setSeen(t); if (!res.ok) say(res.notice ?: "Could not mark it unread") else onClose() } } },

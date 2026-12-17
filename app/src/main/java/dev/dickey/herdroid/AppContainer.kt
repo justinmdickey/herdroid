@@ -69,8 +69,12 @@ class AppContainer(private val context: Context, val scope: CoroutineScope) {
     /** What each waiting agent asks for: one summary for the screens, the list and the alerts. */
     val approvals by lazy { dev.dickey.herdroid.backend.approval.ApprovalBook(scope, connections.rows, { connections.backend(it) }) }
 
+    /** What an alert says and its buttons answer: before the prompt was read, only that it is not certain. */
+    private fun asked(ref: dev.dickey.herdroid.backend.AgentRef): dev.dickey.herdroid.backend.approval.Approval? =
+        approvals.all.value[ref] ?: connections.rows.value.firstOrNull { it.ref == ref && it.agent.kind == dev.dickey.herdroid.backend.BlockedKind.Permission }?.let { dev.dickey.herdroid.backend.approval.Approvals.of(it.agent) }
+
     private val alertDetails by lazy { settings.alertsDetails.stateIn(scope, SharingStarted.Eagerly, false) }   // private until the saved choice is read: never leak on a cold start
-    val notifier by lazy { AlertNotifier(context, { approvals.all.value[it] }) { alertDetails.value } }
+    val notifier by lazy { AlertNotifier(context, ::asked) { alertDetails.value } }
 
     /** Demo machines never alert: their agents are fake. */
     private val realRows by lazy {
@@ -80,7 +84,7 @@ class AppContainer(private val context: Context, val scope: CoroutineScope) {
         }
     }
     val alertEngine by lazy { AlertEngine(scope, combine(realRows, approvals.all, dev.dickey.herdroid.notify.ApprovalAlerts::nameAll), settings.alerts, settings.alertsDone, notifier, open = openSession.ref) }
-    val alertActions by lazy { AlertActions({ ref -> connections.rows.value.firstOrNull { it.ref == ref } }, { alertEngine.tracker.token(it) }, { connections.backend(it) }, { connections.answered(it) }, { approvals.all.value[it] }) }
+    val alertActions by lazy { AlertActions({ ref -> connections.rows.value.firstOrNull { it.ref == ref } }, { alertEngine.tracker.token(it) }, { connections.backend(it) }, { connections.answered(it) }, ::asked) }
 
     val http: OkHttpClient by lazy { OkHttpClient.Builder().build() }
     val fonts: dev.dickey.herdroid.ui.terminal.font.FontStore by lazy { dev.dickey.herdroid.ui.terminal.font.FontStore(java.io.File(context.filesDir, "fonts"), http) }

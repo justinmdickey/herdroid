@@ -390,11 +390,13 @@ class RowActions(val onApprove: (AgentRow) -> Unit, val onDeny: (AgentRow) -> Un
 private fun CardActions(row: AgentRow, actions: RowActions) {
     val a = row.agent
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val asked = LocalApprovals.current[row.ref]
+    val ready = dev.dickey.herdroid.ui.approval.settled(asked?.let { listOf(it.screenKey, it.title, it.full) })
     when {
-        asksPermission(a) && LocalApprovals.current[row.ref]?.pair != false -> Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-            CardButton("Deny", Error, null) { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Reject); actions.onDeny(row) }
+        asksPermission(a) && asked?.quick != false -> Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+            CardButton("Deny", Error, null) { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Reject); if (ready) actions.onDeny(row) }
             Spacer(Modifier.width(8.dp))
-            CardButton("Approve", Success, Success.copy(alpha = 0.16f)) { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm); actions.onApprove(row) }
+            CardButton("Approve", Success, Success.copy(alpha = 0.16f)) { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm); if (ready) actions.onApprove(row) }
         }
         a.state == AgentState.Blocked && a.kind == BlockedKind.Question -> Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.End) {
             CardButton("Reply", AccentText, Accent.copy(alpha = 0.16f)) { actions.onReply(row) }
@@ -416,7 +418,8 @@ private fun CardButton(label: String, color: androidx.compose.ui.graphics.Color,
 @Composable
 private fun SwipeToEnd(row: AgentRow, onEnd: ((AgentRow) -> Unit)?, actions: RowActions?, content: @Composable () -> Unit) {
     if (onEnd == null) { content(); return }
-    val canApprove = actions != null && row.agent.live && asksPermission(row.agent) && LocalApprovals.current[row.ref]?.pair != false
+    val asked = LocalApprovals.current[row.ref]
+    val canApprove = actions != null && row.agent.live && asksPermission(row.agent) && asked?.quick != false && dev.dickey.herdroid.ui.approval.settled(asked?.let { listOf(it.screenKey, it.title, it.full) })
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val state = androidx.compose.material3.rememberSwipeToDismissBoxState(
         confirmValueChange = { v ->

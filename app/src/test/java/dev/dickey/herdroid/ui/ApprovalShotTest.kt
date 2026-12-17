@@ -99,9 +99,30 @@ class ApprovalShotTest {
     @Test fun theAnswersAreButtonsWithTheirWords() { with(rule) {
         val got = mutableListOf<String>()
         setContent { HerdroidTheme { AgentContent(ui(ApprovalSamples.shortCommand()), AgentCallbacks(onApprove = { got += "yes" }, onDeny = { got += "no" }, onChoose = { got += it.text })) } }
-        onNodeWithText("Yes, and don't ask again", substring = true).performScrollTo().performClick()
+        onNodeWithText("Yes, and don't ask again", substring = true).performClick()
         onNodeWithContentDescription("Approve").performClick(); onNodeWithContentDescription("Deny").performClick()
         assertEquals(listOf("Yes, and don't ask again for ./gradlew test commands in /home/user/work/billing", "yes", "no"), got)
+    } }
+
+    @Test fun notCertainHasNoApproveInTheList() { with(rule) {
+        val rows = listOf(AgentRow(ApprovalSamples.agent(), "Laptop"))
+        setContent { HerdroidTheme { AgentsContent(InboxView.of(rows, true, false), 1, t0 + 60_000, onOpen = {}, onAddMachine = {}, onDemo = {}, actions = RowActions({}, {}, {}), approvals = mapOf(rows[0].ref to ApprovalSamples.script().copy(certain = false))) } }
+        onNodeWithText("May not be the current request").assertExists()
+        onNodeWithText("Approve").assertDoesNotExist()
+    } }
+
+    @Test fun aTapJustAfterAChangeDoesNothing() { with(rule) {
+        val now = androidx.compose.runtime.mutableStateOf(ApprovalSamples.shortCommand())
+        var yes = 0
+        setContent { HerdroidTheme { AgentContent(ui(now.value), AgentCallbacks(onApprove = { yes++ })) } }
+        mainClock.autoAdvance = false
+        now.value = ApprovalSamples.script()
+        mainClock.advanceTimeBy(100)
+        onNodeWithContentDescription("Approve").performClick()
+        assertEquals(0, yes)
+        mainClock.advanceTimeBy(1_000)
+        onNodeWithContentDescription("Approve").performClick()
+        assertEquals(1, yes)
     } }
 
     @Test fun aTapOpensAllOfIt() { with(rule) {
