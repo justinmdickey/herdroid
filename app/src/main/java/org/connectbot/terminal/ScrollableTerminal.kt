@@ -4,8 +4,10 @@ package org.connectbot.terminal
 
 import android.graphics.Typeface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -36,7 +38,16 @@ class TerminalScrollHandle {
     /** How many lines up the view is. */
     internal val back: Int get() = controller?.scrollbackPosition ?: 0
 
-    internal fun attach(c: ScrollController) { controller = c }
+    /** The lines of history the view knows of; -1 while there is no view. */
+    internal val history: Int get() = controller?.maxScrollback ?: -1
+
+    /** Counts the views this was attached to: a new one (another text size) starts at the newest line. */
+    internal var views by mutableIntStateOf(0); private set
+
+    internal fun scrollTo(back: Int) { controller?.let { if (back != it.scrollbackPosition) it.scrollBy(back - it.scrollbackPosition) } }
+
+    internal fun attach(c: ScrollController) { if (controller == null) views++; controller = c }
+    internal fun detach() { controller = null }
 }
 
 @Composable
@@ -44,7 +55,7 @@ fun rememberTerminalScrollHandle(): TerminalScrollHandle = remember { TerminalSc
 
 /**
  * [Terminal] with the scroll position exposed through [scroll] and the cell under a tap through [cells]. [onTap] gets the row and column
- * of a tap that termlib took for nothing else (no scroll, no selection, none to clear). Takes only what Herdroid uses; everything else keeps termlib's defaults.
+ * of a tap that termlib took for nothing else (no scroll, no selection, none to clear). [marks] are drawn over the text. Takes only what Herdroid uses; everything else keeps termlib's defaults.
  */
 @Composable
 fun ScrollableTerminal(
@@ -65,14 +76,16 @@ fun ScrollableTerminal(
     cells: TerminalCells = remember { TerminalCells() },
     onTap: (row: Int, col: Int) -> Unit = { _, _ -> },
     onLink: (String) -> Unit = {},
+    marks: () -> TerminalMarks? = { null },
 ) {
     val sizePx = with(LocalDensity.current) { initialFontSize.toPx() }
     remember(terminalEmulator, typeface, sizePx, cells) { cells.attach(terminalEmulator, typeface, sizePx) }
+    DisposableEffect(scroll) { onDispose { scroll.detach() } }
     val tapped = { cells.at(cells.down.x, cells.down.y, scroll.back)?.let { (row, col) -> onTap(row, col) }; Unit }
     TerminalWithAccessibility(
         terminalEmulator = terminalEmulator,
         // termlib does not say where a tap was: note every finger that comes down, without taking it.
-        modifier = modifier.pointerInput(cells) {
+        modifier = modifier.terminalMarks(cells, scroll, marks).pointerInput(cells) {
             awaitPointerEventScope {
                 while (true) awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.changedToDownIgnoreConsumed() }?.let { cells.down = it.position }
             }
