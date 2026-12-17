@@ -18,13 +18,14 @@ data class HostProbe(
     companion object {
         /**
          * The agent CLIs the probe looks for, in the order the New session tiles show them: the ones Herdr integrates first, then the
-         * other well-known coding agents (each found on the machine's PATH only; nothing is started or installed).
+         * other well-known coding agents (each found on the machine's PATH only; nothing is started or installed). Every command
+         * Herdr's own program list can start is here (`Programs.runCommands`), so nothing Herdr offers is missing.
          */
         val KNOWN = listOf(
             "claude", "codex", "pi", "hermes", "opencode", "gemini",
-            "agy", "copilot", "cursor-agent", "aider", "goose", "amp", "droid", "cline", "qwen", "kimi", "crush", "kilo", "kilocode",
+            "agy", "copilot", "cursor-agent", "agent", "aider", "goose", "amp", "droid", "cline", "qwen", "kimi", "crush", "kilo", "kilocode",
             "grok", "vibe", "auggie", "omp", "openhands", "cn", "kiro-cli",
-            "devin", "qodercli", "mastracode", "letta", "maki", "muse",
+            "devin", "qodercli", "mastracode", "letta", "maki", "muse", "pig", "dsh-tui",
         )
 
         /**

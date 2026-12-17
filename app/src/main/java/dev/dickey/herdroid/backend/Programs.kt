@@ -166,6 +166,9 @@ object Programs {
         return if (e.run.firstOrNull() == AgentProgram.normalise(command)) e.run.drop(1) else emptyList()
     }
 
+    /** The commands Herdr starts an agent with (the first word of each `run`): what the New session probe looks for. */
+    fun runCommands(): List<String> = ENTRIES.mapNotNull { it.run.firstOrNull() }
+
     /** Every name Herdr lists for an agent that has a launch command ("agent" and "cursor-agent" for Cursor). */
     fun agentNames(): Set<String> = buildSet { for (e in ENTRIES) if (e.run.isNotEmpty()) { add(e.key); addAll(e.match) } }.map { it.lowercase() }.toSet()
 

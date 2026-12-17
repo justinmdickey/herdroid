@@ -19,6 +19,13 @@ class ProgramsTest {
         assertEquals(emptyList<String>(), Programs.launchArgs("nothing"))
     }
 
+    @Test fun `run commands are the first word of each Herdr launch command`() {
+        val run = Programs.runCommands()
+        assertTrue("pig" in run); assertTrue("dsh-tui" in run); assertTrue("agent" in run)
+        // The command, not the flags after it, and only entries Herdr can start (mastracode has no run command).
+        assertTrue("--no-daemon" !in run); assertTrue("mastracode" !in run); assertTrue("muse" !in run)
+    }
+
     @Test fun `Cursor also runs as agent`() {
         assertEquals(AgentProgram.Cursor, AgentProgram.fromName("agent"))
         assertEquals(AgentProgram.Cursor, AgentProgram.fromName("cursor-agent"))
