@@ -222,6 +222,52 @@ class ConnectionManagerTest {
         assertEquals(3, attempts)
     }
 
+    /** Connects first; every later attempt is refused while [refuse] is true. */
+    private class Flaky(val agents: List<Agent>) { var attempts = 0; var refuse = false
+        fun next(): HerdrBackend { attempts++; return if (refuse) throw AuthFailed("Sign-in refused") else ScriptedBackend("m1", agents, null) } }
+
+    @Test fun `a sign-in dropped right after a reconnect is retried on a machine that worked`() = runTest {
+        val f = Flaky(listOf(agent))
+        val cm = ConnectionManager(backgroundScope, store(), { f.next() }, clock = { testScheduler.currentTime })
+        cm.start(); runCurrent()
+        f.refuse = true
+        cm.reconnect("m1"); runCurrent()
+        assertEquals(LinkState.Reconnecting, cm.status.value["m1"]!!.state)
+        f.refuse = false
+        advanceTimeBy(1_001); runCurrent()
+        assertEquals(LinkState.Connected, cm.status.value["m1"]!!.state)
+        assertEquals(3, f.attempts)
+    }
+
+    @Test fun `a key that stopped working is refused after two retries, also across reconnects, and then at once`() = runTest {
+        val f = Flaky(listOf(agent))
+        val cm = ConnectionManager(backgroundScope, store(), { f.next() }, clock = { testScheduler.currentTime })
+        cm.start(); runCurrent()
+        f.refuse = true
+        repeat(3) { cm.reconnect("m1"); runCurrent() }
+        assertEquals(LinkState.AuthFailed, cm.status.value["m1"]!!.state)
+        assertEquals(4, f.attempts)
+        advanceTimeBy(121_000); cm.retryAuthFailed(); runCurrent(); advanceTimeBy(60_000); runCurrent()
+        assertEquals(LinkState.AuthFailed, cm.status.value["m1"]!!.state)
+        assertEquals("one try per return to the app, not three (fail2ban)", 5, f.attempts)
+    }
+
+    @Test fun `a machine whose address, user or key was edited is refused at once, a renamed one is not`() = runTest {
+        val edits = mapOf<String, (Machine) -> Machine>(
+            "host" to { it.copy(host = "other") }, "port" to { it.copy(port = 2222) }, "user" to { it.copy(username = "root") },
+            "key" to { it.copy(auth = dev.dickey.herdroid.data.AuthMode.ImportedKey, sealedKey = "enc:k") }, "name" to { it.copy(name = "New name") },
+        )
+        for ((what, edit) in edits) {
+            val st = store(); val f = Flaky(listOf(agent))
+            val cm = ConnectionManager(backgroundScope, st, { f.next() }, clock = { testScheduler.currentTime })
+            cm.start(); runCurrent()
+            f.refuse = true
+            st.save(edit(machine)); runCurrent()
+            assertEquals(what, if (what == "name") LinkState.Reconnecting else LinkState.AuthFailed, cm.status.value["m1"]!!.state)
+            cm.stop()
+        }
+    }
+
     @Test fun `removing a machine stops its loop and clears its status`() = runTest {
         val st = store()
         val cm = ConnectionManager(backgroundScope, st, { ScriptedBackend("m1", listOf(agent), null) })

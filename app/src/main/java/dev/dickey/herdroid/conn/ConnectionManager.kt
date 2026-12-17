@@ -21,7 +21,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -159,6 +161,11 @@ class ConnectionManager(
     /** When each machine's last attempt ended (failed): a nudge never starts a new login within [NUDGE_GAP_MS] of that. */
     private val lastEnd = HashMap<String, Long>()
     private val lastAuthRetry = HashMap<String, Long>()
+
+    /** A machine that has been up with the sign-in [key] (see [BackendFactory.signInKey]), and how often it was refused in a row since. */
+    private class SignedIn(val key: String?) { @Volatile var refusals = 0 }
+    /** Kept across [reconnect], so a sign-in the network dropped is not taken for a wrong key; forgotten once the machine is shown as refused. */
+    private val signedIn = java.util.concurrent.ConcurrentHashMap<String, SignedIn>()
     private fun kickChannel(id: String) = synchronized(kicks) { kicks.getOrPut(id) { kotlinx.coroutines.channels.Channel(kotlinx.coroutines.channels.Channel.CONFLATED) } }
 
     /**
@@ -229,7 +236,7 @@ class ConnectionManager(
     @Synchronized
     private fun sync(list: List<Machine>) {
         val ids = list.map { it.id }.toSet()
-        for ((id, entry) in jobs.toMap()) if (id !in ids) { entry.second.cancel(); jobs.remove(id); live.remove(id); _status.update { it - id }; stats.forget(id) }
+        for ((id, entry) in jobs.toMap()) if (id !in ids) { entry.second.cancel(); jobs.remove(id); live.remove(id); signedIn.remove(id); _status.update { it - id }; stats.forget(id) }
         for (m in list) {
             val old = jobs[m.id]
             if (old != null && old.first == m) continue
@@ -272,17 +279,24 @@ class ConnectionManager(
         s.copy(agents = now + kept, synced = true)
     }
 
+    /**
+     * Runs [block]; a failure in a loop that was cancelled meanwhile counts as the cancellation. A link that is torn down often ends with
+     * "connection closed", and the old loop would write that over the status of the loop that replaced it.
+     */
+    private suspend fun <T> unlessCancelled(block: suspend () -> T): T =
+        try { block() } catch (e: Exception) { currentCoroutineContext().ensureActive(); throw e }
+
     private suspend fun loop(m: Machine) {
         var attempt = 0
-        var authRefusals = 0   // consecutive refusals since the last time this machine was up
-        var everUp = false
         val kick = kickChannel(m.id)
         while (true) {
             var upAt: Long? = null
             set(m.id) { it.copy(state = if (it.agents.isEmpty() && attempt == 0) LinkState.Connecting else LinkState.Reconnecting, detail = "", synced = false) }
             var backend: HerdrBackend? = null
+            var key: String? = null
             try {
-                val b = factory.create(m)
+                key = unlessCancelled { factory.signInKey(m) }
+                val b = unlessCancelled { factory.create(m) }
                 backend = b
                 val feeder = scope.launch(start = CoroutineStart.UNDISPATCHED) {
                     // An empty list before the first snapshot means "not known yet": keep the last agents rather than blank the inbox.
@@ -293,9 +307,9 @@ class ConnectionManager(
                     launch(start = CoroutineStart.UNDISPATCHED) { b.latencyMs.collect { l -> set(m.id) { it.copy(latencyMs = l) } } }
                     // Actions (notification buttons, screens) may only use the backend once it holds a snapshot: before that its rows are stale.
                     launch(start = CoroutineStart.UNDISPATCHED) { combine(b.serverInfo, b.ready) { i, r -> i != null && r }.collect { ok -> if (ok) synchronized(live) { live[m.id] = b } } }
-                    launch(start = CoroutineStart.UNDISPATCHED) { b.serverInfo.collect { i -> if (i != null) { if (upAt == null) { upAt = clock(); stats.connected(m.id) }; set(m.id) { it.copy(state = LinkState.Connected, version = i.version, logoutFix = i.logoutFix, kind = b.kind, detail = "") } } } }
+                    launch(start = CoroutineStart.UNDISPATCHED) { b.serverInfo.collect { i -> if (i != null) { if (upAt == null) { upAt = clock(); signedIn[m.id] = SignedIn(key); stats.connected(m.id) }; set(m.id) { it.copy(state = LinkState.Connected, version = i.version, logoutFix = i.logoutFix, kind = b.kind, detail = "") } } } }
                 }
-                try { b.run() } finally { feeder.cancel(); if (upAt != null) { everUp = true; authRefusals = 0 } }
+                try { unlessCancelled { b.run() } } finally { feeder.cancel() }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: HostKeyUnknown) {
@@ -304,8 +318,10 @@ class ConnectionManager(
                 set(m.id) { it.copy(state = LinkState.KeyChanged, fingerprint = e.fingerprint, offeredHostKey = e.hostKey, detail = "") }; return
             } catch (e: AuthFailed) {
                 // A key that worked before is not "refused" because the network flapped mid-handshake: retry twice with backoff before
-                // showing Sign-in refused. A machine that never signed in (wrong key) stops at once, as before.
-                if (!everUp || ++authRefusals > AUTH_FLAP_RETRIES) {
+                // showing Sign-in refused. A machine that never signed in with this address, user and key stops at once.
+                val before = signedIn[m.id]?.takeIf { key == null || it.key == key }   // null: the saved key could not be read just now
+                if (before == null || ++before.refusals > AUTH_FLAP_RETRIES) {
+                    signedIn.remove(m.id)   // the next tries (one per return to the app) stop at once too
                     set(m.id) { it.copy(state = LinkState.AuthFailed, detail = e.message.orEmpty()) }; return
                 }
                 stats.dropped(m.id, "sign-in dropped")
