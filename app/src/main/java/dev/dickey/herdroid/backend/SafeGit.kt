@@ -14,6 +14,8 @@ import dev.dickey.herdroid.ssh.ShellQuote
  * - submodules have a config of their own, and git would run `git status` inside them: their work trees are not looked into.
  * - a partial clone fetches missing objects (ssh, remote helpers): no transport is allowed.
  *
+ * A program named `git` or `head` in the repository does not run either: [SafePath].
+ *
  * The long calls go through `g`, a git that ends by itself: closing the SSH channel does not end a program that is not writing.
  *
  * The scripts are constant; folder and file names are separate quoted arguments. Nothing is written to stderr.
@@ -37,7 +39,7 @@ internal object SafeGit {
      * When there is nothing to read it prints one word of [STOPS], a NUL, and ends.
      */
     private fun prelude(args: Int, seconds: Int): String = buildString {
-        append("exec 2>/dev/null; export LC_ALL=C GIT_OPTIONAL_LOCKS=0 GIT_NO_LAZY_FETCH=1 GIT_ALLOW_PROTOCOL=none GIT_TERMINAL_PROMPT=0; ")
+        append("exec 2>/dev/null; ${SafePath.SET}export LC_ALL=C GIT_OPTIONAL_LOCKS=0 GIT_NO_LAZY_FETCH=1 GIT_ALLOW_PROTOCOL=none GIT_TERMINAL_PROMPT=0; ")
         for (i in 1..args) append("a$i=\$$i; ")
         append("stop() { printf '%s\\000' \"\$1\"; exit 0; }; ")
         append("[ \"\$a1\" != - ] || a1=./-; cd -P -- \"\$a1\" >/dev/null || stop no-folder; ")

@@ -33,6 +33,7 @@ sealed interface FilesResult {
  *   ever and a device may do something. Somebody who swaps the file between the check and the read can make it read another one; that takes
  *   write access to the folder at that moment. A pipe put there that way is ended by the time limit.
  * - **It ends by itself** after [SECONDS], with `timeout` or without it (macOS, old BusyBox): closing the SSH channel does not end a program.
+ * - **It starts only the machine's own programs**, never one that lies in the folder ([SafePath]).
  *
  * The script is constant; folder and path are separate quoted arguments. Nothing is written, and nothing goes to stderr.
  */
@@ -81,7 +82,7 @@ object FilesProbe {
         "if [ -e \"\$n\" ]; then inside; stop special; fi; [ \$i -eq 0 ] || stop broken; stop gone"
 
     /** Runs its first argument as a script with the other ones, and ends it after a time. */
-    private fun limited(seconds: Int): String = "exec 2>/dev/null; b=\$1; shift; " +
+    private fun limited(seconds: Int): String = "exec 2>/dev/null; ${SafePath.SET}b=\$1; shift; " +
         "if timeout 5 true; then timeout $seconds sh -c \"\$b\" sh \"\$@\"; exit 0; fi; " +
         "sh -c \"\$b\" sh \"\$@\" & p=\$!; ( trap 'kill \$s; exit' TERM; sleep $seconds & s=\$!; wait \$s; kill \$p ) >/dev/null 2>&1 & w=\$!; wait \$p; kill \$w; exit 0"
 

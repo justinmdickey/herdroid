@@ -86,6 +86,24 @@ class FilesTest {
         assertEquals(listOf("a"), entries().map { it.name })
     }
 
+    @Test fun `a program in the folder never runs, whatever is in PATH`() {
+        write("a", "text"); write("sub/b", "1"); link(File(root, "l"), "a")
+        for (d in listOf("", "bin/", "sub/", "sub/bin/")) for (t in listOf("sh", "timeout", "true", "stat", "readlink", "head", "wc", "find", "tr", "sleep"))
+            write("$d$t", "#!/bin/sh\necho >>'${box.path}/RAN'\n").setExecutable(true)
+        val ways = listOf("", "a", "l", "sub", "sub/b")
+        val good = ways.map(::open)
+        for (path in listOf(".:/usr/bin:/bin", ":/usr/bin:/bin", "bin:./bin:/usr/bin:/bin", "/usr/bin::/bin:", "..:.::bin:/usr/bin:.:/bin")) for (s in shells) {
+            assertEquals(path, good, ways.map { FilesProbe.parse(exec(s, FilesProbe.command(root.path, it), path)) })
+            assertFalse("$path in ${s.name}", File(box, "RAN").exists())
+        }
+    }
+
+    @Test fun `the rest of PATH keeps its order and its strange names`() {
+        val set = SafePath.SET + "printf %s \"\$PATH\""
+        for ((from, to) in listOf("/b:.:/a b/*:/c" to "/b:/a b/*:/c", "/a" to "/a", "a:/a:/a:" to "/a:/a", ".::b" to "/usr/local/bin:/usr/bin:/bin", "" to "/usr/local/bin:/usr/bin:/bin"))
+            for (s in shells) assertEquals(to, String(exec(s, "PATH='$from'; $set")))
+    }
+
     @Test fun `500 entries at most, and it says so`() {
         repeat(3) { File(root, "dir$it").mkdirs() }
         repeat(497) { write("f%03d".format(it), "x".repeat(it % 7)) }
