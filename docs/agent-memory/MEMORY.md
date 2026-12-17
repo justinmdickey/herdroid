@@ -6,4 +6,3 @@
 - [Close shipped issues](close-shipped-issues.md) — always close done and released issues
 - [Approve subagent prompts](approve-subagent-prompts.md) — decide my own subagents' prompts after reading them
 - [Process and models](process-and-models.md) — look back after each release, max 3 building agents, right-sized models, Fable for risky reviews
-- [Paused at 0.30.0](paused-at-0-30.md) — merged and pushed, not tagged; docs/TAKEOVER.md says how to finish

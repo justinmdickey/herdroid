@@ -4,21 +4,8 @@ You are the agent that takes over running Herdroid. The work moved from a laptop
 
 ## 1. Where things stand
 
-- **0.29.0 is released.** `main` holds **0.30.0**: all its code and notes are merged and pushed, it is **not tagged**. At commit `5170594` the full build passed: every test, the screenshots, and the minified release. Commits after that only add scripts and docs.
-- 0.30.0 is the Changes screen (#10), tappable links (#15), steadier connections (#59) and a release class check in CI. Fable reviewed the first two and found 11 problems; all are fixed, each with a test.
-- No agents, branches or worktrees are left over. Nothing is stashed.
-
-**First job: ship 0.30.0.**
-
-1. CI on `main` is green. It has the new step "check-release-dex" for the first time: look at it.
-2. Full build here, then the release gate (section 4). Already checked on the minified build at `5170594`, over real SSH: it installs and launches without a crash, approve from Spaces, alert buttons, and Changes from an agent (list, a diff, Back to the list and the agent). Nobody has checked yet:
-   - **Changes**: pull to refresh, and opening it from a space.
-   - **Links in the live terminal**: a tap opens the right address at more than one text size, scrolled up, and on a wrapped line. Scrolling, selecting and typing still work. Plain http, a label that lies and a partly hidden link ask first. `t1` jumps to that agent.
-   - **Links in Chat and the screen text**, with the demo machine.
-   - **Connections**: network off and on; a machine that is down; a refused sign-in that works by itself about 2 minutes after the key is installed.
-3. Tag `v0.30.0` with the RELEASE_NOTES section as its message and watch `release.yml` (`release` skill). Today the notes have an `## 0.30.0` section in both files already.
-4. Close #10 and #15. Close #59 too: what is left of it, herdr-core over one channel, was looked at and is not worth it (section 6 says why).
-5. Tell the owner in three lines.
+- **0.30.0 is released** (2026-12-17), gated on the minified build over real SSH. `main` has nothing unreleased but docs.
+- #10, #15 and #59 are shipped and can be closed, if they are still open.
 
 **Next:** search in a terminal's output (#14), then the file browser (#11, reuse `backend/SafeGit.kt` ideas: quoting, limits, an honest "cut" notice). Then pick from the issues by value.
 
@@ -104,10 +91,11 @@ hc read x                      # its screen; hc get x for its status; hc keys x 
 
 - **Approval card:** `$S` is shown unexpanded in "writes"; a long reason on a small screen; commands over 200 screen lines; "Working 41m" can show an old time right after a start.
 - **Changes:** the numbers beside the link leave out new files, the list counts them; files ignored by a `.gitignore` that ignores itself are not counted as hidden; a touched Git LFS file can show as changed; edits inside a submodule are not shown; not tried on macOS or with git older than 2.15; no Changes link in the live terminal.
-- **Links:** the screen text does not know which lines wrap, so a link that fills its line asks first; termlib drops labelled links over two rows; plain addresses in the live terminal are not underlined.
+- **Links:** the screen text does not know which lines wrap, so a link that fills its line asks first; termlib drops labelled links over two rows; plain addresses in the live terminal are not underlined. What was on the screen before the live terminal opened (or before its text size changed) comes back from herdr-core without labelled links and without marks for wrapped lines: such a label opens the address it shows, and a wrapped address asks first and is cut at the end of its row.
 - **Connections, herdr-core over one channel:** the three channels already share one login, so it would save two handshakes per connect. It needs framed reads and writes, a fallback for older servers, and it is not known whether a framed link takes requests after `events.subscribe`.
+- **Connections, network back:** `nudge()` skips a machine whose last try failed less than 10 s ago, and nothing asks again after that, so it can wait out the whole 30 to 39 s. Seen once in three drops; the others took 2 and 5 s. Same in 0.29.0.
 - **Not checked on a real phone:** pasting an image in Chat, real speech, retry timing while the phone sleeps.
 - **#50:** only the status strip above the reply box is left. The Changes link beside the status covers part of it.
 - Two builds at once was never measured. On a bigger machine it may be worth trying.
 
-When 0.30.0 is out, bring section 1 up to date or delete it: an old status is worse than none.
+Keep section 1 up to date or delete it: an old status is worse than none.
