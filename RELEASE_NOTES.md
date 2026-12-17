@@ -1,5 +1,10 @@
 # Release notes
 
+## Unreleased
+
+- Agents that report no status now alert you too when they wait for you.
+- No more alerts for the session you are looking at.
+
 ## 0.27.0
 
 - Chat shows Claude's automatic notes as a small grey line, not as your messages.

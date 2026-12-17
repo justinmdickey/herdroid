@@ -21,6 +21,9 @@ object AlertText {
     /** Approve and Deny only make sense for a permission prompt; a question or a sign-in is answered with Reply. */
     fun canApprove(row: AgentRow): Boolean = row.agent.kind == BlockedKind.Permission
 
+    /** A prompt read off the screen takes no typed reply from here: the app cannot be sure what the text would answer. */
+    fun canReply(row: AgentRow): Boolean = !row.agent.inferred
+
     /** What a locked phone shows when "Show details on lock screen" is off: no name, machine, question or output. */
     const val PUBLIC_NEEDS_YOU = "An agent needs you"
     const val PUBLIC_DONE = "An agent finished"

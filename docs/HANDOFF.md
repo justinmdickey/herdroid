@@ -19,10 +19,10 @@ Source root: `app/src/main/java/dev/dickey/herdroid/`. Tests mirror it under `ap
 | `backend/tui/` | Herdr TUI backend: JSON lines over the TUI's Unix socket (reached with `herdr` on the SSH side). `TuiBackend`, `TuiAttach` (runs `herdr agent attach` on an SSH pty). |
 | `backend/detect/` | Evaluator for Herdr's agent-detection manifests (TOML, bundled unchanged in `app/src/main/resources/agent-detection/`). See `docs/HARNESSES.md`. |
 | `backend/chat/` | Chat view: transcript locator (read-only shell commands that find a session file or database on the machine), one parser per program (Claude, Codex, Pi, Hermes, Qwen, Gemini, Kimi, Aider, Crush, goose), `ChatReducer`. |
-| `conn/` | `ConnectionManager` (one per machine; owns reconnecting, backoff, probe on foreground), `BackendDetector` (core vs TUI vs both), `SshBackendFactory`, `ServerScan`. |
+| `conn/` | `ConnectionManager` (one per machine; owns reconnecting, backoff, probe on foreground; its `rows` are the one list everything follows), `StatusReader` (the status of agents that report none, see `docs/HARNESSES.md`), `BackendDetector` (core vs TUI vs both), `SshBackendFactory`, `ServerScan`. |
 | `ssh/` | JSch transport, identity (Ed25519 key in an Android Keystore-encrypted file), host-key trust, `ShellQuote`, `SshApi`. |
 | `data/` | Machines, drafts, settings, recents, `SecretCipher` (Keystore AES-GCM), per-session view choice. |
-| `notify/` | Foreground `WatchService`, `AlertEngine`/`AlertTracker`, notifier with Approve/Deny/Reply actions, roll-up summary. |
+| `notify/` | Foreground `WatchService`, `AlertEngine`/`AlertTracker`, `OpenSession` (the session on screen makes no alerts), notifier with Approve/Deny/Reply actions, roll-up summary. |
 | `ui/` | One folder per screen area: `spaces`, `agents`, `agent` (Chat/Screen), `terminal`, `newsession`, `machines`, `settings`, `shell` (root, session pager), `components`, `theme`, `logo`. |
 | `widget/`, `update/`, `voice/`, `demo/`, `attach/` | Glance widget, updater (GitHub release API, PackageInstaller, release notes), dictation, demo backend, photo/file attach. |
 | `org/connectbot/terminal/` | Vendored ConnectBot termlib glue (Apache-2.0; libvterm MIT). Its JNI finds Kotlin members by name, so it is kept whole in R8. |
@@ -61,7 +61,7 @@ One SSH session per machine carries the events/RPC channel. The live terminal op
   - The TUI has no spaces: everything there is "No space".
 - **Templates** (`hc run <template> "<task>"`): the New session screen starts shells, commands and installed agent CLIs; it probes the machine (`HostProbe`) for about 30 known agent CLIs, home folder and the login shell's PATH.
 - **Programs and resume**: `Programs.kt`, `Resume.kt`, `AgentProgram.kt` hold recognition (looking through node/bun/python/uv/sudo/env launchers) and per-program resume flags (Herdr's own table).
-- **Status for terminals that report none** comes from Herdr's detection manifests, then the terminal title, then our own patterns (`docs/HARNESSES.md`). A server-reported status is never overridden.
+- **Status for terminals that report none** comes from Herdr's detection manifests, then the terminal title, then our own patterns, worked out by `conn/StatusReader` and marked `Agent.inferred` (`docs/HARNESSES.md`). A server-reported status is never overridden.
 
 ## 4. Build and test locally
 
