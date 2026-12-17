@@ -42,7 +42,12 @@ data class SettingsUi(
     val update: UpdateState,
     val terminalImages: Boolean = true,
     val chatView: Boolean = true,
+    /** The saved machines (no demo) and whether each one alerts. */
+    val alertMachines: List<MachineAlerts> = emptyList(),
 )
+
+/** One machine's alert switch. */
+data class MachineAlerts(val id: String, val name: String, val on: Boolean)
 
 class SettingsCallbacks(
     val onShowAll: (Boolean) -> Unit = {},
@@ -52,6 +57,9 @@ class SettingsCallbacks(
     val onTerminalViewOnly: (Boolean) -> Unit = {},
     val onTerminalImages: (Boolean) -> Unit = {},
     val onChatView: (Boolean) -> Unit = {},
+    val onMachineAlerts: (String, Boolean) -> Unit = { _, _ -> },
+    val onAlertSound: () -> Unit = {},
+    val onTestAlert: () -> Unit = {},
     val onBattery: () -> Unit = {},
     val onTheme: (ThemeMode) -> Unit = {},
     val onAccent: (Int) -> Unit = {},
@@ -87,13 +95,16 @@ fun SettingsRoute(onShowKey: () -> Unit, onDiagnostics: () -> Unit = {}, onSubPa
     val images by c.settings.terminalImages.collectAsState(initial = true)
     val chat by c.settings.chatView.collectAsState(initial = true)
     val askNotifications = rememberNotificationAsker(context)
+    val sendTest = rememberNotificationAsker(context) { may -> if (may) c.notifier.test() else android.widget.Toast.makeText(context, "Notifications are off for Herdroid", android.widget.Toast.LENGTH_SHORT).show() }
+    val machines by c.connections.machines.collectAsState()
+    val off by c.settings.alertsOffMachines.collectAsState(initial = emptySet())
     when (page) {
         Page.Licences -> LicencesScreen { page = Page.Root }
         Page.WhatsNew -> WhatsNewRoute(BuildConfig.VERSION_NAME, incomingNote(update)) { page = Page.Root }
         Page.Voice -> VoiceSettingsRoute { page = Page.Root }
         Page.Fonts -> dev.dickey.herdroid.ui.terminal.font.TerminalFontScreen { page = Page.Root }
         Page.Root -> SettingsContent(
-            SettingsUi(showAll, alerts, alertsDone, alertsDetails, viewOnly, ThemeState.mode, BuildConfig.VERSION_NAME, update, images, chatView = chat),
+            SettingsUi(showAll, alerts, alertsDone, alertsDetails, viewOnly, ThemeState.mode, BuildConfig.VERSION_NAME, update, images, chatView = chat, alertMachines = machines.filter { !it.demo }.map { MachineAlerts(it.id, it.name, it.id !in off) }),
             SettingsCallbacks(
                 onShowAll = { v -> scope.launch { c.settings.setShowAll(v) } },
                 onAlerts = { v -> scope.launch { c.settings.setAlerts(v) }; if (v) askNotifications() },
@@ -102,6 +113,12 @@ fun SettingsRoute(onShowKey: () -> Unit, onDiagnostics: () -> Unit = {}, onSubPa
                 onTerminalViewOnly = { v -> scope.launch { c.settings.setTerminalViewOnly(v) } },
                 onTerminalImages = { v -> scope.launch { c.settings.setTerminalImages(v) } },
                 onChatView = { v -> scope.launch { c.settings.setChatView(v) } },
+                onMachineAlerts = { id, v -> scope.launch { c.settings.setMachineAlerts(id, v) } },
+                onAlertSound = {
+                    dev.dickey.herdroid.notify.AlertIds.channels(context)   // Android has no page for a channel that was never made
+                    runCatching { context.startActivity(dev.dickey.herdroid.notify.AlertIds.soundSettings(context)) }
+                },
+                onTestAlert = sendTest,
                 onBattery = { runCatching { context.startActivity(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } },
                 onTheme = { m -> scope.launch { c.settings.saveTheme(m) } },
                 onAccent = { a -> scope.launch { c.settings.saveAccent(a) } },
@@ -134,14 +151,7 @@ fun SettingsContent(ui: SettingsUi, cb: SettingsCallbacks) {
                 OpenRow("Terminal font", onClick = cb.onFonts)
                 ToggleRow("Show images", ui.terminalImages, second = "Pictures a program draws, such as Claude Code. Images from before you opened the terminal do not show.", onChange = cb.onTerminalImages)
             }
-            SettingsSection("Alerts") {
-                ToggleRow("Alerts", ui.alerts, second = "Notifies you when an agent is blocked.", onChange = cb.onAlerts)
-                if (ui.alerts) {
-                    ToggleRow("Also when done", ui.alertsDone, onChange = cb.onAlertsDone)
-                    ToggleRow("Show details on lock screen", ui.alertsDetails, second = "Off: a locked phone only says an agent needs you.", onChange = cb.onAlertsDetails)
-                    OpenRow("Battery", onClick = cb.onBattery)
-                }
-            }
+            AlertSections(ui, cb)
             SettingsSection("Access") {
                 OpenRow("SSH key", onClick = cb.onKey)
             }
@@ -166,6 +176,24 @@ fun SettingsContent(ui: SettingsUi, cb: SettingsCallbacks) {
     }
     if (pickingOpen) PickerDialog("Open terminals as", listOf(false, true), ui.terminalViewOnly, { if (it) "View only" else "Take control" }, cb.onTerminalViewOnly, { pickingOpen = false })
     if (pickingTheme) PickerDialog("Theme", ThemeMode.entries, ui.theme, { it.label }, cb.onTheme, { pickingTheme = false })
+}
+
+/** The Alerts card, and under it a switch per machine. With one machine the Alerts switch says it all, unless that one is off. */
+@Composable
+internal fun AlertSections(ui: SettingsUi, cb: SettingsCallbacks) {
+    SettingsSection("Alerts") {
+        ToggleRow("Alerts", ui.alerts, second = "Notifies you when an agent is blocked.", onChange = cb.onAlerts)
+        if (ui.alerts) {
+            ToggleRow("Also when done", ui.alertsDone, onChange = cb.onAlertsDone)
+            ToggleRow("Show details on lock screen", ui.alertsDetails, second = "Off: a locked phone only says an agent needs you.", onChange = cb.onAlertsDetails)
+            OpenRow("Sound and vibration", onClick = cb.onAlertSound)
+            OpenRow("Battery", onClick = cb.onBattery)
+            ActionRow("Send test alert", onClick = cb.onTestAlert)
+        }
+    }
+    if (ui.alerts && (ui.alertMachines.size > 1 || ui.alertMachines.any { !it.on })) SettingsSection("Alerts from") {
+        ui.alertMachines.forEach { m -> ToggleRow(m.name, m.on) { cb.onMachineAlerts(m.id, it) } }
+    }
 }
 
 /** The notes of an update that is waiting, from its GitHub release body; null when there is none or it has no bullets. */

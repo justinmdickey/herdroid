@@ -90,7 +90,8 @@ private enum class Tab(val label: String, val icon: ImageVector) {
 /** Flat navigation: three tabs, and pushed screens (an agent, a machine form, the SSH key) over them. */
 @Composable
 fun HerdroidRoot(container: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () -> Unit) {
-    CompositionLocalProvider(LocalContainer provides container) {
+    val mutes by container.mutes.active.collectAsState(initial = dev.dickey.herdroid.notify.Mutes.NONE)
+    CompositionLocalProvider(LocalContainer provides container, dev.dickey.herdroid.ui.components.LocalMuted provides mutes.until.keys) {
         Shell(container, deepLink, onDeepLinkHandled)
     }
 }

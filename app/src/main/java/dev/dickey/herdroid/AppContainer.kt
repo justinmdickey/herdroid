@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -79,6 +80,11 @@ class AppContainer(private val context: Context, val scope: CoroutineScope) {
     private val alertDetails by lazy { settings.alertsDetails.stateIn(scope, SharingStarted.Eagerly, false) }   // private until the saved choice is read: never leak on a cold start
     val notifier by lazy { AlertNotifier(context, ::asked) { alertDetails.value } }
 
+    val mutes by lazy { dev.dickey.herdroid.notify.MuteStore(kv) }
+
+    /** Who makes no alerts: machines switched off in Settings, and muted agents. */
+    val quiet: kotlinx.coroutines.flow.Flow<dev.dickey.herdroid.notify.Quiet> by lazy { combine(settings.alertsOffMachines, mutes.active) { off, m -> dev.dickey.herdroid.notify.Quiet(off, m) } }
+
     /** Demo machines never alert: their agents are fake. */
     private val realRows by lazy {
         combine(connections.rows, connections.machines) { rows, ms ->
@@ -86,7 +92,7 @@ class AppContainer(private val context: Context, val scope: CoroutineScope) {
             rows.filter { it.agent.machineId !in demo }
         }
     }
-    val alertEngine by lazy { AlertEngine(scope, combine(realRows, approvals.all, dev.dickey.herdroid.notify.ApprovalAlerts::nameAll), settings.alerts, settings.alertsDone, notifier, open = openSession.ref) }
+    val alertEngine by lazy { AlertEngine(scope, combine(realRows, approvals.all, dev.dickey.herdroid.notify.ApprovalAlerts::nameAll), settings.alerts, settings.alertsDone, notifier, open = openSession.ref, quiet = quiet) }
     val alertActions by lazy { AlertActions({ ref -> connections.rows.value.firstOrNull { it.ref == ref } }, { alertEngine.tracker.token(it) }, { connections.backend(it) }, { connections.answered(it) }, ::asked) }
 
     val http: OkHttpClient by lazy { OkHttpClient.Builder().build() }
@@ -112,7 +118,7 @@ class AppContainer(private val context: Context, val scope: CoroutineScope) {
     /** Asks for the foreground service again (a start refused from the background is otherwise never retried). Call when the app comes to the front. */
     fun resumeWatching() {
         scope.launch {
-            if (settings.alerts.first() && connections.machines.value.any { !it.demo }) WatchService.set(context, true)
+            if (WatchService.wanted(connections.machines.value, settings.alerts.first(), settings.alertsOffMachines.first())) WatchService.set(context, true)
         }
     }
 
@@ -138,9 +144,11 @@ class AppContainer(private val context: Context, val scope: CoroutineScope) {
         // The home-screen widget follows the same rows as the alerts.
         dev.dickey.herdroid.widget.WidgetBus.restore(context)
         scope.launch { dev.dickey.herdroid.widget.WidgetBus.follow(context, realRows) }
-        // The foreground service runs while there is a real machine and alerts are on.
+        // A mute ends with its agent.
+        scope.launch { mutes.tidy(machines.machines.map { ms -> ms.map { it.id }.toSet() }, connections.status) }
+        // The foreground service runs while there is a real machine that alerts.
         scope.launch {
-            combine(connections.machines, settings.alerts) { ms, on -> on && ms.any { !it.demo } }.distinctUntilChanged().collect { WatchService.set(context, it) }
+            combine(connections.machines, settings.alerts, settings.alertsOffMachines, WatchService::wanted).distinctUntilChanged().collect { WatchService.set(context, it) }
         }
     }
 }

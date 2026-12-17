@@ -36,9 +36,9 @@ object NotificationAccess {
         Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(PERMISSION) != PackageManager.PERMISSION_GRANTED
 }
 
-/** Returns a function that asks for the notification permission when it is missing. Does nothing when granted or not needed. */
+/** Returns a function that asks for the notification permission when it is missing. [onSettled] hears whether the app may notify, asked or not. */
 @Composable
-fun rememberNotificationAsker(context: Context): () -> Unit {
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
-    return { if (NotificationAccess.needsAsking(context)) launcher.launch(NotificationAccess.PERMISSION) }
+fun rememberNotificationAsker(context: Context, onSettled: (Boolean) -> Unit = {}): () -> Unit {
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { onSettled(it) }
+    return { if (NotificationAccess.needsAsking(context)) launcher.launch(NotificationAccess.PERMISSION) else onSettled(true) }
 }

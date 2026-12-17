@@ -57,6 +57,7 @@ import dev.dickey.herdroid.backend.AgentState
 import dev.dickey.herdroid.backend.AgentRef
 import dev.dickey.herdroid.ui.Format
 import dev.dickey.herdroid.ui.components.EmptyState
+import dev.dickey.herdroid.ui.components.MutedMark
 import dev.dickey.herdroid.ui.logo.AgentLogo
 import dev.dickey.herdroid.ui.components.ScreenHeader
 import dev.dickey.herdroid.ui.components.stateColor
@@ -317,6 +318,7 @@ fun OtherCard(row: AgentRow, lastLine: String?, onLongClick: (() -> Unit)? = nul
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(Format.displayName(a), color = TextPrimary, fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    MutedMark(row.ref)
                     if (!a.live) {
                         Spacer(Modifier.width(8.dp))
                         Text("Finished", color = TextMuted, fontSize = 12.sp, style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"), maxLines = 1, softWrap = false)
@@ -353,6 +355,7 @@ fun AgentCard(row: AgentRow, nowMs: Long, onLongClick: (() -> Unit)? = null, dep
                 // Line 1: who and when. Line 2: the state once, in words, in its colour (amber only when it needs you), then the machine.
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(Format.displayName(a), color = TextPrimary, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    MutedMark(row.ref)
                     if (a.pinned) Text("Pinned", color = AccentText, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp))
                     Text(Format.ago(nowMs, a.sinceMs), color = TextMuted, fontSize = 12.sp, style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"), maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 8.dp))
                 }

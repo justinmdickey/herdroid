@@ -50,6 +50,7 @@ import dev.dickey.herdroid.ui.agents.RowActions
 import dev.dickey.herdroid.ui.components.DiffStat
 import dev.dickey.herdroid.ui.components.EmptyState
 import dev.dickey.herdroid.ui.components.IconAction
+import dev.dickey.herdroid.ui.components.MutedMark
 import dev.dickey.herdroid.ui.components.ScreenHeader
 import dev.dickey.herdroid.ui.components.stateColor
 import dev.dickey.herdroid.ui.logo.AgentLogo
@@ -182,6 +183,7 @@ private fun AgentLine(l: SpaceLine, showMachine: Boolean, actions: RowActions?, 
             AgentLogo(a, size = 28.dp, stateDot = false)
             Spacer(Modifier.width(12.dp))
             Text(Format.displayName(a), color = TextPrimary, fontSize = 15.sp, lineHeight = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            MutedMark(l.row.ref)
             Spacer(Modifier.width(8.dp))
             Text(Format.stateLabel(a) + if (showMachine) " · " + l.row.machineName else "", color = stateColor(a.state), fontSize = 13.sp, maxLines = 1, softWrap = false)
         }

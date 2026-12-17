@@ -153,6 +153,22 @@ class AlertActionsTest {
         assertEquals(emptyList<String>(), b.calls)
     }
 
+    @Test fun `a command to look at first is not approved from an alert, but can be denied`() = runTest {
+        val sample = dev.dickey.herdroid.backend.approval.ApprovalSamples.script()
+        assertTrue(sample.lookFirst)
+        val b = object : HerdrBackend by Recording() {
+            val sent = mutableListOf<String>()
+            override suspend fun readScreen(id: String, historyLines: Int) = ScreenText(sample.screen)
+            override suspend fun sendKeys(id: String, keys: List<String>) { sent += keys }
+            override suspend fun deny(id: String) { sent += "deny" }
+        }
+        val actions = AlertActions({ blocked }, { token }, { b }, shown = { sample })
+        assertEquals(AlertOutcome.Changed, actions.perform(AlertAction.Approve, ref, token))
+        assertEquals(emptyList<String>(), b.sent)
+        assertEquals(AlertOutcome.Sent(AlertAction.Deny), actions.perform(AlertAction.Deny, ref, token))
+        assertTrue(b.sent.isNotEmpty())
+    }
+
     @Test fun `nothing is sent when the agent moved on`() = runTest {
         val b = Recording()
         // no longer blocked

@@ -86,6 +86,9 @@ object HerdroidIcons {
     val Pin = line("M9 4h6l-1 6 3 3H7l3-3zM12 13v7")
     /** A pencil: rename. */
     val Pencil = line("M4 20l1-4L16 5l3 3L8 19zM14 7l3 3")
+    /** A bell, and one crossed out: alerts of one agent. */
+    val Bell = line("M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7M10 20a2 2 0 0 0 4 0")
+    val BellOff = line("M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7M10 20a2 2 0 0 0 4 0M3 3l18 18")
     /** A circle with a dot: mark unread. */
     val Unread = line("M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 10.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z")
     val More = solid(
