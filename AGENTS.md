@@ -1,5 +1,7 @@
 # Herdroid
 
+**New machine, or taking over? Read `docs/TAKEOVER.md` first.**
+
 Native Android client for Herdr (coding-agent multiplexer). Package `dev.dickey.herdroid`. Read `README.md` for what it does, then **`docs/HANDOFF.md`** for everything else: architecture, the Herdr data model, local build and emulator checks, the release process and gate, known traps, design rules, open work. Repo skills for the recurring procedures are in `.claude/skills/` (`release`, `android-dev`, `design-system`).
 
 ## Build and test
@@ -15,7 +17,7 @@ Native Android client for Herdr (coding-agent multiplexer). Package `dev.dickey.
 - The per-machine `herdr-app` document (spaces and tabs) is written, but only through `backend/core/SpacesDoc.kt` and `CoreBackend.editDoc`: read with its version, edit the JSON that was read (every field we do not name passes through untouched, in order), `doc.set` with that version, and on a `conflict` read again and redo the edit (4 tries, then give up and say so). Never write a document that is not an object with a `spaces` array. Writes are: a terminal started into a space, and move to space (an existing one or a new one; an agent without a pane gets one). Nothing renames a space, and only a move that takes the last pane out closes one.
 - Test only against throwaway Herdr instances or containers, never real machines or sessions. No real AI keys in tests.
 - Tests with every change. Never delete or loosen a test to get green. Small commits.
-- Do not tag or push unless asked. Versions come from the tag via `-PversionName` and `-PversionCode`. A pushed tag is never moved.
+- Do not tag or push unless asked. The agent that runs the project has the owner's standing yes for both (`docs/agent-memory/release-automatically.md`); the agents it starts do not. Versions come from the tag via `-PversionName` and `-PversionCode`. A pushed tag is never moved.
 - Releases: CHANGELOG.md (detailed) and RELEASE_NOTES.md (2-5 brief bullets) both rename `## Unreleased`; the annotated tag message is the RELEASE_NOTES section; run the release gate first (minified build, throwaway key, launch on an emulator). Use the `release` skill.
 - Never touch signing, the Gradle wrapper, `applicationId`, the versionCode scheme or tool versions unless the task is about that. The signing keystore exists only in GitHub Actions secrets.
 

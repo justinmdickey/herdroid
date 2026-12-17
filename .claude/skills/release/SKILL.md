@@ -5,7 +5,7 @@ description: Cut a Herdroid release - rename Unreleased in CHANGELOG.md and RELE
 
 # Release Herdroid
 
-Full background: `docs/HANDOFF.md` sections 5 and 6. Do not push or tag unless the owner asked for a release. A pushed tag is never moved; a bad release is fixed with the next patch.
+Full background: `docs/HANDOFF.md` sections 5 and 6. Do not push or tag unless the owner asked for a release, or gave a standing yes (`docs/agent-memory/release-automatically.md`). A pushed tag is never moved; a bad release is fixed with the next patch.
 
 ## 0. Pick the version
 `git describe --tags --abbrev=0`, read `## Unreleased` in CHANGELOG.md. Features = minor, fixes only = patch. versionCode = MAJOR*10000 + MINOR*100 + PATCH (comes from the tag in CI; never edit it).
@@ -25,6 +25,7 @@ Main CI must be green for the commit you tag (check on GitHub; `gh run list --li
 - `git commit -am "Release X.Y.Z"` (keep the repo-local git identity; do not change it).
 
 ## 3. Release gate (about 3 minutes; never skip)
+After a full `scripts/docker-gradle.sh`, `scripts/gate/install.sh` does all of this up to the crash check. By hand:
 ```bash
 ./gradlew assembleRelease
 APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
@@ -47,7 +48,7 @@ scripts/emu.sh shot $T/first.png              # LOOK at it: the first screen ren
 Then drive the app a little: Spaces tab, open the demo from the empty state, open an agent, Settings. If the change touched SSH, serialization, notifications or the terminal, also connect to a throwaway Herdr test host (AGENTS.md) on the release build. Any crash: stop, fix, restart the gate.
 Use the `.apk` produced by the same commit you will tag. Delete `$T` afterwards.
 
-## 4. Tag and push (only on the owner's go)
+## 4. Tag and push (on the owner's go or standing yes)
 ```bash
 awk '/^## X.Y.Z/{f=1;next} /^## /{f=0} f' RELEASE_NOTES.md | sed '/./,$!d' > /tmp/notes.txt   # the bullets of that section; check them
 git tag -a vX.Y.Z --cleanup=verbatim -F /tmp/notes.txt

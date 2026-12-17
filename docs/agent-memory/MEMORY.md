@@ -1,0 +1,9 @@
+- [Full autonomy](full-autonomy.md) — the owner sets features and goals, I do everything else without asking; the safety limits still hold
+- [Short replies](short-replies.md) — extremely brief, plain English, status in three lines at most
+- [Chat is the inbox](chat-is-the-inbox.md) — bugs and requests arrive in the chat: log an issue, hand it out, say when it ships
+- [Herdr subagents](herdr-subagents.md) — STANDING RULE: all actual work goes to agents started with `hc run`; the main session plans, reviews, merges
+- [Release automatically](release-automatically.md) — push and tag each sensible batch without asking; gate, CI and data scan always
+- [Close shipped issues](close-shipped-issues.md) — always close done and released issues
+- [Approve subagent prompts](approve-subagent-prompts.md) — decide my own subagents' prompts after reading them
+- [Process and models](process-and-models.md) — look back after each release, max 3 building agents, right-sized models, Fable for risky reviews
+- [Paused at 0.30.0](paused-at-0-30.md) — merged and pushed, not tagged; docs/TAKEOVER.md says how to finish

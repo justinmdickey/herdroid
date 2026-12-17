@@ -165,12 +165,12 @@ CI flakes: a failed plugin or dependency download in CI (Maven Central answering
 Before every tag:
 
 1. `./gradlew assembleRelease` (minified).
-2. `scripts/check-release-dex.sh app/build/outputs/apk/release app/build/outputs/mapping/release/seeds.txt <classes>`: lists classes that are only ever created by name. At minimum the three manifest components (`dev/dickey/herdroid/update/UpdateInstallReceiver`, `notify/AlertReceiver`, `notify/WatchService`), `androidx/work/impl/WorkDatabase_Impl` and `dev/dickey/herdroid/widget/HerdroidWidgetReceiver`. Note: as of this writing `check-release-dex.sh` is **not wired into CI**; it is a manual step (wiring it into `ci.yml` after `assembleRelease` is an open follow-up).
+2. `scripts/check-release-dex.sh app/build/outputs/apk/release app/build/outputs/mapping/release/seeds.txt <classes>`: lists classes that are only ever created by name. At minimum the three manifest components (`dev/dickey/herdroid/update/UpdateInstallReceiver`, `notify/AlertReceiver`, `notify/WatchService`), `androidx/work/impl/WorkDatabase_Impl` and `dev/dickey/herdroid/widget/HerdroidWidgetReceiver`. CI runs the same check after `assembleRelease`.
 3. Sign that APK with a **throwaway** key (never the release key): `keytool -genkeypair -keystore /tmp/throwaway.jks -alias t -keyalg RSA -validity 30 -storepass <any> -keypass <any> -dname CN=throwaway`, `zipalign -f 4 in.apk aligned.apk`, then `apksigner sign --ks /tmp/throwaway.jks --out signed.apk aligned.apk` (build-tools 37.0.0).
 4. Install on the emulator as `dev.dickey.herdroid` (the release applicationId has no `.debug` suffix; uninstall any other signature first), launch it, `adb logcat -b crash -d` and `adb logcat -d | grep -E "FATAL|E AndroidRuntime"` must be empty (plain `AndroidRuntime` lines at level D or I come from the launch tool), and the first screen must render. Walk the Spaces tab, open the demo, open Settings.
 5. If the change touched SSH, serialization, notifications or the terminal, also exercise that on the release build against a throwaway Herdr test host (section 4).
 
-It takes about 3 minutes. If an agent has uncommitted edits in the main checkout, build the hotfix in a separate `git worktree`.
+`scripts/gate/install.sh` does steps 2 to 4 up to the crash check, `scripts/gate/host.sh` gives a test host with agents that ask (docs/TAKEOVER.md section 4). It takes about 3 minutes. If an agent has uncommitted edits in the main checkout, build the hotfix in a separate `git worktree`.
 
 The repo skill `.claude/skills/release/SKILL.md` has the same procedure as a checklist.
 
@@ -215,7 +215,7 @@ The repo skill `.claude/skills/release/SKILL.md` has the same procedure as a che
 
 The live list is the GitHub issues (`parity` label) plus `docs/BACKLOG.md` (a research write-up from 2026-12-15; its checkboxes lag the shipped work, so verify an item against the code and CHANGELOG before starting it).
 
-Unverified or open as of 0.26.1:
+Unverified or open (see also docs/TAKEOVER.md section 6):
 
 - **Move to space** and the `herdr-app` document writes are tested only against the document model and herdr-core, never against a real Herdr desktop app. Test against a throwaway desktop if one is available, otherwise ask the owner to try it and report.
 - **Non-Claude chat parsers** (Codex, Pi, Hermes, Qwen, Gemini, Kimi, Aider, Crush, goose) were written from public source, not real sessions. Settings, Diagnostics marks them "verified from source, no real capture". Fix them when real sessions disagree; capture a real session (scrubbed) as a fixture when you can.
@@ -229,7 +229,7 @@ Unverified or open as of 0.26.1:
 - Compile after every change; fix the first error only; three failures on one error means stop and rethink.
 - Build the minified release before calling a change done if it touches SSH, serialization, the manifest, notifications or anything created by name.
 - Test only against **throwaway** Herdr instances or containers, never the owner's real machines or sessions. No real AI keys anywhere in tests. The owner's phone and emulator session may hold real sessions: inspect, never type or send.
-- Do not push or tag unless asked. Never force-push; never move a tag.
+- Do not push or tag unless asked; the agent that runs the project has a standing yes (`docs/agent-memory/release-automatically.md`). Never force-push; never move a tag.
 - Do not add dependencies, permissions or Google/Firebase SDKs without asking; state why in the commit message.
 - Do not touch the Gradle wrapper, signing config, `applicationId`, the versionCode scheme or tool versions (AGP, Gradle, Kotlin, Compose BOM, compileSdk) unless the task is about that.
 - **Hygiene scan before every push** (RepoHygieneTest covers part of it, run the rest yourself):
