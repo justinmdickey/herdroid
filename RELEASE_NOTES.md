@@ -5,7 +5,6 @@
 - Agents that report no status now alert you too when they wait for you.
 - No more alerts for the session you are looking at.
 - Coming back to the app reconnects cleanly, without a false "Sign-in refused".
-- Coming back to the app reconnects cleanly, without a false "Sign-in refused".
 
 ## 0.27.0
 

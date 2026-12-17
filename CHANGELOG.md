@@ -8,7 +8,6 @@
 - Fixed: coming back to the app on a dead connection could cost an extra failed attempt. The new connection could take over the old login, which still looked open, or have its own login closed when the old connection finished closing. Now each connection closes only its own login, a new one never reuses the login of the one before it and does not wait for it, and tapping retry during a sign-in shares that sign-in (for up to 4 seconds, then it starts its own).
 - Fixed: "Sign-in refused" could show after such a reconnect although the key is fine, because the app forgot that the key had worked. It now remembers that for each machine until its address, user, key or password changes, and tries a dropped sign-in twice more. A machine that never signed in still says "Sign-in refused" at once, and once it is shown, each return to the app makes one try, not three.
 - Editing a machine's address, user or key no longer lets it use a login made with the old ones.
-- Fixed: coming back to the app on a dead link could cost an extra login, show "Sign-in refused" although the key was fine, or leave "Reconnecting" over a link that was already up (#59). A link that closes late now only closes its own login, and a machine that has been signed in keeps that fact across reconnects until its address, user or key is edited.
 
 ## 0.27.0
 
