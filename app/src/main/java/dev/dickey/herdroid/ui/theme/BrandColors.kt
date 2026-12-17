@@ -26,6 +26,7 @@ object BrandColors {
         AgentProgram.Devin to 0xFF1F8F8A.toInt(), AgentProgram.Mastra to 0xFF2F8F5B.toInt(),
         AgentProgram.Qoder to 0xFF2563EB.toInt(), AgentProgram.Letta to 0xFF7A8C2A.toInt(), AgentProgram.Maki to 0xFFC24E4E.toInt(),
         AgentProgram.Muse to 0xFFB04BA0.toInt(), AgentProgram.CommandCode to 0xFF3B3B3B.toInt(), AgentProgram.Neovim to 0xFF57A143.toInt(),
+        AgentProgram.PiG to 0xFFEC6FA3.toInt(), AgentProgram.DeepSeekHarness to 0xFF5786FE.toInt(),
     )
 
     /** The tile colour for [p], or null when the tile should be neutral (shell, unknown, or a brand colour that would vanish on black). */

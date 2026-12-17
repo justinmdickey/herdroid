@@ -1,5 +1,6 @@
 package dev.dickey.herdroid.backend
 
+import dev.dickey.herdroid.ssh.ShellQuote
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -80,6 +81,21 @@ class HostProbeTest {
         val lines = run(HostProbe.command(listOf("sh")), env + ("SHELL" to hang.absolutePath))
         assertTrue("took ${(System.nanoTime() - t0) / 1_000_000} ms", (System.nanoTime() - t0) < 12_000_000_000L)
         assertEquals(listOf("sh"), HostProbe.parse(lines).commands)
+    }
+
+    @Test fun `every command Herdr's program list can start is probed, and no wrapper ever is`() {
+        // "agent" is Cursor's second name: looking for both would offer Cursor twice.
+        for (c in Programs.runCommands() - "agent") assertTrue(c, c in HostProbe.KNOWN)
+        // The launchers that only start another program (sudo, env, node ...) are not agents: nothing offers them.
+        assertTrue(HostProbe.KNOWN.none { Programs.isInterpreter(it) })
+        assertTrue("sudo" !in HostProbe.KNOWN)
+        assertTrue("agent" !in HostProbe.KNOWN); assertTrue("cursor-agent" in HostProbe.KNOWN); assertTrue("pig" in HostProbe.KNOWN); assertTrue("dsh-tui" in HostProbe.KNOWN)
+    }
+
+    @Test fun `the probe stays one shell command whatever the list`() {
+        val cmd = HostProbe.command()
+        assertTrue(cmd.startsWith("sh -c '"))
+        for (c in Programs.runCommands() - "agent") assertTrue(c, ShellQuote.word(c) in cmd)
     }
 
     @Test fun `the form hands the probed executable and path to the start`() {

@@ -41,7 +41,7 @@ class LogoShotTest {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Every logo, by program name", color = TextMuted, fontSize = 13.sp)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    AgentProgram.entries.forEach { p -> AgentLogo(Agent("m", "t", "x", app = p.name.lowercase().let { n -> if (p == AgentProgram.Shell) "bash" else if (p == AgentProgram.Omp) "omp" else n }), size = 44.dp) }
+                    AgentProgram.entries.forEach { p -> AgentLogo(Agent("m", "t", "x", app = p.name.lowercase().let { n -> if (p == AgentProgram.Shell) "bash" else if (p == AgentProgram.Omp) "omp" else if (p == AgentProgram.DeepSeekHarness) "dsh-tui" else n }), size = 44.dp) }
                     AgentLogo(Agent("m", "t", "x", app = "unknown-tool"), size = 44.dp)
                 }
                 Text("Working with a ring, blocked and failed with a dot", color = TextMuted, fontSize = 13.sp)

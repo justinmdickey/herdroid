@@ -6,10 +6,11 @@ package dev.dickey.herdroid.backend
  * herdr-core `status.app` (the program's own words, "claude-code") and the Herdr TUI's detected agent ("claude", "github-copilot").
  */
 enum class AgentProgram(val label: String, val monogram: String) {
-    Claude("Claude Code", "C"), Codex("Codex", "Cx"), Pi("Pi", "π"), Omp("oh-my-pi", "π"), OpenCode("OpenCode", "O"),
+    Claude("Claude Code", "C"), Codex("Codex", "Cx"), Pi("Pi", "π"), PiG("PiG", "Pg"), Omp("oh-my-pi", "π"), OpenCode("OpenCode", "O"),
     Gemini("Gemini", "G"), Cursor("Cursor", "Cu"), Copilot("Copilot", "Co"), Hermes("Hermes", "H"), Aider("Aider", "A"),
     Goose("goose", "Go"), Amp("Amp", "Am"), Kimi("Kimi", "K"), Qwen("Qwen", "Q"), Cline("Cline", "Cl"), Droid("Droid", "D"),
     Grok("Grok", "Gr"), Kiro("Kiro", "Ki"), Kilo("Kilo", "Kl"), Windsurf("Windsurf", "W"), DeepSeek("DeepSeek", "Ds"),
+    DeepSeekHarness("DeepSeek Harness", "Dh"),
     Devin("Devin", "Dv"), Antigravity("Antigravity", "Ag"), Mastra("Mastra Code", "M"), Qoder("Qoder", "Qd"),
     Letta("Letta", "L"), Maki("Maki", "Mk"), Muse("Muse", "Mu"), CommandCode("Command Code", "Cc"), Ollama("Ollama", "Ol"), Crush("Crush", "Cr"),
     OpenHands("OpenHands", "Oh"), Continue("Continue", "Cn"), MistralVibe("Mistral Vibe", "Mv"), Auggie("Auggie", "Au"),
@@ -23,6 +24,7 @@ enum class AgentProgram(val label: String, val monogram: String) {
             add(Claude, "claude", "claude-code", "claudecode")
             add(Codex, "codex", "codex-cli")
             add(Pi, "pi", "pi-coding-agent")
+            add(PiG, "pig")
             add(Omp, "omp", "oh-my-pi")
             add(OpenCode, "opencode")
             add(Gemini, "gemini", "gemini-cli")
@@ -41,6 +43,7 @@ enum class AgentProgram(val label: String, val monogram: String) {
             add(Kilo, "kilo", "kilocode")
             add(Windsurf, "windsurf")
             add(DeepSeek, "deepseek")
+            add(DeepSeekHarness, "dsh-tui")
             add(Devin, "devin")
             add(Antigravity, "antigravity", "agy")
             add(Mastra, "mastracode")

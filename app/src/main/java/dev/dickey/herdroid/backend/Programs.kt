@@ -53,6 +53,9 @@ object Programs {
         return if (e.run.firstOrNull() == AgentProgram.normalise(command)) e.run.drop(1) else emptyList()
     }
 
+    /** The commands Herdr starts an agent with (the first word of each `run`): what the New session probe looks for. */
+    fun runCommands(): List<String> = data.entries.mapNotNull { it.run.firstOrNull() }
+
     /** Every name Herdr lists for an agent that has a launch command ("agent" and "cursor-agent" for Cursor). */
     fun agentNames(): Set<String> = buildSet { for (e in data.entries) if (e.run.isNotEmpty()) { add(e.key); addAll(e.match) } }.map { it.lowercase() }.toSet()
 
@@ -63,9 +66,15 @@ object Programs {
      */
     fun seeThrough(name: String, argv: List<String>): String {
         if (!isInterpreter(name) || argv.size < 2) return name
+        val valued = VALUE_FLAGS[AgentProgram.normalise(name)].orEmpty()
+        var skipNext = false
         var looked = 0
         for (arg in argv.drop(1)) {
-            if (arg.startsWith("-") || arg.contains('=') && !arg.contains('/')) continue
+            // The word after a flag that takes a value is the value (sudo's user, uv's package), never the program.
+            if (skipNext) { skipNext = false; continue }
+            if (arg.startsWith("-")) { if (arg in valued) skipNext = true; continue }
+            // An environment assignment (`env A=B`, `env PATH=/x`): a value is not a program, whatever follows its slash.
+            if (arg.substringBefore('/').contains('=')) continue
             // The script or command comes first; later words are its own arguments ("node server.js --editor vim").
             if (++looked > 3) break
             val segments = arg.split('/', '\\').filter { it.isNotEmpty() }
@@ -82,6 +91,18 @@ object Programs {
         }
         return name
     }
+
+    /**
+     * Flags of the wrappers whose next word is a value, not the program (the user of `sudo`, the package of `uv run --with`): a
+     * value that happens to be a known program's name is skipped, so a wrapper never resolves to a wrong program.
+     */
+    private val VALUE_FLAGS: Map<String, Set<String>> = mapOf(
+        "sudo" to setOf("-u", "-g", "-h", "-r", "-T", "--user", "--group", "--host", "--type", "--role"),
+        "uv" to setOf("--with", "--with-editable", "--with-requirements", "--python", "--directory"),
+        "uvx" to setOf("--with", "--with-editable", "--with-requirements", "--python"),
+        "nice" to setOf("-n", "--adjustment"),
+        "watch" to setOf("-n"),
+    )
 
     private fun known(n: String): AgentProgram? = AgentProgram.fromName(n)?.takeIf { it !in WRAPPERS }
 

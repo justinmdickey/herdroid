@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- New session also finds PiG and DeepSeek Harness when they are installed, and both have a name and a logo in the lists.
+- An agent started through sudo, env, uv or watch is recognized by the program that really runs: a user or package name on the way is no longer taken for it.
+
 ## 0.35.0
 
 - Terminal colors: Settings lets you choose the live terminal's colors, with a preview: the app's own (the default, unchanged), Gruvbox Dark, Catppuccin Mocha, Nord or Solarized Light, each with its published values. Programs that pick exact colors themselves keep them.

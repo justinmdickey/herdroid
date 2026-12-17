@@ -44,7 +44,7 @@ object ResumeCommands {
         AgentProgram.Grok to Flags(last = listOf("--continue"), pick = listOf("--resume"), id = { listOf("--resume", it) }),
         AgentProgram.Antigravity to Flags(last = listOf("--continue"), id = { listOf("--conversation", it) }),
         AgentProgram.Continue to Flags(last = listOf("--resume")),
-        // By id only, from Herdr's own resume table (herdr `src/agent_resume.rs`, Apache-2.0, see NOTICE). No "last" or picker flag
+        // By id only, from Herdr's own resume table (herdr `src/agent_resume.rs` at commit fc0f99a, Apache-2.0, see NOTICE). No "last" or picker flag
         // is known for these, so the launcher shows no resume row for them; [args] still builds the command for a known id.
         AgentProgram.Copilot to Flags(id = { listOf("--resume=$it") }),
         AgentProgram.Devin to Flags(id = { listOf("--resume", it) }),
