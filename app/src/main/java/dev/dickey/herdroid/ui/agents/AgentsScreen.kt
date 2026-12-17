@@ -116,6 +116,8 @@ fun AgentsContent(
     onRefresh: (() -> Unit)? = null,
     /** The session the user just left: scrolled into view when off screen, pulsed once, and marked until another one opens. */
     marked: AgentRef? = null,
+    /** The session open in the wide two-pane layout (its [AgentRef.encode]): its row is marked. */
+    open: String? = null,
     /** Changes each time a session is left, so leaving the same one twice pulses twice. */
     markNonce: Int = 0,
     /** What each waiting agent asks for. */
@@ -177,7 +179,7 @@ fun AgentsContent(
                         tracked(order, "folder-" + g.key) {
                             FolderHeader(g, git[g.key], closed, Modifier.animateItem()) { onFold?.invoke(g.key) }
                         }
-                        if (!closed) g.rows.forEach { r -> agentItems(r, 0, view, folds, toggle, nowMs, previews, onMore, onOpen, onSwipeEnd, emptyMap(), actions, place = null, mark = mark, order = order) }   // the header already shows the folder's changes
+                        if (!closed) g.rows.forEach { r -> agentItems(r, 0, view, folds, toggle, nowMs, previews, onMore, onOpen, onSwipeEnd, emptyMap(), actions, place = null, mark = mark, order = order, open = open) }   // the header already shows the folder's changes
                     }
                     return@LazyColumn
                 }
@@ -186,7 +188,7 @@ fun AgentsContent(
                     if (sort == SortMode.Grouped && !r.agent.pinned && (i == 0 || view.reporting[i - 1].agent.pinned || view.reporting[i - 1].machineName != r.machineName)) {
                         tracked(order, "machine-" + r.machineName + "-" + i) { Text(r.machineName, color = TextMuted, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp, top = if (i == 0) 4.dp else 8.dp)) }
                     }
-                    agentItems(r, 0, view, folds, toggle, nowMs, previews, onMore, onOpen, onSwipeEnd, git, actions, place, mark = mark, order = order)
+                    agentItems(r, 0, view, folds, toggle, nowMs, previews, onMore, onOpen, onSwipeEnd, git, actions, place, mark = mark, order = order, open = open)
                 }
                 if (view.other.isNotEmpty()) {
                     val finished = view.other.filter { !it.agent.live }.map { it.ref }
@@ -199,7 +201,7 @@ fun AgentsContent(
                             if (onClearFinished != null && finished.isNotEmpty()) dev.dickey.herdroid.ui.components.TextAction("Clear finished") { onClearFinished(finished) }
                         }
                     }
-                    view.other.forEach { r -> agentItems(r, 0, view, folds, toggle, nowMs, previews, onMore, onOpen, onSwipeEnd, git, actions, place, mark = mark, order = order) }
+                    view.other.forEach { r -> agentItems(r, 0, view, folds, toggle, nowMs, previews, onMore, onOpen, onSwipeEnd, git, actions, place, mark = mark, order = order, open = open) }
                 }
             } }
         }
@@ -232,6 +234,8 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.agentItems(
     r: AgentRow, depth: Int, view: InboxView.Items, folds: Set<String>, toggle: (String) -> Unit, nowMs: Long,
     previews: Map<String, String>, onMore: ((AgentRow) -> Unit)?, onOpen: (AgentRef) -> Unit, onSwipeEnd: ((AgentRow) -> Unit)?,
     git: Map<String, GitInfo>, actions: RowActions?, place: RowPlace?, mark: RowMark, order: MutableList<String>,
+    /** The encoded ref of the row open in the two-pane layout; it is marked. */
+    open: String? = null,
 ) {
     val key = r.ref.encode()
     val kids = view.helpers[r.ref].orEmpty()
@@ -241,14 +245,14 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.agentItems(
         val nest = HelperLine(kids.size, view.promoted[r.ref], key !in folds) { toggle(key) }
         Box(Modifier.animateItem()) {
             SwipeToEnd(r, onSwipeEnd, actions) {
-                Box(Modifier.rowMark(mark, key)) {
+                Box(Modifier.rowMark(mark, key).openMark(open == key, key)) {
                     if (r.agent.live && r.agent.state != AgentState.None) AgentCard(r, nowMs, longClick, depth, nest, diff, actions, place) { onOpen(r.ref) }
                     else OtherCard(r, previews[key], longClick, depth, nest, diff, place) { onOpen(r.ref) }
                 }
             }
         }
     }
-    if (key !in folds) kids.forEach { agentItems(it, depth + 1, view, folds, toggle, nowMs, previews, onMore, onOpen, onSwipeEnd, git, actions, place, mark, order) }
+    if (key !in folds) kids.forEach { agentItems(it, depth + 1, view, folds, toggle, nowMs, previews, onMore, onOpen, onSwipeEnd, git, actions, place, mark, order, open) }
 }
 
 /**
@@ -557,3 +561,21 @@ private fun Modifier.rowMark(mark: RowMark, key: String): Modifier {
 }
 
 const val MARKED_ROW_TAG = "last-exited-row"
+
+/**
+ * The row the two-pane layout has open: the same quiet mark as a row just left ([rowMark] without the pulse) - a faint accent tint and a
+ * thin bar on the leading edge. Drawn over the card, so it moves with it when swiped.
+ */
+@Composable
+internal fun Modifier.openMark(open: Boolean, key: String, radius: androidx.compose.ui.unit.Dp = 14.dp): Modifier {
+    if (!open) return this
+    val accent = dev.dickey.herdroid.ui.theme.Accent
+    return this.testTag(OPEN_ROW_TAG).drawWithContent {
+        drawContent()
+        val r = androidx.compose.ui.geometry.CornerRadius(radius.toPx())
+        drawRoundRect(accent.copy(alpha = 0.07f), cornerRadius = r)
+        drawRoundRect(accent, topLeft = androidx.compose.ui.geometry.Offset(0f, 12.dp.toPx()), size = androidx.compose.ui.geometry.Size(3.dp.toPx(), size.height - 24.dp.toPx()), cornerRadius = androidx.compose.ui.geometry.CornerRadius(1.5.dp.toPx()))
+    }
+}
+
+const val OPEN_ROW_TAG = "open-row"

@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -178,14 +179,16 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
         }
     }
     val p = pushed
-    if (p != null) {
+    // The pushed screens. Drawn over the whole window when narrow, beside the list when wide (only the pane kinds get there).
+    val pushedScreen: @Composable () -> Unit = pushedScreen@{
+        val q = p ?: return@pushedScreen
         when {
-            p.startsWith("agent:") || p.startsWith("terminal:") -> AgentRef.decode(p.substringAfter(':'))?.let { r ->
-                val terminalMode = p.startsWith("terminal:")
+            q.startsWith("agent:") || q.startsWith("terminal:") -> AgentRef.decode(q.substringAfter(':'))?.let { r ->
+                val terminalMode = q.startsWith("terminal:")
                 val pagerRows by c.connections.rows.collectAsState()
                 // Back from a terminal opened from the list returns to the list; from the agent screen's "Live terminal" it returns there.
                 val back = { cur: AgentRef -> if (!terminalMode || liveFromNew != null) { liveFromNew = null; pushed = null; leave(cur) } else pushed = "agent:" + cur.encode() }
-                androidx.compose.runtime.key(p) {
+                androidx.compose.runtime.key(q) {
                     SessionPager(
                         r, pagerRows, onBack = back, onEmpty = { pushed = null; liveFromNew = null; leave(r) },
                         page = { pr, hop, goTo ->
@@ -205,26 +208,30 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
                     )
                 }
             } ?: run { pushed = null }
-            p.startsWith("machine:") -> KeptForm(formState, p) {
-                MachineEditScreen(p.removePrefix("machine:").takeIf { it != "new" }, onBack = { formState.removeState(p); pushed = null }, onShowKey = { formRoute = p; pushed = "key" })
+            q.startsWith("machine:") -> KeptForm(formState, q) {
+                MachineEditScreen(q.removePrefix("machine:").takeIf { it != "new" }, onBack = { formState.removeState(q); pushed = null }, onShowKey = { formRoute = q; pushed = "key" })
             }
-            p.startsWith("space:") -> SpaceRef.decode(p.removePrefix("space:"))?.let { sr ->
+            q.startsWith("space:") -> SpaceRef.decode(q.removePrefix("space:"))?.let { sr ->
                 dev.dickey.herdroid.ui.spaces.SpaceRoute(
-                    sr, onBack = { pushed = null }, onOpen = { r -> underSpace = p; openAgent(r) },
+                    sr, onBack = { pushed = null }, onOpen = { r -> underSpace = q; openAgent(r) },
                     onNewSession = { launcherSpace = it.encode(); launcher = true },
-                    onChanges = { d -> underChanges = p; pushed = "changes:" + sr.machineId + "|" + d },
-                    onFiles = { d -> underChanges = p; pushed = "files:" + sr.machineId + "|" + d },
+                    onChanges = { d -> underChanges = q; pushed = "changes:" + sr.machineId + "|" + d },
+                    onFiles = { d -> underChanges = q; pushed = "files:" + sr.machineId + "|" + d },
                 )
             } ?: run { pushed = null }
-            p.startsWith("changes:") -> dev.dickey.herdroid.ui.changes.ChangesRoute(p.removePrefix("changes:").substringBefore('|'), p.substringAfter('|')) { pushed = underChanges; underChanges = null }
-            p.startsWith("files:") -> dev.dickey.herdroid.ui.files.FilesRoute(p.removePrefix("files:").substringBefore('|'), p.substringAfter('|')) { pushed = underChanges; underChanges = null }
-            p == "diagnostics" -> dev.dickey.herdroid.ui.settings.DiagnosticsRoute { pushed = null }
-            p == "key" -> KeyScreen { pushed = formRoute; formRoute = null }
+            q.startsWith("changes:") -> dev.dickey.herdroid.ui.changes.ChangesRoute(q.removePrefix("changes:").substringBefore('|'), q.substringAfter('|')) { pushed = underChanges; underChanges = null }
+            q.startsWith("files:") -> dev.dickey.herdroid.ui.files.FilesRoute(q.removePrefix("files:").substringBefore('|'), q.substringAfter('|')) { pushed = underChanges; underChanges = null }
+            q == "diagnostics" -> dev.dickey.herdroid.ui.settings.DiagnosticsRoute { pushed = null }
+            q == "key" -> KeyScreen { pushed = formRoute; formRoute = null }
         }
-        launcherSheet()
-        return
     }
 
+    // The row the list marks as open when the two-pane layout shows it beside the list (wide only; narrow covers the list).
+    val openAgentRef = p?.let { if (it.startsWith("agent:") || it.startsWith("terminal:")) it.substringAfter(':') else null }
+    val openSpaceRef = p?.takeIf { it.startsWith("space:") }?.let { SpaceRef.decode(it.removePrefix("space:")) }
+
+    // The tab's list, the bottom bar under it, and the dialogs the list opens. The left column of the wide layout, the whole window when narrow.
+    val listTab: @Composable () -> Unit = {
     val machines by c.connections.machines.collectAsState()
     // Saved machines on a phone with Android 17: ask for LAN access once, so reconnecting after an update just works.
     val askLocalNetwork = rememberLocalNetworkAsker(androidx.compose.ui.platform.LocalContext.current)
@@ -353,6 +360,7 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
                     onDemo = { scope.launch { addDemo(c) } },
                     onRefresh = { scope.launch { c.connections.retryNow() } },
                     helpers = board.view?.helpers.orEmpty(), approvals = approvals, actions = acts.answers, onMore = acts.onMore, helperFolds = helperFolds,
+                    open = openSpaceRef,
                 )
                 Tab.Agents -> AgentsContent(
                     view = view, needsYou = AgentSort.needsYou(rows), nowMs = now, previews = previews,
@@ -370,6 +378,7 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
                     onMore = acts.onMore,
                     onClearFinished = { clearAsk = it },
                     actions = acts.answers, approvals = approvals,
+                    open = openAgentRef,
                     onSwipeEnd = { r ->
                         val finished = !r.agent.live
                         finishedRefs = if (finished) finishedRefs + r.ref else finishedRefs - r.ref
@@ -423,7 +432,6 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
     }
 
     if (clearAsk.isNotEmpty()) dev.dickey.herdroid.ui.agents.ClearFinishedDialog(clearAsk, onClear = ::clearFinishedRows, onDismiss = { clearAsk = emptyList() })
-    launcherSheet()
     trust?.let { m ->
         TrustDialog(m.host, status[m.id]?.fingerprint.orEmpty(),
             onTrust = { val key = status[m.id]?.offeredHostKey.orEmpty(); trust = null; if (key.isNotBlank()) scope.launch { c.machines.trust(m.id, key) } },
@@ -433,6 +441,18 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
         KeyChangedDialog(m.host, status[m.id]?.fingerprint.orEmpty(),
             onForget = { changed = null; scope.launch { c.machines.save(m.copy(hostKey = null)) } },
             onCancel = { changed = null })
+    }
+    }
+
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        if (TwoPaneLayout.mode(maxWidth, tab == Tab.Agents || tab == Tab.Spaces, p)) {
+            TwoPane(TwoPaneLayout.listWidth(maxWidth), left = listTab, right = { if (p != null) pushedScreen() else PickAgentPane() })
+        } else if (TwoPaneLayout.covers(maxWidth, p)) {
+            pushedScreen()
+        } else {
+            listTab()
+        }
+        launcherSheet()
     }
 }
 

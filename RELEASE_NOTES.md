@@ -1,5 +1,9 @@
 # Release notes
 
+## Unreleased
+
+- On tablets and foldables, the list and the open agent sit side by side.
+
 ## 0.36.0
 
 - Restart a stuck core from the machine's page. Your programs keep running.
