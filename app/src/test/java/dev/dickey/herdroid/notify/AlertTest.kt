@@ -158,9 +158,8 @@ class AlertActionsTest {
         assertTrue(sample.lookFirst)
         val b = object : HerdrBackend by Recording() {
             val sent = mutableListOf<String>()
-            override suspend fun readScreen(id: String, historyLines: Int) = ScreenText(sample.screen)
+            override suspend fun readScreen(id: String, historyLines: Int) = ScreenText(if (sent.isEmpty()) sample.screen else "")   // the prompt goes once it is answered
             override suspend fun sendKeys(id: String, keys: List<String>) { sent += keys }
-            override suspend fun deny(id: String) { sent += "deny" }
         }
         val actions = AlertActions({ blocked }, { token }, { b }, shown = { sample })
         assertEquals(AlertOutcome.Changed, actions.perform(AlertAction.Approve, ref, token))
