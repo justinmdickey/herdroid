@@ -98,6 +98,15 @@ class ClaudeParserTest {
         assertEquals(LineKind.Noise, p.parse("""{"type":"attachment","uuid":"a2","attachment":{"type":"date"}}""", 0).kind)
     }
 
+    @Test fun `a message typed while the agent works is the user's message`() {
+        fun q(prompt: String, origin: String = ""","origin":{"kind":"human"}""") = """{"type":"attachment","uuid":"a3","attachment":{"type":"queued_command","prompt":$prompt,"commandMode":"prompt"$origin},"sessionId":"s1"}"""
+        assertEquals(ChatEvent.Say("a3", Speaker.User, "also check refunds"), p.parse(q("\"also check refunds\""), 0).events.single())
+        assertEquals("also check refunds", (p.parse(q("\"also check refunds\"", origin = ""), 0).events.single() as ChatEvent.Say).text)
+        val blocks = p.parse(q("""[{"type":"text","text":"like this"},{"type":"image","source":{"type":"base64","media_type":"image/png","data":"AAAA"}}]"""), 0).events.single() as ChatEvent.Say
+        assertEquals("like this", blocks.text); assertEquals(listOf("Image"), blocks.attachments)
+        assertEquals("Message from another agent", note(q("\"hi\"", origin = ""","origin":{"kind":"peer"}""")))
+    }
+
     @Test fun `other automatic text is never the user's message`() {
         fun user(text: String, extra: String) = """{"type":"user","uuid":"x1","message":{"role":"user","content":"$text"}$extra}"""
         assertEquals("Message from another agent", note(user("<agent-message from=\\\"a\\\">hi</agent-message>", "")))

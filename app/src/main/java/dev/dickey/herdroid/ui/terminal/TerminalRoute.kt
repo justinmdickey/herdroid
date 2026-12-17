@@ -65,17 +65,9 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)
     val canView = c.connections.backend(ref.machineId)?.canView(ref.agentId) == true
     val scrollHandle = rememberTerminalScrollHandle()
     // The reply is shared with the agent screen: one draft per agent, one send path (terminal.send / pane.send_input) and its guard.
-    val reply = dev.dickey.herdroid.ui.agent.rememberReplyState(ref, actions, { row?.agent?.state == dev.dickey.herdroid.backend.AgentState.Blocked })
+    val box = dev.dickey.herdroid.ui.reply.rememberReplyBox(ref, row?.agent, actions)
+    val reply = box.reply
     var composing by rememberSaveable(ref) { mutableStateOf(false) }
-    // The slash picker: only for programs that take slash commands, and only while "/word" is being typed.
-    val slashProgram = row?.agent?.programKind
-    val slashCwd = row?.agent?.cwd.orEmpty()
-    val slashQuery = if (dev.dickey.herdroid.backend.SlashCommands.supports(slashProgram)) dev.dickey.herdroid.backend.SlashCommands.query(reply.draft) else null
-    var slashTick by remember { mutableStateOf(0) }
-    LaunchedEffect(slashQuery != null, ref, slashProgram, slashCwd) { if (slashQuery != null && c.slash.load(ref.machineId, slashProgram, slashCwd)) slashTick++ }
-    val slashItems = remember(slashQuery, slashTick, slashProgram, slashCwd) { slashQuery?.let { dev.dickey.herdroid.backend.SlashCommands.filter(c.slash.now(ref.machineId, slashProgram, slashCwd), it) }.orEmpty() }
-    val voice = dev.dickey.herdroid.voice.rememberVoiceInput(onSend = { reply.send(false) }) { t -> reply.onDraft(dev.dickey.herdroid.voice.insertDictation(reply.draft, t)) }
-    val attach = rememberAttach(ref.machineId) { path -> reply.onDraft(dev.dickey.herdroid.attach.Attachment.insertPath(reply.draft, path)) }
     var keysShown by rememberSaveable { mutableStateOf(true) }
     var typeInTerminal by rememberSaveable { mutableStateOf(false) }
     val pasteMode = remember { BracketedPaste.Mode() }
@@ -127,20 +119,20 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)
     fun typeChar(ch: Char) { scrollHandle.jumpToBottom(); emulator.dispatchCharacter(if (ctrl) CTRL else 0, ch.code); ctrl = false }
 
     fun paste() {
-        val text = dev.dickey.herdroid.ui.agent.clipboardText(context) ?: return
+        val text = dev.dickey.herdroid.ui.reply.clipboardText(context) ?: return
         scrollHandle.jumpToBottom(); ctrl = false
         holder[0]?.write(BracketedPaste.encode(text, pasteMode.on))
     }
     var stage by remember(ref) { mutableStateOf<dev.dickey.herdroid.ui.agent.SessionStage?>(null) }
     row?.let { dev.dickey.herdroid.ui.agent.SessionActionDialogs(it, stage, { s -> stage = s }, onEnded = onBack) }
-    if (composing) dev.dickey.herdroid.ui.agent.ComposeSheet(row?.agent?.let { Format.displayName(it) } ?: "Reply", reply, state == TermState.Live, onClose = { composing = false })
+    if (composing) dev.dickey.herdroid.ui.reply.ComposeSheet(row?.agent?.let { Format.displayName(it) } ?: "Reply", reply, state == TermState.Live, onClose = { composing = false })
 
     TerminalContent(
         TerminalUi(row?.agent?.let { Format.displayName(it) } ?: "Terminal", row?.machineName, state, ctrl, fontSp, canCopy = true, viewOnly = canView && !control, canSwitch = canView, agent = row?.agent, showResizeNotice = control && !noticeSeen, scrolledUp = scrollHandle.scrolledUp, hasDraft = reply.draft.isNotBlank(),
-            composer = ComposerUi(
+            composer = dev.dickey.herdroid.ui.reply.ComposerUi(
                 draft = reply.draft, connected = state == TermState.Live, working = row?.agent?.state == dev.dickey.herdroid.backend.AgentState.Working,
-                sending = reply.sending, notice = reply.notice ?: voice.error ?: attach.ui.error, needsForce = reply.needsForce, keysShown = keysShown, typeInTerminal = typeInTerminal,
-                chips = if (inPager) emptyList() else hopChips(rows), current = ref, focusOnOpen = focusComposer, slash = slashItems,
+                sending = reply.sending, notice = box.notice, needsForce = reply.needsForce, keysShown = keysShown, typeInTerminal = typeInTerminal,
+                chips = if (inPager) emptyList() else dev.dickey.herdroid.ui.reply.hopChips(rows), current = ref, focusOnOpen = focusComposer, slash = box.slash,
             ),
         ),
         TerminalCallbacks(
@@ -182,11 +174,10 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)
             scrollStepPx = { WheelScroll.stepPx(screenModes, with(density) { (fontSp * 1.4f).sp.toPx() }) },
             onScrollSteps = { n -> val d = emulator.dimensions; holder[0]?.write(WheelScroll.encode(screenModes, n, d.columns / 2 + 1, d.rows / 2 + 1)) },
             onCompose = { composing = true },
-            composer = ComposerCallbacks(
-                onDraft = reply::onDraft, onSend = { reply.send(false) }, onSendAnyway = { reply.send(true) }, onStop = reply::stop,
-                onDismissNotice = { reply.dismissNotice(); voice.dismissError(); attach.dismissError() }, attachSlot = { AttachButton(attach.ui, state == TermState.Live, attach.onTap) }, micSlot = { dev.dickey.herdroid.voice.MicButton(voice.ui, state == TermState.Live, voice.onHoldStart, voice.onHoldEnd, voice.onTap) },
-                onToggleKeys = { keysShown = !keysShown }, onToggleTyping = { typeInTerminal = !typeInTerminal }, onHop = { hopping[0] = true; onHop(it, composerFocused) }, onFocusChange = { composerFocused = it },
-                onPickSlash = { reply.onDraft(dev.dickey.herdroid.backend.SlashCommands.insert(it)) },
+            composer = box.callbacks(
+                connected = state == TermState.Live,
+                onToggleKeys = { keysShown = !keysShown }, onToggleTyping = { typeInTerminal = !typeInTerminal },
+                onHop = { hopping[0] = true; onHop(it, composerFocused) }, onFocusChange = { composerFocused = it },
             ),
         ),
         pill = { dev.dickey.herdroid.ui.agent.NextPill(c.next, onNext) },

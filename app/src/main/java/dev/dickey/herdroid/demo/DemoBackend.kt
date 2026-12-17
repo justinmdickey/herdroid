@@ -32,6 +32,8 @@ class DemoBackend(private val machineId: String, private val nowMs: () -> Long =
     override val serverInfo: StateFlow<ServerInfo?> = MutableStateFlow(ServerInfo("demo", "demo"))
     override val latencyMs: StateFlow<Long?> = MutableStateFlow(12L)
     private val screens = HashMap<String, String>()
+    /** What you sent, by agent id, with when it lands in the transcript: a moment later, as with a real agent. */
+    private val said = HashMap<String, List<Pair<Long, String>>>()
 
     /** The demo machine's `herdr-app` document: the same shape and the same edits as a real core's, so the demo's spaces behave like real ones. */
     private var doc = seedDoc()
@@ -53,7 +55,7 @@ class DemoBackend(private val machineId: String, private val nowMs: () -> Long =
 
     private fun edit(f: (JsonObject) -> JsonObject) { doc = f(doc); _layout.value = SpacesDoc.parse(doc) }
 
-    private fun seed(): List<Agent> = seedRaw().map { it.copy(seenSync = it.state != AgentState.None) }
+    private fun seed(): List<Agent> = seedRaw().map { it.copy(seenSync = it.state != AgentState.None, sessionId = if (it.programKind == dev.dickey.herdroid.backend.AgentProgram.Claude) DemoTranscript.session(it.id) else "") }
 
     private fun seedRaw(): List<Agent> {
         val now = nowMs()
@@ -76,13 +78,15 @@ class DemoBackend(private val machineId: String, private val nowMs: () -> Long =
 
     /** The chat view's two commands, answered from [DemoTranscript]: where the file is, then its bytes. */
     override suspend fun readOutput(command: String, maxBytes: Int, timeoutMs: Long): ByteArray? {
+        val id = DemoTranscript.agentIn(command)
+        val bytes = DemoTranscript.with(said[id].orEmpty().filter { it.first <= nowMs() })
         if (command.contains("wc -c")) {
             val offset = command.trim().split(' ').takeLast(3).first().trim('\'').toLongOrNull() ?: -1
-            val size = DemoTranscript.bytes.size.toLong()
+            val size = bytes.size.toLong()
             val start = if (offset < 0) 0 else offset
-            return ("S $size $start\n").toByteArray() + (if (start < size) DemoTranscript.bytes.copyOfRange(start.toInt(), size.toInt()) else ByteArray(0))
+            return ("S $size $start\n").toByteArray() + (if (start < size) bytes.copyOfRange(start.toInt(), size.toInt()) else ByteArray(0))
         }
-        return ("T\t" + DemoTranscript.PATH + "\t" + DemoTranscript.bytes.size + "\t0\n").toByteArray()
+        return ("T\t" + DemoTranscript.path(id) + "\t" + bytes.size + "\t0\n").toByteArray()
     }
 
     /** The shared seen mark, like herdr-core: unread (Done) while the turn is past it, Idle once it is looked at. */
@@ -112,6 +116,7 @@ class DemoBackend(private val machineId: String, private val nowMs: () -> Long =
         val a = find(id) ?: return SendResult.Sent
         if (a.state == AgentState.Blocked && !force) return SendResult.Refused("Waiting on an answer. Send anyway?")
         screens[id] = (screens[id] ?: readScreen(id).text) + "\n> $text\n"
+        said[id] = said[id].orEmpty() + (nowMs() + DemoTranscript.DELAY_MS to text)
         set(id) { it.copy(state = AgentState.Working, kind = null, message = "", sinceMs = nowMs()) }
         return SendResult.Sent
     }

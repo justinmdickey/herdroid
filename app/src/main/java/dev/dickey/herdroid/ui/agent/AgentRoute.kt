@@ -22,12 +22,16 @@ import dev.dickey.herdroid.backend.AgentRef
 import dev.dickey.herdroid.backend.AgentState
 import dev.dickey.herdroid.backend.Seen
 import dev.dickey.herdroid.conn.LinkState
+import dev.dickey.herdroid.ui.reply.ComposeSheet
+import dev.dickey.herdroid.ui.reply.SendEcho
+import dev.dickey.herdroid.ui.reply.rememberReplyBox
 import dev.dickey.herdroid.backend.chat.ChatReport
 import dev.dickey.herdroid.backend.chat.ChatSnapshot
 import dev.dickey.herdroid.backend.chat.ChatStatus
 import dev.dickey.herdroid.backend.chat.TranscriptSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -57,21 +61,34 @@ fun AgentRoute(ref: AgentRef, onBack: () -> Unit, onTerminal: () -> Unit = {}, o
     LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(15_000) } }
 
     // The conversation, read from the agent's transcript file over the same login. The screen above stays the floor: any trouble shows it.
-    val chatEnabled by c.settings.chatView.collectAsState(initial = true)
+    // Null until a setting has been read: not knowing the choice yet must not show the wrong view for a moment.
+    val chatSetting by c.settings.chatView.collectAsState(initial = null)
+    val chatEnabled = chatSetting != false
     // The choice is remembered per program (Claude, Pi, ...) in local settings, so it survives leaving the screen and restarting the app.
     val programKey = row?.agent?.programKind?.name ?: "other"
-    val savedChoice by remember(programKey) { c.settings.chatChoice(programKey) }.collectAsState(initial = null)
+    val savedChoice by remember(programKey) { c.settings.chatChoice(programKey).map { programKey to it } }.collectAsState(initial = null)
     var showChat by rememberSaveable(ref) { mutableStateOf<Boolean?>(null) }
-    val chatShown = showChat ?: savedChoice ?: true
-    var chat by remember(ref) { mutableStateOf(ChatSnapshot.LOADING) }
+    val wantsChat = showChat ?: savedChoice?.takeIf { it.first == programKey }?.let { it.second ?: true }
+    val chatShown = wantsChat != false
+    val echo = remember(ref) { SendEcho() }
     val agentNow = row?.agent
+    val chatKey = ChatKey(ref, agentNow?.programKind, agentNow?.cwd.orEmpty(), agentNow?.sessionId?.ifBlank { null }, agentNow?.createdMs)
+    var chat by remember(ref) { mutableStateOf(c.lastChats[chatKey] ?: ChatSnapshot.LOADING) }
+    // A read that is slow or keeps failing ends at the screen text.
+    var waited by remember(ref) { mutableStateOf(false) }
+    LaunchedEffect(ref) { delay(CHAT_WAIT_MS); waited = true }
     val source = remember(ref, agentNow?.programKind, agentNow?.cwd, agentNow?.sessionId, agentNow?.createdMs) {
         TranscriptSource(agentNow?.programKind, agentNow?.cwd.orEmpty(), agentNow?.sessionId?.ifBlank { null }, { cmd -> c.connections.backend(ref.machineId)?.readOutput(cmd) }, agentNow?.createdMs)
     }
     LaunchedEffect(source, connected, chatEnabled, agentNow?.state, agentNow?.turn) {
+        if (agentNow == null) return@LaunchedEffect   // not listed (yet): nothing says where its conversation is
+        if (chat.status == ChatStatus.Loading) c.lastChats[chatKey]?.let { chat = it }
         if (!chatEnabled || !connected) return@LaunchedEffect
         while (true) {
-            chat = withContext(Dispatchers.Default) { source.poll() }
+            val read = withContext(Dispatchers.Default) { source.poll() }
+            c.lastChats.read(chatKey, read)
+            if (read.status != ChatStatus.Loading) chat = read   // a read that failed once keeps what is shown
+            echo.onChat(read.items.takeIf { read.status == ChatStatus.Ready }, agentNow?.state == AgentState.Working || agentNow?.state == AgentState.Blocked)
             ChatReport.last = chat.report
             delay(2_500)
         }
@@ -86,6 +103,8 @@ fun AgentRoute(ref: AgentRef, onBack: () -> Unit, onTerminal: () -> Unit = {}, o
         while (connected) { refresh(); delay(2_500) }
     }
 
+    fun clearNotice() { notice = null; needsForce = false }
+
     fun act(block: suspend () -> ActionResult, after: (ActionResult) -> Unit = {}) {
         scope.launch {
             val r = block()
@@ -96,8 +115,9 @@ fun AgentRoute(ref: AgentRef, onBack: () -> Unit, onTerminal: () -> Unit = {}, o
         }
     }
 
-    // The reply (draft, send, guard) is shared with the compose sheet and the live terminal.
-    val reply = rememberReplyState(ref, actions, { row?.agent?.state == AgentState.Blocked }, afterSend = { refresh() })
+    // The reply box (draft, send, guard, dictation, attachments, slash commands) is shared with the compose sheet and the live terminal.
+    val box = rememberReplyBox(ref, row?.agent, actions, echo, afterSend = { refresh() })
+    val reply = box.reply
     var composing by rememberSaveable(ref) { mutableStateOf(false) }
     if (composing) ComposeSheet(row?.agent?.name ?: "Reply", reply, connected, onClose = { composing = false })
 
@@ -113,10 +133,14 @@ fun AgentRoute(ref: AgentRef, onBack: () -> Unit, onTerminal: () -> Unit = {}, o
     }
     if (moving) dev.dickey.herdroid.ui.spaces.MoveToSpace(ref) { moving = false }
     viewing?.let { v -> CompositionLocalProvider(LocalChatImages provides imageHost) { ImageViewer(v, onDismiss = { viewing = null }) } }
+    val chatItems = if (chatEnabled && chat.readable) chat.items else null
+    val body = agentBody(chatSetting, wantsChat, chat, waited)
+    // The chat shows a message on its way as a bubble; over the screen text the line says it.
+    val sendingLine = if (reply.sending && body != AgentBody.Chat) "Sending…" else null
     CompositionLocalProvider(LocalChatImages provides imageHost) { AgentContent(
         AgentUi(
-            row, screen, connected, reply.draft, if (reply.sending) "Sending…" else reply.notice ?: notice, (reply.needsForce || needsForce) && !reply.sending, now, reply.sending, canTerminal = canTerminal,
-            chat = if (chatEnabled && chat.status == ChatStatus.Ready && (chat.items.isNotEmpty() || chat.newConversation)) chat.items else null, showChat = chatShown, chatDegraded = chatEnabled && chat.degraded,
+            row, screen, connected, reply.draft, sendingLine ?: box.notice ?: notice, (reply.needsForce || needsForce) && !reply.sending, now, reply.sending, canTerminal = canTerminal,
+            chat = chatItems, showChat = chatShown, chatLoading = body == AgentBody.Loading, chatDegraded = chatEnabled && chat.degraded, slash = box.slash, pending = echo.pending.list,
             canMove = dev.dickey.herdroid.backend.Spaces.canMove(row, c.connections.backend(ref.machineId)?.keepsSpaces(ref.agentId) == true),
         ),
         AgentCallbacks(
@@ -125,11 +149,7 @@ fun AgentRoute(ref: AgentRef, onBack: () -> Unit, onTerminal: () -> Unit = {}, o
             onMove = { moving = true },
             onSpace = { row?.space?.let { onSpace(dev.dickey.herdroid.backend.SpaceRef(ref.machineId, it.spaceId)) } },
             onToggleChat = { val next = !chatShown; showChat = next; scope.launch { c.settings.setChatChoice(programKey, next) } },
-            onDraft = { reply.onDraft(it); if (notice != null) { notice = null; needsForce = false } },
-            onSend = { reply.send(false) },
-            onSendAnyway = { reply.send(true) },
-            onDismissNotice = { reply.dismissNotice(); notice = null; needsForce = false },
-            onCompose = { composing = true },
+            reply = box.callbacks(connected, REPLY_TARGET, onExpand = { composing = true }, onDraft = ::clearNotice, onDismissNotice = ::clearNotice),
             onKey = { k -> act({ actions.keys(k) }) },
             onApprove = { act({ actions.approve(row?.agent) }, after = { if (it.ok) c.next.after(ref) }) },
             onDeny = { act({ actions.deny(row?.agent) }, after = { if (it.ok) c.next.after(ref) }) },

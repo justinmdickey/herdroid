@@ -52,6 +52,9 @@ import dev.dickey.herdroid.ui.components.IconAction
 import dev.dickey.herdroid.ui.components.KeyChip
 import dev.dickey.herdroid.ui.components.ScreenHeader
 import dev.dickey.herdroid.ui.logo.AgentLogo
+import dev.dickey.herdroid.ui.reply.Composer
+import dev.dickey.herdroid.ui.reply.ComposerCallbacks
+import dev.dickey.herdroid.ui.reply.ComposerUi
 import dev.dickey.herdroid.ui.theme.Accent
 import dev.dickey.herdroid.ui.theme.AccentText
 import dev.dickey.herdroid.ui.theme.Background
