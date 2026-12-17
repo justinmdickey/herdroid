@@ -168,12 +168,19 @@ fun Composer(ui: ComposerUi, cb: ComposerCallbacks, keys: (@Composable () -> Uni
                 // One line of text sits level with the buttons.
                 val fieldMin = if (ui.target > 44.dp) ui.target else 40.dp
                 Box(Modifier.weight(1f).heightIn(min = fieldMin).padding(vertical = 9.dp).padding(start = if (cb.attachSlot != null) 4.dp else 0.dp), contentAlignment = Alignment.CenterStart) {
-                    if (ui.draft.isEmpty()) Text("Message agent", color = TextMuted, fontSize = 15.sp)
+                    // One style for the hint and the text, drawn in the same place: the box must not move when typing starts.
+                    val style = androidx.compose.material3.LocalTextStyle.current.merge(TextStyle(color = TextPrimary, fontSize = 15.sp, lineHeight = 21.sp))
                     BasicTextField(
                         value = field, onValueChange = { field = it; if (it.text != ui.draft) cb.onDraft(it.text) }, enabled = ui.connected || ui.typeOffline,
                         maxLines = 6, onTextLayout = { lines = it.lineCount },
-                        textStyle = TextStyle(color = TextPrimary, fontSize = 15.sp, lineHeight = 21.sp), cursorBrush = SolidColor(AccentText),
+                        textStyle = style, cursorBrush = SolidColor(AccentText),
                         modifier = Modifier.fillMaxWidth().focusRequester(focus).onFocusChanged { cb.onFocusChange(it.isFocused) }.semantics { contentDescription = "Message agent" },
+                        decorationBox = { text ->
+                            Box {
+                                if (ui.draft.isEmpty()) Text("Message agent", style = style, color = TextMuted, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                                text()
+                            }
+                        },
                     )
                 }
                 cb.micSlot?.invoke()
