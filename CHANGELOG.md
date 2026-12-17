@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.25.0
 
 - Settings > About has a What's new row under Check for updates: a short, plain list of what changed in each release, with the installed version marked, and the notes of a waiting update on top (read from its GitHub release). The notes come from the new RELEASE_NOTES.md at the repo root (one brief section per release; this file stays the detailed log), copied into the app at build time.
 

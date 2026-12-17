@@ -1,6 +1,6 @@
 # Release notes
 
-## Unreleased
+## 0.25.0
 
 - A new "What's new" row under Check for updates lists what changed in each release.
 - An update that is waiting shows its notes there before you install it.
