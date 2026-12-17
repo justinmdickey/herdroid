@@ -38,7 +38,7 @@ Source root: `app/src/main/java/dev/dickey/herdroid/`. Tests mirror it under `ap
 
 ### SSH layer and connection manager
 
-One SSH session per machine carries the events/RPC channel. The live terminal opens its **own** SSH connection: a PTY channel on the shared events session gets the connection dropped (MAC errors). Host keys are trusted on first use with a fingerprint prompt; a changed key stops everything until the user forgets it on purpose. `ConnectionManager` creates a fresh backend per attempt, reconnects with backoff, and re-probes when the app returns to the front. The foreground service holds no wake lock; Doze can delay alerts (documented in the README).
+One SSH session per machine carries the events/RPC channel. The live terminal opens its **own** SSH connection: a PTY channel on the shared events session gets the connection dropped (MAC errors). Host keys are trusted on first use with a fingerprint prompt; a changed key stops everything until the user forgets it on purpose. `ConnectionManager` creates a fresh backend per attempt, reconnects with backoff, and re-probes when the app returns to the front. The link and scans share one login through `SessionPool`, which belongs to one address, user and key. A login is closed only through a view of that same login, and a new link never takes the login of the link before it. The foreground service holds no wake lock; Doze can delay alerts (documented in the README).
 
 ### UI structure
 
@@ -165,6 +165,7 @@ The repo skill `.claude/skills/release/SKILL.md` has the same procedure as a che
 - **Send guard**: core refuses a send into a blocked terminal unless forced; the TUI has no such guard, so the client guard (`sendGuard`) applies to both and sending into a blocked agent needs a second explicit tap. Approve/Deny walks select menus (Claude's folder-trust prompt included) on both backends.
 - **Notifications**: a foreground service type `remoteMessaging`, no wake lock, no boot receiver. Android drops activity launches from the background; hold the intent and notify.
 - **A call started by a tap that closes its sheet or dialog must run in the app scope** (`AppContainer.scope`), never in `rememberCoroutineScope`: closing removes the composable and cancels the call at its next round trip, without a message. It looks fine on a fast link. This hit End, Rename and Move to space; test with a delayed backend (`MoveDialogTest`) and, on a container, `tc qdisc add dev eth0 root netem delay 400ms`.
+- **A dead login looks open for up to 30 s** (until JSch misses its keepalives), and a cancelled connection loop closes some time after its replacement has started. So never judge a login by `isOpen` alone after a reconnect, and never close "whatever the pool holds" (`NetworkFlapTest`).
 - **Debug installs** are signed differently per machine: uninstall before reinstalling.
 - **CI**: flaky plugin download, re-run the job; the release job also runs unit tests. Pinned container digest: if it vanishes, update `ci/Dockerfile`, `ci/setup.sh` and both workflows in one commit.
 - **Robolectric** reports `isImeVisible` true from first composition and misses rest-at-top scroll bugs after flings; only an emulator catches those. A model (or a human) confidently inverting `SystemBarStyle` is caught only on the emulator.
