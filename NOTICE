@@ -9,10 +9,11 @@ Version 2.0 (https://www.apache.org/licenses/LICENSE-2.0):
     - app/src/main/java/dev/dickey/herdroid/backend/detect/ re-implements, in Kotlin, the matching half of src/detect/manifest.rs
       (rule gates, priorities, screen regions). Changed: written for Kotlin and Java regular expressions, without remote updates,
       override files or the Rust explain output.
-    - The resume argument table in backend/Resume.kt follows src/agent_resume.rs.
+    - The resume argument table in backend/Resume.kt follows src/agent_resume.rs (commit fc0f99a), as Kotlin data in that file.
 
   herdrdev/herdr-app (desktop app)
-    - app/src/main/resources/programs.json is defaults/programs.json, bundled unchanged.
+    - backend/Programs.kt transcribes defaults/programs.json (commit 11ca88f) as Kotlin data: shells, interpreters, program names,
+      run commands and match names. Dropped: icon, tint, tile and colour fields.
     - backend/TitleText.kt follows clean() in defaults/mods/agents/main.js.
     - The agent logos are described in docs/ICONS.md and licenses/THIRD-PARTY-NOTICES-icons.md.
 

@@ -1,45 +1,158 @@
 package dev.dickey.herdroid.backend
 
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonObject
-
 /**
- * What Herdr's own program list (`defaults/programs.json` in the desktop app, Apache-2.0, see NOTICE, bundled unchanged) knows:
- * which processes are shells, which are interpreters or launchers to look through (node, bun, uv, sudo, env ...), which command
- * starts each agent and the other names it runs under, and a plain name for the common non-agent tools.
+ * What Herdr's own program list knows: which processes are shells, which are interpreters or launchers to look through (node, bun,
+ * uv, sudo, env ...), which command starts each agent and the other names it runs under, and a plain name for the common non-agent
+ * tools.
+ *
+ * The data below is transcribed from herdr-app `defaults/programs.json` at commit 11ca88f (Apache-2.0, copyright the Herdr authors;
+ * see NOTICE in the repository root). Kept: shells, interpreters, and per program its key, name, run command and match names, in
+ * the file's own order. Dropped: icon, tint, tile and color (the app draws its own logos) and the personal-home overrides Herdr
+ * layers on top at run time. Nothing here is read from a file at run time.
  */
 object Programs {
+
+    private val SHELLS = setOf("zsh", "bash", "fish", "sh", "dash", "nu", "pwsh", "powershell", "cmd", "elvish", "xonsh", "tcsh", "csh", "ksh", "ion")
+
+    private val INTERPRETERS = setOf("node", "bun", "bunx", "deno", "python", "python3", "npx", "pnpm", "yarn", "uv", "uvx", "ruby", "bundle", "env", "sudo", "nice", "time", "watch", "nodemon")
+
     private class Entry(val key: String, val name: String, val run: List<String>, val match: List<String>)
 
-    private class Data(val shells: Set<String>, val interpreters: Set<String>, val entries: List<Entry>)
-
-    private val data: Data by lazy {
-        val text = Programs::class.java.classLoader?.getResourceAsStream("programs.json")?.use { it.readBytes().toString(Charsets.UTF_8) }
-        val root = text?.let { runCatching { Json.parseToJsonElement(it).jsonObject }.getOrNull() }
-        if (root == null) Data(emptySet(), emptySet(), emptyList())
-        else {
-            fun set(k: String) = (root[k] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.toSet()
-            fun list(o: JsonObject, k: String) = (o[k] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
-            val programs = root["programs"] as? JsonObject ?: JsonObject(emptyMap())
-            Data(set("shells"), set("interpreters"), programs.mapNotNull { (k, v) ->
-                val o = v as? JsonObject ?: return@mapNotNull null
-                Entry(k, (o["name"] as? JsonPrimitive)?.contentOrNull ?: k, list(o, "run"), list(o, "match"))
-            })
-        }
-    }
+    private val ENTRIES = listOf(
+        Entry("claude", "Claude Code", listOf("claude"), listOf("claude-code")),
+        Entry("codex", "Codex", listOf("codex", "--no-daemon"), emptyList()),
+        Entry("pi", "Pi", listOf("pi"), emptyList()),
+        Entry("pig", "PiG", listOf("pig"), emptyList()),
+        Entry("opencode", "OpenCode", listOf("opencode"), emptyList()),
+        Entry("cursor", "Cursor", listOf("agent"), listOf("agent", "cursor-agent")),
+        Entry("copilot", "Copilot", listOf("copilot"), listOf("github-copilot")),
+        Entry("amp", "Amp", listOf("amp"), emptyList()),
+        Entry("grok", "Grok", listOf("grok"), listOf("grok-build")),
+        Entry("dsh-tui", "DeepSeek Harness", listOf("dsh-tui"), emptyList()),
+        Entry("goose", "goose", listOf("goose"), emptyList()),
+        Entry("antigravity", "Antigravity", listOf("agy"), listOf("agy")),
+        Entry("kimi", "Kimi", listOf("kimi"), listOf("kimi-code", "kimicodecli")),
+        Entry("kiro", "Kiro", listOf("kiro-cli"), listOf("kiro-cli")),
+        Entry("hermes", "Hermes", listOf("hermes"), emptyList()),
+        Entry("mastracode", "Mastra Code", emptyList(), emptyList()),
+        Entry("qoder", "Qoder", listOf("qodercli"), listOf("qodercli")),
+        Entry("muse", "Muse", emptyList(), emptyList()),
+        Entry("crush", "Crush", listOf("crush"), emptyList()),
+        Entry("command-code", "Command Code", emptyList(), emptyList()),
+        Entry("prime-agent", "Prime", emptyList(), emptyList()),
+        Entry("gemini", "Gemini", listOf("gemini"), emptyList()),
+        Entry("ollama", "Ollama", emptyList(), emptyList()),
+        Entry("omp", "oh-my-pi", listOf("omp"), listOf("oh-my-pi")),
+        Entry("agent", "Agent", emptyList(), emptyList()),
+        Entry("shell", "Shell", emptyList(), emptyList()),
+        Entry("program", "Program", emptyList(), emptyList()),
+        Entry("vim", "Vim", emptyList(), listOf("vi", "view")),
+        Entry("nvim", "Neovim", emptyList(), emptyList()),
+        Entry("hx", "Helix", emptyList(), listOf("helix")),
+        Entry("emacs", "Emacs", emptyList(), emptyList()),
+        Entry("nano", "nano", emptyList(), emptyList()),
+        Entry("less", "Pager", emptyList(), listOf("more", "man", "bat")),
+        Entry("lazygit", "Git Changes", emptyList(), listOf("gitui", "tig")),
+        Entry("git", "Git", emptyList(), emptyList()),
+        Entry("gh", "GitHub", emptyList(), emptyList()),
+        Entry("glab", "GitLab", emptyList(), emptyList()),
+        Entry("htop", "Activity", emptyList(), listOf("btop", "top", "btm", "glances")),
+        Entry("ssh", "SSH", emptyList(), listOf("mosh", "et")),
+        Entry("tmux", "tmux", emptyList(), listOf("zellij", "screen")),
+        Entry("rg", "Search", emptyList(), listOf("grep", "fzf", "fd", "find")),
+        Entry("curl", "curl", emptyList(), listOf("wget", "http", "httpie", "xh")),
+        Entry("ffmpeg", "FFmpeg", emptyList(), emptyList()),
+        Entry("make", "Make", emptyList(), listOf("just", "ninja")),
+        Entry("cmake", "CMake", emptyList(), emptyList()),
+        Entry("jupyter", "Jupyter", emptyList(), emptyList()),
+        Entry("node", "Node", emptyList(), emptyList()),
+        Entry("bun", "Bun", emptyList(), listOf("bunx")),
+        Entry("deno", "Deno", emptyList(), emptyList()),
+        Entry("python", "Python", emptyList(), listOf("python3", "ipython", "pip", "pip3")),
+        Entry("uv", "uv", emptyList(), listOf("uvx")),
+        Entry("poetry", "Poetry", emptyList(), emptyList()),
+        Entry("ruby", "Ruby", emptyList(), listOf("irb", "bundle", "gem", "rails")),
+        Entry("go", "Go", emptyList(), emptyList()),
+        Entry("cargo", "Cargo", emptyList(), listOf("rustc", "rustup")),
+        Entry("java", "Java", emptyList(), listOf("javac", "jshell")),
+        Entry("gradle", "Gradle", emptyList(), listOf("gradlew")),
+        Entry("mvn", "Maven", emptyList(), listOf("mvnw")),
+        Entry("dotnet", ".NET", emptyList(), emptyList()),
+        Entry("php", "PHP", emptyList(), listOf("artisan")),
+        Entry("composer", "Composer", emptyList(), emptyList()),
+        Entry("iex", "Elixir", emptyList(), listOf("elixir", "mix")),
+        Entry("erl", "Erlang", emptyList(), emptyList()),
+        Entry("ghci", "Haskell", emptyList(), listOf("ghc", "stack", "cabal")),
+        Entry("ocaml", "OCaml", emptyList(), listOf("utop", "dune", "opam")),
+        Entry("zig", "Zig", emptyList(), emptyList()),
+        Entry("swift", "Swift", emptyList(), emptyList()),
+        Entry("kotlin", "Kotlin", emptyList(), listOf("kotlinc")),
+        Entry("scala", "Scala", emptyList(), listOf("sbt")),
+        Entry("lua", "Lua", emptyList(), listOf("luajit")),
+        Entry("perl", "Perl", emptyList(), emptyList()),
+        Entry("R", "R", emptyList(), listOf("Rscript")),
+        Entry("julia", "Julia", emptyList(), emptyList()),
+        Entry("dart", "Dart", emptyList(), emptyList()),
+        Entry("flutter", "Flutter", emptyList(), emptyList()),
+        Entry("tsc", "TypeScript", emptyList(), listOf("tsx", "ts-node")),
+        Entry("npm", "npm", emptyList(), listOf("npx")),
+        Entry("pnpm", "pnpm", emptyList(), emptyList()),
+        Entry("yarn", "Yarn", emptyList(), emptyList()),
+        Entry("vite", "Vite", emptyList(), emptyList()),
+        Entry("next", "Next.js", emptyList(), emptyList()),
+        Entry("astro", "Astro", emptyList(), emptyList()),
+        Entry("nuxt", "Nuxt", emptyList(), listOf("nuxi")),
+        Entry("turbo", "Turborepo", emptyList(), emptyList()),
+        Entry("webpack", "webpack", emptyList(), emptyList()),
+        Entry("esbuild", "esbuild", emptyList(), emptyList()),
+        Entry("vitest", "Vitest", emptyList(), emptyList()),
+        Entry("jest", "Jest", emptyList(), emptyList()),
+        Entry("pytest", "pytest", emptyList(), emptyList()),
+        Entry("eslint", "ESLint", emptyList(), emptyList()),
+        Entry("prettier", "Prettier", emptyList(), emptyList()),
+        Entry("biome", "Biome", emptyList(), emptyList()),
+        Entry("ruff", "Ruff", emptyList(), emptyList()),
+        Entry("expo", "Expo", emptyList(), emptyList()),
+        Entry("tauri", "Tauri", emptyList(), emptyList()),
+        Entry("electron", "Electron", emptyList(), emptyList()),
+        Entry("prisma", "Prisma", emptyList(), emptyList()),
+        Entry("supabase", "Supabase", emptyList(), emptyList()),
+        Entry("django-admin", "Django", emptyList(), emptyList()),
+        Entry("flask", "Flask", emptyList(), emptyList()),
+        Entry("fastapi", "FastAPI", emptyList(), emptyList()),
+        Entry("psql", "PostgreSQL", emptyList(), listOf("postgres")),
+        Entry("mysql", "MySQL", emptyList(), listOf("mariadb")),
+        Entry("sqlite3", "SQLite", emptyList(), listOf("sqlite")),
+        Entry("redis-cli", "Redis", emptyList(), listOf("redis-server")),
+        Entry("mongosh", "MongoDB", emptyList(), listOf("mongo")),
+        Entry("docker", "Docker", emptyList(), listOf("docker-compose", "lazydocker")),
+        Entry("podman", "Podman", emptyList(), emptyList()),
+        Entry("kubectl", "Kubernetes", emptyList(), listOf("k9s", "minikube", "kind")),
+        Entry("helm", "Helm", emptyList(), emptyList()),
+        Entry("terraform", "Terraform", emptyList(), listOf("tofu")),
+        Entry("ansible", "Ansible", emptyList(), listOf("ansible-playbook")),
+        Entry("gcloud", "Google Cloud", emptyList(), emptyList()),
+        Entry("vercel", "Vercel", emptyList(), emptyList()),
+        Entry("netlify", "Netlify", emptyList(), emptyList()),
+        Entry("wrangler", "Cloudflare", emptyList(), emptyList()),
+        Entry("fly", "Fly.io", emptyList(), listOf("flyctl")),
+        Entry("caddy", "Caddy", emptyList(), emptyList()),
+        Entry("nginx", "nginx", emptyList(), emptyList()),
+        Entry("nix", "Nix", emptyList(), listOf("nix-shell", "nixos-rebuild")),
+        Entry("brew", "Homebrew", emptyList(), emptyList()),
+        Entry("apt", "apt", emptyList(), listOf("apt-get", "dpkg")),
+        Entry("dnf", "dnf", emptyList(), listOf("rpm-ostree")),
+        Entry("pacman", "pacman", emptyList(), listOf("yay", "paru")),
+    )
 
     private val byName: Map<String, Entry> by lazy {
-        buildMap { for (e in data.entries) { put(e.key.lowercase(), e); e.match.forEach { putIfAbsent(it.lowercase(), e) } } }
+        buildMap { for (e in ENTRIES) { put(e.key.lowercase(), e); e.match.forEach { putIfAbsent(it.lowercase(), e) } } }
     }
 
-    fun isShell(process: String) = AgentProgram.normalise(process) in data.shells
+    fun isShell(process: String) = AgentProgram.normalise(process) in SHELLS
 
     /** A process that only starts another one (node, bun, uv, sudo, env, watch ...). */
-    fun isInterpreter(process: String) = AgentProgram.normalise(process) in data.interpreters
+    fun isInterpreter(process: String) = AgentProgram.normalise(process) in INTERPRETERS
 
     /** The plain name Herdr gives a tool ("Activity" for htop, "Git Changes" for lazygit), or null for a program it does not list. */
     fun friendlyName(process: String): String? = byName[AgentProgram.normalise(process)]?.name
@@ -54,7 +167,7 @@ object Programs {
     }
 
     /** Every name Herdr lists for an agent that has a launch command ("agent" and "cursor-agent" for Cursor). */
-    fun agentNames(): Set<String> = buildSet { for (e in data.entries) if (e.run.isNotEmpty()) { add(e.key); addAll(e.match) } }.map { it.lowercase() }.toSet()
+    fun agentNames(): Set<String> = buildSet { for (e in ENTRIES) if (e.run.isNotEmpty()) { add(e.key); addAll(e.match) } }.map { it.lowercase() }.toSet()
 
     /**
      * The program a terminal really runs. For a plain process that is [name]; for an interpreter or launcher (node, bun, python, uv,
