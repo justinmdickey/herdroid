@@ -44,6 +44,7 @@ import dev.dickey.herdroid.backend.approval.Approval
 import dev.dickey.herdroid.ui.Format
 import dev.dickey.herdroid.ui.agents.CardActions
 import dev.dickey.herdroid.ui.agents.LocalApprovals
+import dev.dickey.herdroid.ui.agents.openMark
 import dev.dickey.herdroid.ui.agents.PullRefresh
 import dev.dickey.herdroid.ui.agents.RequestText
 import dev.dickey.herdroid.ui.agents.RowActions
@@ -88,6 +89,8 @@ fun SpacesContent(
     actions: RowActions? = null,
     /** Long-press on an agent. */
     onMore: ((AgentRow) -> Unit)? = null,
+    /** The space open in the wide two-pane layout: its card is marked. */
+    open: SpaceRef? = null,
 ) = CompositionLocalProvider(LocalApprovals provides approvals) {
     Column(Modifier.fillMaxSize()) {
         val waiting = groups.sumOf { it.needsYou }
@@ -120,7 +123,7 @@ fun SpacesContent(
                         val newMachine = g.id != null && (i == 0 || groups[i - 1].machineId != g.machineId)
                         if (showMachines && newMachine) item(key = "machine-" + g.machineId) { MachineLabel(g.machineName, first = i == 0) }
                         item(key = "space-" + (g.ref?.encode() ?: "none")) {
-                            SpaceCard(g, helpers, helperFolds, git[GitStatusCache.key(g.machineId, g.dir)], showMachines, actions, onMore, onOpenSpace, onOpenAgent)
+                            SpaceCard(g, helpers, helperFolds, git[GitStatusCache.key(g.machineId, g.dir)], showMachines, actions, onMore, onOpenSpace, onOpenAgent, open)
                         }
                     }
                 }
@@ -141,10 +144,10 @@ private fun MachineLabel(name: String, first: Boolean) {
 @Composable
 private fun SpaceCard(
     g: SpaceGroup, helpers: Map<AgentRef, List<AgentRow>>, helperFolds: Set<String>, git: GitInfo?, showMachine: Boolean, actions: RowActions?, onMore: ((AgentRow) -> Unit)?,
-    onOpenSpace: (SpaceRef) -> Unit, onOpenAgent: (AgentRef) -> Unit,
+    onOpenSpace: (SpaceRef) -> Unit, onOpenAgent: (AgentRef) -> Unit, open: SpaceRef? = null,
 ) {
     val ref = g.ref
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Surface)) {
+    Column(Modifier.fillMaxWidth().openMark(open != null && open == ref, "space-" + (ref?.encode() ?: "none"), 16.dp).clip(RoundedCornerShape(16.dp)).background(Surface)) {
         // The header: heavier than anything under it (Raised fill, 17 sp name, folder icon, chevron).
         Row(
             Modifier.fillMaxWidth().background(Raised).then(if (ref != null) Modifier.clickable { onOpenSpace(ref) } else Modifier)
