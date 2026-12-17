@@ -142,6 +142,14 @@ class AlertNotifierTest {
         assertEquals(listOf("Approve", "Deny", "Mute"), labels())
     }
 
+    @Test fun `what answers an agent needs an unlocked phone, Mute does not`() {
+        fun locked() = posted().actions.map { it.isAuthenticationRequired }
+        val n = AlertNotifier(context)
+        n.blocked(row, BlockToken(7, 1)); assertEquals(listOf(true, true, false), locked())
+        n.blocked(row.copy(agent = row.agent.copy(kind = BlockedKind.Question)), BlockToken(7, 2)); assertEquals(listOf(true, true, false), locked())
+        n.askMute(row, BlockToken(7, 2)); assertEquals(listOf(false, false, false), locked())
+    }
+
     @Test fun `a finished agent offers Mark read where the mark is shared, and carries its turn`() {
         val done = row.copy(agent = row.agent.copy(state = AgentState.Done, kind = null, seenSync = true))
         AlertNotifier(context).finished(done)

@@ -156,13 +156,14 @@ class AlertNotifier(private val context: Context, private val asks: (AgentRef) -
                 AlertButton.Interrupt -> button(k.label, receiver(AlertIds.ACTION_INTERRUPT, ref, token, title, id * 4, mutable = false))
                 AlertButton.MarkRead -> button(k.label, receiver(AlertIds.ACTION_MARK_READ, ref, token, title, id * 4, mutable = false))
                     .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ)
-                AlertButton.Mute -> button(k.label, receiver(AlertIds.ACTION_MUTE, ref, token, title, id * 4, mutable = false))
+                AlertButton.Mute -> button(k.label, receiver(AlertIds.ACTION_MUTE, ref, token, title, id * 4, mutable = false), unlock = false)
                     .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MUTE)
             }.build(),
         )
     }
 
-    private fun button(label: String, pi: PendingIntent) = NotificationCompat.Action.Builder(0, label, pi).setAuthenticationRequired(true)
+    /** [unlock] = only on an unlocked phone. Such a button closes the notification shade, so Mute, which sends nothing and asks how long next, goes without. */
+    private fun button(label: String, pi: PendingIntent, unlock: Boolean = true) = NotificationCompat.Action.Builder(0, label, pi).setAuthenticationRequired(unlock)
 
     /** Mute was tapped: the same alert, silently, with the lengths as its buttons. The next prompt brings the usual buttons back. */
     fun askMute(row: AgentRow, token: BlockToken) {
@@ -173,7 +174,7 @@ class AlertNotifier(private val context: Context, private val asks: (AgentRef) -
         val body = if (done) AlertText.finishedBody(row) else AlertText.body(ApprovalAlerts.name(row, asks(ref)))
         val b = base(ref, id, title, body + "\n" + AlertText.MUTE_HOW_LONG, if (done) AlertText.PUBLIC_DONE else AlertText.PUBLIC_NEEDS_YOU)
             .setContentText(AlertText.MUTE_HOW_LONG).setPriority(if (done) NotificationCompat.PRIORITY_DEFAULT else NotificationCompat.PRIORITY_HIGH)
-        for (how in MuteFor.entries) b.addAction(button(how.label, receiver(AlertIds.muteAction(how), ref, token, title, id * 4, mutable = false)).build())
+        for (how in MuteFor.entries) b.addAction(button(how.label, receiver(AlertIds.muteAction(how), ref, token, title, id * 4, mutable = false), unlock = false).build())
         post(id, b.build())
     }
 
