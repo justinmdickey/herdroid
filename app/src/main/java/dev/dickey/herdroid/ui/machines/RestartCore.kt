@@ -17,9 +17,14 @@ import dev.dickey.herdroid.ui.theme.AccentText
 import dev.dickey.herdroid.ui.theme.Raised
 import dev.dickey.herdroid.ui.theme.TextSecondary
 
-/** When the machine's page offers "Restart core": a herdr-core machine (alone or beside the TUI), connected, and never the demo. */
+/**
+ * When the machine's page offers "Restart core": a herdr-core machine (alone or beside the TUI) that has connected in this run
+ * of the app, connected or reconnecting (the frozen core is exactly when the link is down), and never the demo.
+ */
 fun restartAvailable(m: Machine?, st: MachineStatus?): Boolean =
-    m != null && !m.demo && st != null && st.state == LinkState.Connected && (st.kind == BackendKind.Core || st.kind == BackendKind.Both)
+    m != null && !m.demo && st != null &&
+        (st.state == LinkState.Connected || st.state == LinkState.Reconnecting) &&
+        (st.kind == BackendKind.Core || st.kind == BackendKind.Both)
 
 /** "Restart core" among the machine's actions. The row stays while a restart runs, muted, so the button cannot be tapped twice. */
 @Composable

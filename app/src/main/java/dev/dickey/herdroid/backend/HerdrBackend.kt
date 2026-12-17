@@ -49,10 +49,11 @@ interface HerdrBackend {
     suspend fun probe(timeoutMs: Long = 4_000): Boolean = true
 
     /**
-     * The core's process id (herdr-core's `server.status` `pid`), or null when the server cannot answer within [timeoutMs].
-     * A new core after a restart reports a different one, which is how a restart is known to have worked.
+     * The core's own identity from `server.status`: its process id and how long it has been up. Null when the server cannot
+     * answer within [timeoutMs]. A restart gives the new core a different pid and a small uptime, which is how a restart is
+     * known to have worked.
      */
-    suspend fun corePid(timeoutMs: Long = 5_000): Long? = null
+    suspend fun coreIdentity(timeoutMs: Long = 5_000): CoreIdentity? = null
 
     /**
      * Restarts the core (`server.restart`): its programs keep running and the next core adopts them. Only a herdr-core machine can;
@@ -172,7 +173,10 @@ interface HerdrBackend {
     fun close() {}
 }
 
-/** What a core's answer to a restart was. Success is decided by the facts (a new [HerdrBackend.corePid]), not by this. */
+/** A core's identity from `server.status`; a null field is one the server did not give. */
+data class CoreIdentity(val pid: Long?, val uptimeMs: Long?)
+
+/** What a core's answer to a restart was. Success is decided by the facts (a new [HerdrBackend.coreIdentity]), not by this. */
 sealed interface CoreRestart {
     /** The core took the call and answered; the new core adopts the terminals. */
     data object Accepted : CoreRestart

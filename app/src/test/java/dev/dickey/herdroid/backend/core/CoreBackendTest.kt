@@ -454,17 +454,18 @@ class CoreBackendTest {
         assertTrue(d.await().startsWith("t"))
     }
 
-    @Test fun `corePid reads the pid from the status`() = runTest {
+    @Test fun `coreIdentity reads the pid and the uptime from the status`() = runTest {
         val r = Rig(this); r.start()
-        r.server.pid = 4242
-        assertEquals(4242L, r.backend.corePid())
+        r.server.pid = 4242; r.server.uptimeMs = 77_000
+        assertEquals(dev.dickey.herdroid.backend.CoreIdentity(4242L, 77_000L), r.backend.coreIdentity())
     }
 
     @Test fun `a restart the core answers is Accepted`() = runTest {
         val r = Rig(this); r.start()
         assertEquals(dev.dickey.herdroid.backend.CoreRestart.Accepted, r.backend.restartCore())
         assertEquals(1, r.server.calls.count { it.first == "server.restart" })
-        assertEquals("the fake's new core has a new pid", 1001L, r.server.pid)
+        assertEquals("the fake's new core has a new pid and no uptime", 1001L, r.server.pid)
+        assertEquals(0L, r.server.uptimeMs)
     }
 
     @Test fun `a restart whose answer is lost with the core going away is still Accepted`() = runTest {

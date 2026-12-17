@@ -236,10 +236,10 @@ class CoreBackend(
         kotlinx.coroutines.withTimeoutOrNull(timeoutMs) { client().call("server.status"); true } ?: false
     } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { false }
 
-    /** The core's process id from `server.status`; a restart gives the new core a different one. Null when it cannot answer. */
-    override suspend fun corePid(timeoutMs: Long): Long? = try {
+    /** The core's pid and uptime from `server.status`; a restart gives the new core a different pid and a small uptime. */
+    override suspend fun coreIdentity(timeoutMs: Long): dev.dickey.herdroid.backend.CoreIdentity? = try {
         val r = client().call("server.status", timeoutMs = timeoutMs) as? JsonObject
-        (r?.get("pid") as? JsonPrimitive)?.longOrNull
+        r?.let { dev.dickey.herdroid.backend.CoreIdentity((it["pid"] as? JsonPrimitive)?.longOrNull, (it["uptime_ms"] as? JsonPrimitive)?.longOrNull) }
     } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }
 
     /** `server.restart`: the programs keep running, the connection drops when the core goes away. A hang or a lost answer is [CoreRestart.NoAnswer]. */

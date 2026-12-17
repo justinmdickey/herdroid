@@ -60,8 +60,9 @@ class FakeCoreServer(private val scope: CoroutineScope) {
     var holdSend: CompletableDeferred<Unit>? = null
     /** When set, every request is held until it completes: a core that answers nothing. */
     var holdAll: CompletableDeferred<Unit>? = null
-    /** `server.status` reports this as `pid`; a `server.restart` gives the new core a different one. */
+    /** `server.status` reports this as `pid` and `uptime_ms`; a `server.restart` gives the new core a different pid and no uptime. */
     var pid = 1000L
+    var uptimeMs = 500L
     /** When set, `server.restart` answers with this error kind instead of stopping the core. */
     var restartRefused: String? = null
     /** When set, `server.restart` is held until it completes: the answer is lost or never comes. */
@@ -200,11 +201,11 @@ class FakeCoreServer(private val scope: CoroutineScope) {
             })
             "events.subscribe" -> { subscribers += p; ok(buildJsonObject { put("seq", seq); put("terminals", JsonArray(terminals.values.toList())) }) }
             "terminal.list" -> ok(buildJsonObject { put("terminals", JsonArray(terminals.values.toList())); put("hidden_finished", 0) })
-            "server.status" -> ok(buildJsonObject { put("pid", pid) })
+            "server.status" -> ok(buildJsonObject { put("pid", pid); put("uptime_ms", uptimeMs) })
             "server.restart" -> {
                 restartRefused?.let { return err(it, "restart refused: $it") }
                 holdRestart?.await()
-                pid++
+                pid++; uptimeMs = 0
                 ok(buildJsonObject { put("stopped", true) })
             }
             "terminal.read" -> ok(buildJsonObject { put("text", screen); put("complete", true); put("how", "screen") })

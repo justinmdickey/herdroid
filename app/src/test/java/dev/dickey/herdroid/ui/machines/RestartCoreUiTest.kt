@@ -36,13 +36,23 @@ class RestartCoreUiTest {
     private val m = Machine("m1", "Box", "h", username = "u")
     private fun st(state: LinkState, kind: BackendKind?) = MachineStatus(state, kind = kind)
 
-    @Test fun `the entry is offered only for a connected herdr-core machine, never the demo`() {
+    @Test fun `the entry is offered for a connected herdr-core machine, never the demo`() {
         assertTrue(restartAvailable(m, st(LinkState.Connected, BackendKind.Core)))
         assertTrue("also beside the TUI", restartAvailable(m, st(LinkState.Connected, BackendKind.Both)))
         assertFalse("TUI only", restartAvailable(m, st(LinkState.Connected, BackendKind.Tui)))
-        assertFalse("offline", restartAvailable(m, st(LinkState.Reconnecting, BackendKind.Core)))
         assertFalse("demo", restartAvailable(m.copy(demo = true), st(LinkState.Connected, BackendKind.Core)))
         assertFalse(restartAvailable(null, null))
+    }
+
+    @Test fun `the frozen case shows it while reconnecting, the first connect and the hard stops do not`() {
+        assertTrue("the link went down: it was a core", restartAvailable(m, st(LinkState.Reconnecting, BackendKind.Core)))
+        assertTrue(restartAvailable(m, st(LinkState.Reconnecting, BackendKind.Both)))
+        assertFalse("TUI only", restartAvailable(m, st(LinkState.Reconnecting, BackendKind.Tui)))
+        assertFalse("never connected", restartAvailable(m, MachineStatus(LinkState.Connecting)))
+        assertFalse(restartAvailable(m, st(LinkState.NeedsTrust, BackendKind.Core)))
+        assertFalse(restartAvailable(m, st(LinkState.KeyChanged, BackendKind.Core)))
+        assertFalse(restartAvailable(m, st(LinkState.AuthFailed, BackendKind.Core)))
+        assertFalse(restartAvailable(m, st(LinkState.Failed, BackendKind.Core)))
     }
 
     @Test fun `the tap asks first, and the question's answer restarts`() {
