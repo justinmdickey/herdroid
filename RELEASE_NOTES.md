@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- See the working folder at the top of a session. Tap it to copy the full path.
 - On tablets and foldables, the list and the open agent sit side by side.
 
 ## 0.36.0

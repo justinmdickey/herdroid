@@ -57,6 +57,7 @@ import dev.dickey.herdroid.ui.settings.QuickKeyList
 import dev.dickey.herdroid.ui.settings.QuickKeysCallbacks
 import dev.dickey.herdroid.ui.settings.QuickKeysContent
 import dev.dickey.herdroid.ui.settings.QuickKeysUi
+import dev.dickey.herdroid.ui.Format
 import dev.dickey.herdroid.ui.settings.SettingsCallbacks
 import dev.dickey.herdroid.ui.settings.SettingsContent
 import dev.dickey.herdroid.ui.settings.SettingsUi
@@ -629,6 +630,21 @@ class ScreensShotTest {
         )
         shot("terminal-watching") { dev.dickey.herdroid.ui.terminal.TerminalContent(ui, dev.dickey.herdroid.ui.terminal.TerminalCallbacks()) { } }
         onNodeWithText("Watching").assertExists(); Unit
+    }
+
+    /** The live terminal header with its machine · folder line. */
+    @Test fun terminalHeaderFolder() = with(rule) {
+        val row = demoRows().first { it.agent.state == AgentState.Blocked && it.agent.kind == BlockedKind.Permission }
+        val ui = dev.dickey.herdroid.ui.terminal.TerminalUi("build", Format.headerSub("Laptop", row.agent.cwd), dev.dickey.herdroid.ui.terminal.TermState.Live, agent = row.agent)
+        shot("terminal-folder") { dev.dickey.herdroid.ui.terminal.TerminalContent(ui, dev.dickey.herdroid.ui.terminal.TerminalCallbacks()) { } }
+    }
+
+    /** Tapping the agent header's machine · folder line opens the folder dialog with its one Copy action. */
+    @Test fun agentFolderDialog() = with(rule) {
+        val row = demoRows().first { it.agent.state == AgentState.Blocked && it.agent.kind == BlockedKind.Permission }
+        shotOpened("agent-folder-dialog", { onNodeWithText("Laptop \u00b7 ~/work/billing").performClick() }) {
+            AgentContent(AgentUi(row, screenText, connected = true, draft = "", nowMs = now), withReplyButtons())
+        }
     }
 
     @Test fun voiceSettings() = with(rule) {

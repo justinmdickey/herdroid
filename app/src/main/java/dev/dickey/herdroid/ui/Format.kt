@@ -47,6 +47,23 @@ object Format {
         return "$program \u00b7 $folder"
     }
 
+    /** A folder longer than this is cut from the left ("…/api/src") in the header line. */
+    const val FOLDER_LINE_MAX = 28
+
+    /** The folder as the session header shows it: home as "~" ([Folders.short]), cut from the left when longer than [FOLDER_LINE_MAX]. */
+    fun folderLine(cwd: String): String {
+        val s = dev.dickey.herdroid.backend.Folders.short(cwd.trim())
+        if (s.length <= FOLDER_LINE_MAX) return s
+        val last = s.lastIndexOf('/')
+        val cut = if (last <= 0) -1 else s.lastIndexOf('/', last - 1)
+        return "\u2026" + if (cut < 0) s else s.substring(cut)
+    }
+
+    /** The session header's second line: "machine · folder", or the machine alone when no folder is known. */
+    fun headerSub(machine: String?, cwd: String): String =
+        listOfNotNull(machine?.trim()?.takeIf { it.isNotEmpty() }, folderLine(cwd).takeIf { it.isNotEmpty() })
+            .joinToString(" \u00b7 ")
+
     /** A bare shell: no program that reports state, nothing to say about it. */
     fun isPlainShell(a: Agent): Boolean =
         (a.state == AgentState.None || a.state == AgentState.Idle) && a.message.isBlank() &&

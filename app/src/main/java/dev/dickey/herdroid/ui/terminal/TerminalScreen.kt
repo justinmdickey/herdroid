@@ -52,6 +52,7 @@ import dev.dickey.herdroid.ui.components.stateColor
 import dev.dickey.herdroid.ui.theme.Success
 import dev.dickey.herdroid.ui.components.IconAction
 import dev.dickey.herdroid.ui.components.KeyChip
+import dev.dickey.herdroid.ui.components.FolderDialog
 import dev.dickey.herdroid.ui.components.ScreenHeader
 import dev.dickey.herdroid.ui.logo.AgentLogo
 import dev.dickey.herdroid.ui.reply.Composer
@@ -150,8 +151,10 @@ fun TerminalContent(ui: TerminalUi, cb: TerminalCallbacks, pill: @Composable () 
         var menu by remember { mutableStateOf(false) }
         var askControl by remember { mutableStateOf(false) }
         var sizeDialog by remember { mutableStateOf(false) }
+        var folderOpen by remember { mutableStateOf(false) }
+        val cwd = ui.agent?.cwd.orEmpty()
         if (ui.search != null) SearchBar(ui.search, cb.search)
-        else ScreenHeader(ui.title, ui.subtitle, onBack = cb.onBack, leading = ui.agent?.let { a -> { AgentLogo(a, size = 36.dp) } }) {
+        else ScreenHeader(ui.title, ui.subtitle, onBack = cb.onBack, leading = ui.agent?.let { a -> { AgentLogo(a, size = 36.dp) } }, onSubtitleClick = if (cwd.isNotBlank()) { { folderOpen = true } } else null) {
             cb.onSearch?.let { IconAction(HerdroidIcons.Search, "Search", onClick = it) }
             Box {
                 IconAction(HerdroidIcons.More, "More", onClick = { menu = true })
@@ -176,6 +179,7 @@ fun TerminalContent(ui: TerminalUi, cb: TerminalCallbacks, pill: @Composable () 
                 }
             }
         }
+        if (folderOpen && cwd.isNotBlank()) FolderDialog(cwd.trim(), { folderOpen = false })
         if (sizeDialog) androidx.compose.material3.AlertDialog(
             onDismissRequest = { sizeDialog = false }, containerColor = Raised,
             title = { Text("Text size", color = TextPrimary) },

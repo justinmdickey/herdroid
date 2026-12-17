@@ -80,15 +80,18 @@ fun IconAction(icon: ImageVector, description: String, tint: Color = TextPrimary
     ) { Icon(icon, contentDescription = null, tint = if (enabled) tint else TextMuted, modifier = Modifier.size(24.dp)) }
 }
 
-/** The screen header: 48 dp, title in 18 sp bold, an optional back arrow, actions on the right. */
+/** The screen header: 48 dp, title in 18 sp bold, an optional back arrow, actions on the right. [onSubtitleClick] makes the subtitle line tappable. */
 @Composable
-fun ScreenHeader(title: String, subtitle: String? = null, onBack: (() -> Unit)? = null, leading: (@Composable () -> Unit)? = null, overflow: TextOverflow = TextOverflow.Ellipsis, actions: @Composable () -> Unit = {}) {
+fun ScreenHeader(title: String, subtitle: String? = null, onBack: (() -> Unit)? = null, leading: (@Composable () -> Unit)? = null, overflow: TextOverflow = TextOverflow.Ellipsis, onSubtitleClick: (() -> Unit)? = null, actions: @Composable () -> Unit = {}) {
     Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
         if (onBack != null) IconAction(HerdroidIcons.Back, "Back", onClick = onBack) else Spacer(Modifier.width(16.dp))
         if (leading != null) { leading(); Spacer(Modifier.width(10.dp)) }
-        Column(Modifier.weight(1f)) {
+        // A tappable subtitle makes the whole title block the target (48 dp tall), so the header keeps its height and place.
+        Column(Modifier.weight(1f).then(if (onSubtitleClick != null) Modifier.clickable(onClick = onSubtitleClick).semantics { role = Role.Button } else Modifier)) {
             Text(title, color = TextPrimary, fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = overflow)
-            if (subtitle != null) Text(subtitle, color = TextSecondary, fontSize = 13.sp, lineHeight = 16.sp, maxLines = 1, overflow = overflow)
+            if (subtitle != null) Text(
+                subtitle, color = TextSecondary, fontSize = 13.sp, lineHeight = 16.sp, maxLines = 1, overflow = overflow,
+            )
         }
         actions()
     }

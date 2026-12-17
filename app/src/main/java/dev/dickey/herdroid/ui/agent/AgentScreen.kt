@@ -52,6 +52,7 @@ import dev.dickey.herdroid.ui.search.SearchCallbacks
 import dev.dickey.herdroid.ui.search.SearchUi
 import dev.dickey.herdroid.ui.text.FittedScreen
 import dev.dickey.herdroid.ui.text.SearchedScreen
+import dev.dickey.herdroid.ui.components.FolderDialog
 import dev.dickey.herdroid.ui.components.ScreenHeader
 import dev.dickey.herdroid.ui.logo.AgentLogo
 import dev.dickey.herdroid.ui.reply.Composer
@@ -172,6 +173,8 @@ fun AgentContent(ui: AgentUi, cb: AgentCallbacks, pill: @Composable () -> Unit =
     val working = row?.agent?.state == AgentState.Working
     Column(Modifier.fillMaxSize()) {
         var menu by remember { mutableStateOf(false) }
+        var folderOpen by remember { mutableStateOf(false) }
+        val cwd = row?.agent?.cwd.orEmpty()
         if (ui.search != null) {
             SearchBar(ui.search, cb.search)
             SearchedScreen(ui.log, ui.hits, Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp))
@@ -179,7 +182,8 @@ fun AgentContent(ui: AgentUi, cb: AgentCallbacks, pill: @Composable () -> Unit =
             row?.agent?.let { dev.dickey.herdroid.ui.approval.openApproval(it, ui.approval) }?.let { dev.dickey.herdroid.ui.approval.ApprovalCard(it, ui.connected, cb.onApprove, cb.onDeny, cb.onChoose, maxLines = 3) }
             return@Column
         }
-        ScreenHeader(row?.agent?.let { Format.displayName(it) } ?: "Agent", row?.machineName, onBack = cb.onBack, leading = row?.let { r -> { AgentLogo(r.agent, size = 36.dp) } }) {
+        if (folderOpen && cwd.isNotBlank()) FolderDialog(cwd.trim(), { folderOpen = false })
+        ScreenHeader(row?.agent?.let { Format.displayName(it) } ?: "Agent", Format.headerSub(row?.machineName, cwd), onBack = cb.onBack, leading = row?.let { r -> { AgentLogo(r.agent, size = 36.dp) } }, onSubtitleClick = cwd.takeIf { it.isNotBlank() }?.let { { folderOpen = true } }) {
             if (ui.chat != null || ui.chatLoading) IconAction(if (chatOn) HerdroidIcons.Text else HerdroidIcons.Chat, if (chatOn) "Screen text" else "Chat", onClick = cb.onToggleChat)
             if (SHOW_LIVE_TERMINAL && ui.canTerminal) IconAction(HerdroidIcons.Terminal, "Live terminal", enabled = ui.connected, onClick = cb.onLiveTerminal)
             Box {

@@ -24,6 +24,26 @@ class FormatTest {
         assertEquals("shell \u00b7 api", n("", cwd = "/srv/api")); assertEquals("pi", n("pi")); assertEquals("claude-code \u00b7 app", n("~", "claude-code", "/home/u/app"))
     }
 
+    @Test fun `folder line shortens home and cuts long paths from the left`() {
+        assertEquals("~", Format.folderLine("/home/u"))
+        assertEquals("~/work/app", Format.folderLine("/home/u/work/app"))
+        assertEquals("~/my docs/app", Format.folderLine("/home/u/my docs/app"))
+        assertEquals("/", Format.folderLine("/"))
+        assertEquals("/srv/api", Format.folderLine("/srv/api/"))
+        assertEquals("", Format.folderLine(""))
+        assertEquals("\u2026/api/src", Format.folderLine("/srv/development/projects/api/src"))
+        assertEquals("~/work/app", Format.folderLine("/home/u/work/app"))
+    }
+
+    @Test fun `header line joins machine and folder, machine alone without one`() {
+        assertEquals("Laptop \u00b7 ~/work/app", Format.headerSub("Laptop", "/home/u/work/app"))
+        assertEquals("Laptop", Format.headerSub("Laptop", ""))
+        assertEquals("Laptop", Format.headerSub("Laptop", "   "))
+        assertEquals("~/work/app", Format.headerSub(null, "/home/u/work/app"))
+        assertEquals("", Format.headerSub(null, ""))
+        assertEquals("Laptop \u00b7 \u2026/api/src", Format.headerSub("Laptop", "/srv/development/projects/api/src"))
+    }
+
     @Test fun `a shell prompt is not a task line`() {
         assertTrue(Format.isPlainShell(Agent("m", "t", "~", app = "bash", task = "u@box:~/src$")))
         assertEquals("", Format.taskLine("user@box:~$ ")); assertEquals("", Format.taskLine("tester@box: /")); assertEquals("", Format.taskLine("tester@box: ~/work")); assertEquals("ssh: a b", Format.taskLine("ssh: a b")); assertEquals("Fixing tests", Format.taskLine("Fixing tests"))
