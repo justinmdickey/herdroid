@@ -16,6 +16,9 @@ object ScreenPrep {
         return PreparedScreen(lines, lines.maxOf { width(it) })
     }
 
+    /** Every row, the blank ones at the top too: only the padding at the end of each row and the blank rows under the text are cut. */
+    fun rows(text: String, palette: IntArray): List<List<AnsiRun>> = Ansi.parse(text, palette).map(::trimEnd).dropLastWhile(::isBlank)
+
     private fun width(line: List<AnsiRun>) = line.sumOf { it.text.codePointCount(0, it.text.length) }
     private fun isBlank(line: List<AnsiRun>) = line.all { it.text.isBlank() }
 
