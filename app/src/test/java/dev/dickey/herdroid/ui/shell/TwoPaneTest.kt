@@ -245,4 +245,12 @@ class TwoPaneNavTest {
         rule.onNodeWithTag("pane").assertExists()
         rule.onNodeWithTag("pane").assert(hasAnyDescendant(hasText("a1")))
     } }
+
+    @Test fun `on a wide window an open agent never covers the Machines or Settings tab`() {
+        assertFalse(TwoPaneLayout.covers(840.dp, "agent:x"))
+        assertFalse(TwoPaneLayout.covers(840.dp, "space:x"))
+        assertTrue("full-screen pages still cover", TwoPaneLayout.covers(840.dp, "diagnostics"))
+        assertTrue("narrow covers as before", TwoPaneLayout.covers(411.dp, "agent:x"))
+        assertFalse(TwoPaneLayout.covers(840.dp, null))
+    }
 }

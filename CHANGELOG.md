@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Tablets and foldables: on a window 600 dp or wider, the list sits on the left and the open agent, its terminal or a space on the right, with the open row marked. Back closes the right side; Machines and Settings stay full width. Phones are unchanged. Tried on an emulator set to tablet size, upright and sideways; not on a real foldable.
+
 ## 0.36.0
 
 - "Restart core" on a machine's page restarts herdr-core while the programs in its terminals keep running. It also works on a core that is frozen: when it gives no answer for 5 seconds, Herdroid stops only the stuck core process, and only if there is exactly one and Herdr's separate holder process is keeping the programs alive. Otherwise it leaves the core alone and says why. It shows while the machine says Reconnecting too, since a frozen core soon looks like that. Tried on an emulator against a healthy, a frozen and an already disconnected core: all terminals and programs lived on. Not tried on a real phone or macOS.

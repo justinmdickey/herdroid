@@ -39,6 +39,12 @@ object TwoPaneLayout {
 
     /** TwoPane when the window is wide, the tab has a list (Spaces or Agents) and nothing full-screen is pushed; otherwise the stack. */
     fun mode(width: Dp, listTab: Boolean, route: String?): Boolean = isWide(width) && listTab && (route == null || isPane(route))
+
+    /**
+     * Whether [route] covers the window. On a wide window an agent, terminal or space never does: on the Machines or Settings tab
+     * it waits, hidden, until a list tab shows it again beside the list, so the bottom bar stays.
+     */
+    fun covers(width: Dp, route: String?): Boolean = route != null && !(isWide(width) && isPane(route))
 }
 
 /** The wide layout: the list at [leftWidth] on the left, a 1 dp divider in the hairline, and [right] filling the rest. */

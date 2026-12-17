@@ -447,7 +447,7 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
     BoxWithConstraints(Modifier.fillMaxSize()) {
         if (TwoPaneLayout.mode(maxWidth, tab == Tab.Agents || tab == Tab.Spaces, p)) {
             TwoPane(TwoPaneLayout.listWidth(maxWidth), left = listTab, right = { if (p != null) pushedScreen() else PickAgentPane() })
-        } else if (p != null) {
+        } else if (TwoPaneLayout.covers(maxWidth, p)) {
             pushedScreen()
         } else {
             listTab()
