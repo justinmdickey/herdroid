@@ -19,7 +19,7 @@ class ClaudeParserTest {
 
     @Test fun `tool results are paired with their calls by id`() {
         val calls = Fixtures.run(p, "claude/v1-basic.jsonl").items.filterIsInstance<ToolCall>()
-        assertEquals("Bash", calls[0].name); assertEquals("List files", calls[0].summary); assertEquals("ls -la", calls[0].input); assertEquals(ToolStatus.Ok, calls[0].status)
+        assertEquals("Bash", calls[0].name); assertEquals("List files", calls[0].summary); assertEquals("ls -la\ncat main.txt", calls[0].input); assertEquals(ToolStatus.Ok, calls[0].status)
         assertEquals("main.txt\nREADME.txt", calls[0].output)
         assertEquals("Edit", calls[1].name); assertEquals("main.txt", calls[1].summary); assertEquals(ToolStatus.Error, calls[1].status)
         assertEquals("Error: file changed on disk", calls[1].output)
