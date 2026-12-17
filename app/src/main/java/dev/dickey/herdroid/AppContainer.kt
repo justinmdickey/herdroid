@@ -60,8 +60,11 @@ class AppContainer(private val context: Context, val scope: CoroutineScope) {
     /** The "Next waiting" pill: after you answer an agent, the next one that needs you. */
     val next by lazy { dev.dickey.herdroid.ui.agent.NextWaitingState(scope, { connections.rows.value }) }
 
+    /** What each waiting agent asks for: one summary for the screens, the list and the alerts. */
+    val approvals by lazy { dev.dickey.herdroid.backend.approval.ApprovalBook(scope, connections.rows, { connections.backend(it) }) }
+
     private val alertDetails by lazy { settings.alertsDetails.stateIn(scope, SharingStarted.Eagerly, false) }   // private until the saved choice is read: never leak on a cold start
-    val notifier by lazy { AlertNotifier(context) { alertDetails.value } }
+    val notifier by lazy { AlertNotifier(context, { approvals.all.value[it] }) { alertDetails.value } }
 
     /** Demo machines never alert: their agents are fake. */
     private val realRows by lazy {
@@ -70,7 +73,7 @@ class AppContainer(private val context: Context, val scope: CoroutineScope) {
             rows.filter { it.agent.machineId !in demo }
         }
     }
-    val alertEngine by lazy { AlertEngine(scope, realRows, settings.alerts, settings.alertsDone, notifier) }
+    val alertEngine by lazy { AlertEngine(scope, combine(realRows, approvals.all, dev.dickey.herdroid.notify.ApprovalAlerts::nameAll), settings.alerts, settings.alertsDone, notifier) }
     val alertActions by lazy { AlertActions({ ref -> connections.rows.value.firstOrNull { it.ref == ref } }, { alertEngine.tracker.token(it) }, { connections.backend(it) }) }
 
     val http: OkHttpClient by lazy { OkHttpClient.Builder().build() }
@@ -115,7 +118,10 @@ class AppContainer(private val context: Context, val scope: CoroutineScope) {
         scope.launch { settings.restore() }
         connections.start()
         watchNetwork()
+        approvals.start()
         alertEngine.start()
+        // An alert goes out at once; what it asks is read a moment later and then fills it in, without a second sound.
+        scope.launch { dev.dickey.herdroid.notify.ApprovalAlerts.follow(approvals.all, { connections.rows.value }, { alertEngine.tracker.token(it) }, notifier::update) }
         // The home-screen widget follows the same rows as the alerts.
         dev.dickey.herdroid.widget.WidgetBus.restore(context)
         scope.launch { dev.dickey.herdroid.widget.WidgetBus.follow(context, realRows) }

@@ -2,6 +2,7 @@ package dev.dickey.herdroid.notify
 
 import dev.dickey.herdroid.backend.AgentRow
 import dev.dickey.herdroid.backend.BlockedKind
+import dev.dickey.herdroid.backend.approval.Approval
 import dev.dickey.herdroid.ui.Format
 
 /** The words of an alert. Pure, so tests pin them. */
@@ -18,8 +19,18 @@ object AlertText {
 
     fun finishedBody(row: AgentRow): String = "${row.machineName} · Done"
 
-    /** Approve and Deny only make sense for a permission prompt; a question or a sign-in is answered with Reply. */
-    fun canApprove(row: AgentRow): Boolean = row.agent.kind == BlockedKind.Permission
+    /** Approve and Deny only make sense for a permission prompt; a question or a sign-in is answered with Reply. [asks] may know it has no plain yes and no. */
+    fun canApprove(row: AgentRow, asks: Approval? = null): Boolean = row.agent.kind == BlockedKind.Permission && asks?.pair != false
+
+    /** The opened alert: what it asks, why, and the first lines of the command or the change. */
+    fun expanded(row: AgentRow, asks: Approval): String {
+        val p = asks.preview(EXPANDED_LINES)
+        val lines = p.lines.map { it.text } + p.cut
+        return (listOf("${row.machineName} · ${asks.title}", asks.reason, dev.dickey.herdroid.backend.approval.CommandPreview.shortPath(asks.place)) + lines + if (asks.certain) "" else UNSURE).filter { it.isNotBlank() }.joinToString("\n")
+    }
+
+    private const val EXPANDED_LINES = 4
+    const val UNSURE = "Open it to check what it asks."
 
     /** What a locked phone shows when "Show details on lock screen" is off: no name, machine, question or output. */
     const val PUBLIC_NEEDS_YOU = "An agent needs you"
