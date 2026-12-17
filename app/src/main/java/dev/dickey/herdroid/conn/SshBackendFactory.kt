@@ -7,10 +7,16 @@ import dev.dickey.herdroid.backend.GitInfo
 import dev.dickey.herdroid.backend.GitProbe
 import dev.dickey.herdroid.backend.HostProbe
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import dev.dickey.herdroid.backend.LinkLost
 import dev.dickey.herdroid.backend.tui.TuiBackend
 import dev.dickey.herdroid.ssh.SshTuiLink
@@ -23,9 +29,11 @@ import dev.dickey.herdroid.demo.DemoBackend
 import dev.dickey.herdroid.ssh.AuthFailed
 import dev.dickey.herdroid.ssh.CoreCommand
 import dev.dickey.herdroid.ssh.Identity
+import dev.dickey.herdroid.ssh.KeyText
 import dev.dickey.herdroid.ssh.SshSession
 import dev.dickey.herdroid.ssh.SshTarget
 import dev.dickey.herdroid.ssh.SshTransport
+import dev.dickey.herdroid.ssh.ioScope
 
 /** The app's factory: demo machines get the fake backend, real ones an SSH session running the core's `connect` or talking to the TUI socket. */
 class SshBackendFactory(
@@ -35,21 +43,33 @@ class SshBackendFactory(
     private val stats: ConnectionStats? = null,
 ) : BackendFactory {
     /** One extra login per machine, shared by every live terminal, scan and probe, and closed a while after the last one is done. */
-    private val pools = HashMap<String, SessionPool>()
-    private fun poolOf(m: Machine, kind: String) = synchronized(pools) { pools.getOrPut(m.id + "/" + kind) { SessionPool(cooldownMs = if (kind == "term") 5_000 else 0) } }
+    private val pools = HashMap<String, Pair<String, SessionPool>>()
 
-    /** The login the link, scans and probes share. */
-    private suspend fun shared(m: Machine, reason: String): SshSession = poolOf(m, "main").acquire { open(m, reason) }
+    /**
+     * A login from the pool of [m]. A pool belongs to one address, user and key: after an edit a new one takes its place, and the logins of
+     * the old one close when their last user lets go.
+     */
+    private suspend fun acquire(m: Machine, kind: String, reason: String, link: Boolean = false): SessionPool.Lease {
+        val target = targetFor(m)
+        val key = target.signInKey()
+        val pool = synchronized(pools) {
+            val id = m.id + "/" + kind
+            pools[id]?.takeIf { it.first == key }?.second ?: SessionPool(cooldownMs = if (kind == "term") 5_000 else 0).also { pools[id] = key to it }
+        }
+        return pool.acquire(link) { stats?.sessionOpened(m.id, reason); transport.connect(target) }
+    }
+
+    override suspend fun signInKey(machine: Machine): String = if (machine.demo) "demo" else targetFor(machine).signInKey()
 
     /**
      * The login live TUI terminals share (a pseudo-terminal on the link's own login made the server drop it, see [openOwnedPty]). After
      * a failed login it refuses new ones for a few seconds, so a terminal that keeps retrying cannot add to the churn.
      */
-    private suspend fun pooled(m: Machine): SshSession = poolOf(m, "term").acquire { open(m, "terminal") }
+    private suspend fun pooled(m: Machine): SshSession = acquire(m, "term", "terminal")
 
     override suspend fun create(machine: Machine): HerdrBackend {
         if (machine.demo) return DemoBackend(machine.id)
-        val session = shared(machine, "link")
+        val session = acquire(machine, "main", "link", link = true)
         try {
             val link = SshTuiLink(session)
             val kind = if (machine.server == BackendKind.Auto) BackendDetector.detect(session, link) else machine.server
@@ -61,21 +81,18 @@ class SshBackendFactory(
                 BackendKind.Both -> dev.dickey.herdroid.backend.CombinedBackend({ core() }, { tui(SshTuiLink(session)) }, loginOpen = { session.isOpen })
                 else -> core()
             }
-            return SessionBackend(inner, session) { poolOf(machine, "main").invalidate() }
+            return SessionBackend(inner, session)
         } catch (e: Throwable) {
-            session.close()
-            poolOf(machine, "main").invalidate()
+            session.discard()
             throw e
         }
     }
 
     override suspend fun scanServers(machine: Machine): ServerScan? {
         if (machine.demo) return null
-        val session = shared(machine, "scan")
+        val session = acquire(machine, "main", "scan")
         try { return ServerScanner.scan(session) } finally { session.close() }
     }
-
-    private suspend fun open(m: Machine, reason: String): SshSession { stats?.sessionOpened(m.id, reason); return transport.connect(targetFor(m)) }
 
     /** How to reach [m], jump host included. Throws [AuthFailed] when a saved secret cannot be read back. */
     private suspend fun targetFor(m: Machine): SshTarget {
@@ -90,8 +107,14 @@ class SshBackendFactory(
     }
 }
 
+/** One line that changes with anything in this target; hashed, since it covers the password and the key. */
+private fun SshTarget.signInKey(): String {
+    fun text(t: SshTarget?): String = if (t == null) "-" else listOf(t.host, t.port, t.user, t.password, t.privateKey?.let(KeyText::b64), t.hostKey, text(t.jump)).joinToString("\n")
+    return KeyText.b64(java.security.MessageDigest.getInstance("SHA-256").digest(text(this).toByteArray()))
+}
+
 /** Closes the SSH session with the backend. */
-private class SessionBackend(private val inner: HerdrBackend, private val session: SshSession, private val onClosed: () -> Unit = {}) : HerdrBackend by inner {
+private class SessionBackend(private val inner: HerdrBackend, private val session: SessionPool.Lease) : HerdrBackend by inner {
     /** Runs the probe script over its own exec channel; any failure gives an empty probe (the form still works, with a shell and free text). */
     override suspend fun probeHost(): HostProbe = execLines(session, HostProbe.command(), 60, 8_000)?.let { HostProbe.parse(it) } ?: HostProbe()
 
@@ -113,8 +136,7 @@ private class SessionBackend(private val inner: HerdrBackend, private val sessio
 
     override fun close() {
         runCatching { inner.close() }
-        session.close()
-        onClosed()   // the link ended: its login is not reused for the next one (it may be the reason it ended)
+        session.discard()   // the link ended: its login is not reused for the next one (it may be the reason it ended)
     }
 }
 
@@ -197,53 +219,107 @@ internal suspend fun execBytesLimited(session: SshSession, command: String, maxB
 }
 
 /**
- * Keeps one SSH login for the short jobs that need their own connection (a live terminal, a scan), instead of a new login for each:
- * hopping between terminals used to mean one login per hop. [acquire] hands out a view that shares the login; closing the view only
- * lets go of it, and the login itself closes [idleMs] after the last one let go (or is replaced when it died).
+ * Keeps one SSH login for everything that can share it (the link and scans; live terminals have a pool of their own), instead of a new login
+ * for each: hopping between terminals used to mean one login per hop. [acquire] hands out a view of the login; closing the view only lets go
+ * of it, and the login itself closes [idleMs] after the last one let go (or is replaced when it died).
+ *
+ * A view only ever closes the login it was made for, so one that closes late cannot touch a newer login.
  */
-internal class SessionPool(private val idleMs: Long = 45_000, private val cooldownMs: Long = 0, private val clock: () -> Long = System::currentTimeMillis) {
-    @Volatile private var failedAt = Long.MIN_VALUE / 2
-    private var real: SshSession? = null
-    private var users = 0
-    private var gen = 0
-    private var closer: java.util.concurrent.ScheduledFuture<*>? = null
-    private val opening = kotlinx.coroutines.sync.Mutex()
-
-    suspend fun acquire(open: suspend () -> SshSession): SshSession {
-        val s = synchronized(this) {
-            closer?.cancel(false); closer = null
-            real?.takeIf { it.isOpen }?.also { users++ }
-        }
-        if (s != null) return Lease(s)
-        // One login in flight: callers that arrive meanwhile wait for it and share it, instead of each signing in.
-        return opening.withLock {
-            synchronized(this) { real?.takeIf { it.isOpen }?.also { users++ } }?.let { return@withLock Lease(it) }
-            if (clock() - failedAt < cooldownMs) throw dev.dickey.herdroid.backend.LinkLost("Waiting before signing in again")
-            val fresh = try { open() } catch (t: Throwable) { if (t !is kotlinx.coroutines.CancellationException) failedAt = clock(); throw t }
-            synchronized(this) { real = fresh; users++ }
-            Lease(fresh)
-        }
+internal class SessionPool(
+    private val idleMs: Long = 45_000,
+    private val cooldownMs: Long = 0,
+    /** How long a new link waits for a sign-in somebody else started before it gives up on it and signs in itself. */
+    private val joinMs: Long = 4_000,
+    private val clock: () -> Long = System::currentTimeMillis,
+) {
+    /** One login. All fields change under the pool's lock. */
+    internal class Login(val session: SshSession) {
+        var users = 0
+        /** A link runs (or ran) on it. */
+        var linked = false
+        var closer: java.util.concurrent.ScheduledFuture<*>? = null
     }
 
-    /** Closes the shared login now and makes the next [acquire] sign in again. Views already handed out stop working. */
-    fun invalidate() {
-        val dead = synchronized(this) { closer?.cancel(false); closer = null; real.also { real = null; users = 0; gen++ } }
-        runCatching { dead?.close() }
-    }
+    private class Opening { lateinit var login: Deferred<Login> }
 
-    private fun release() = synchronized(this) {
-        users--
-        if (users <= 0) {
-            users = 0
-            closer?.cancel(false)
-            closer = timer.schedule({ synchronized(this) { if (users == 0) { runCatching { real?.close() }; real = null } } }, idleMs, java.util.concurrent.TimeUnit.MILLISECONDS)
+    private var failedAt = Long.MIN_VALUE / 2
+    private var current: Login? = null
+    private var opening: Opening? = null
+
+    /**
+     * A view of the shared login; [open] signs in when there is none. One sign-in at a time: callers that arrive meanwhile share it. It runs
+     * on its own, so it is not lost when the caller that started it is cancelled (a blocking connect cannot be stopped anyway).
+     *
+     * [link] is for the machine's link, of which there is one at a time. It never gets a login an earlier link used: that link is over, and a
+     * login that died on a sleeping phone can look open for another 30 s.
+     */
+    suspend fun acquire(link: Boolean = false, open: suspend () -> SshSession): Lease {
+        val scope = CoroutineScope(currentCoroutineContext().minusKey(Job))
+        var old: SshSession? = null
+        var mine = false
+        val o = synchronized(this) {
+            if (link && current?.linked == true) { old = current?.session; current = null }
+            current?.takeIf { it.session.isOpen }?.let { return lease(it, link) }
+            opening ?: run { mine = true; start(scope, open) }
         }
+        // Off this thread: closing a dead login can block on its socket.
+        old?.let { ioScope.launch { runCatching { it.close() } } }
+        if (mine || !link) return lease(o.login.await(), link)
+        withTimeoutOrNull(joinMs) { o.login.await() }?.let { return lease(it, link) }
+        val next = synchronized(this) { if (opening === o) opening = null; opening ?: start(scope, open) }
+        return lease(next.login.await(), link)
     }
 
-    private inner class Lease(private val s: SshSession) : SshSession by s {
+    /** Call with the lock held. */
+    private fun start(scope: CoroutineScope, open: suspend () -> SshSession): Opening {
+        if (clock() - failedAt < cooldownMs) throw LinkLost("Waiting before signing in again")
+        val o = Opening()
+        opening = o
+        o.login = scope.async(start = CoroutineStart.LAZY) {
+            val login = try { Login(open()) } catch (t: Throwable) {
+                synchronized(this@SessionPool) { if (opening === o) { opening = null; if (t !is CancellationException) failedAt = clock() } }
+                throw t
+            }
+            val wanted = synchronized(this@SessionPool) { (opening === o).also { if (it) { opening = null; current = login; closeWhenIdle(login) } } }
+            if (!wanted) { runCatching { login.session.close() }; throw LinkLost("Replaced by a newer sign-in") }
+            login
+        }
+        return o
+    }
+
+    private fun lease(l: Login, link: Boolean): Lease = synchronized(this) {
+        l.closer?.cancel(false); l.closer = null
+        l.users++
+        if (link) l.linked = true
+        Lease(l)
+    }
+
+    /** Call with the lock held. */
+    private fun closeWhenIdle(l: Login) {
+        l.closer?.cancel(false)
+        l.closer = timer.schedule({
+            val idle = synchronized(this) { (l.users == 0).also { if (it && current === l) current = null } }
+            if (idle) runCatching { l.session.close() }
+        }, idleMs, java.util.concurrent.TimeUnit.MILLISECONDS)
+    }
+
+    inner class Lease internal constructor(private val login: Login) : SshSession by login.session {
         private var done = false
-        private val born = synchronized(this@SessionPool) { gen }
-        override fun close() { synchronized(this@SessionPool) { if (done) return; done = true; if (born != gen) return }; release() }
+
+        /** Lets go of the login. */
+        override fun close() = synchronized(this@SessionPool) {
+            if (!done) { done = true; if (--login.users == 0) closeWhenIdle(login) }
+        }
+
+        /** Closes the login itself, for everybody who shares it, and makes the next [acquire] sign in again. */
+        fun discard() {
+            synchronized(this@SessionPool) {
+                if (!done) { done = true; login.users-- }
+                login.closer?.cancel(false); login.closer = null
+                if (current === login) current = null
+            }
+            runCatching { login.session.close() }
+        }
     }
 
     private companion object {

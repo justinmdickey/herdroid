@@ -12,4 +12,11 @@ fun interface BackendFactory {
 
     /** Asks the machine which Herdr servers answer (for "change server"); null where that cannot be asked. Throws when the machine cannot be reached. */
     suspend fun scanServers(machine: Machine): dev.dickey.herdroid.conn.ServerScan? = null
+
+    /**
+     * Stands for where [machine] is reached and what it signs in with: the same text as long as address, user and key (or password) are the
+     * same. Never holds a secret in the clear. May throw like [create] when a saved secret cannot be read.
+     */
+    suspend fun signInKey(machine: Machine): String =
+        with(machine) { listOf(host, port, username, auth, sealedPassword, sealedKey, hostKey, jump, jumpHostKey).joinToString("|") }
 }

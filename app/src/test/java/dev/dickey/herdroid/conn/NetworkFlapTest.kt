@@ -18,10 +18,16 @@ import dev.dickey.herdroid.testing.FakePane
 import dev.dickey.herdroid.testing.FakeTuiServer
 import dev.dickey.herdroid.testing.Fixtures
 import dev.dickey.herdroid.testing.MemoryPipe
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -40,23 +46,36 @@ class NetworkFlapTest {
         val times = ArrayList<Long>()
         var now: () -> Long = { 0 }
         val sessions = ArrayList<Sess>()
+        val targets = ArrayList<SshTarget>()
+        /** The next connect() calls each take this long, cannot be cancelled (like a blocking socket connect), and fail when the flag is true. */
+        val slow = ArrayDeque<Pair<Long, Boolean>>()
 
         inner class Sess : SshSession {
-            var dead = false
+            @Volatile var dead = false
+            /** The link died and nobody noticed: it still looks open, nothing is answered, and a new channel times out after 15 s. */
+            var silent = false
+            /** While set, what reads on this login does not end when it is closed, so its backend closes late. */
+            var stuck: CompletableDeferred<Unit>? = null
             override val isOpen get() = !dead
             override suspend fun exec(command: String): LineChannel {
             if (dead) throw LinkLost("closed")
+            if (silent) { delay(15_000); throw LinkLost("Timed out") }
             if (tui != null && command == TuiCommand.SOCKET_PATH) return MemoryPipe().also { it.serverWrite("/run/herdr.sock") }.client
             // No bridge on this fake host, and without [tui] no TUI socket path either.
             if (command != CoreCommand.command) throw LinkLost("not found")
-            return server.opener.open()
+            val ch = server.opener.open()
+            return object : LineChannel by ch {
+                override suspend fun readLine(): String? = ch.readLine().also { stuck?.let { withContext(NonCancellable) { it.await() } } }
+                override suspend fun writeLine(line: String) { if (!silent) ch.writeLine(line) }
+            }
         }
             override suspend fun openSocket(path: String): LineChannel = if (dead || tui == null || tuiDown) throw LinkLost("no socket") else tui.opener.open()
             override fun close() { dead = true }
         }
 
         override suspend fun connect(target: SshTarget): SshSession {
-            attempts++
+            attempts++; targets += target
+            slow.removeFirstOrNull()?.let { (ms, fails) -> withContext(NonCancellable) { delay(ms) }; if (fails) throw LinkLost("Timed out") }
             if (down) throw LinkLost("Host not reachable")
             logins++; times += now()
             return Sess().also { sessions += it }
@@ -132,5 +151,83 @@ class NetworkFlapTest {
         assertEquals(LinkState.Connected, state()); assertEquals(all + "tui:w1:p2", ids())
         cm.backend("m1")!!.readScreen(all.first { it.startsWith("core:") })
         assertEquals(1, net.logins); assertEquals(1, net.attempts)
+    }
+
+    private class Rig(val net: Net, val store: MachineStore, val cm: ConnectionManager) {
+        val state get() = cm.status.value["m1"]!!.state
+    }
+
+    private suspend fun TestScope.connected(before: Net.() -> Unit = {}): Rig {
+        val net = Net(FakeCoreServer(backgroundScope)).also { it.now = { testScheduler.currentTime }; it.before() }
+        val store = MachineStore(MemoryKv(), PlainCipher).also { it.save(machine) }
+        val factory = SshBackendFactory(net, Identity(MemoryKv(), PlainCipher), store, ConnectionStats())
+        val cm = ConnectionManager(backgroundScope, store, factory, jitter = 0.0, clock = { testScheduler.currentTime })
+        cm.start(); runCurrent()
+        return Rig(net, store, cm)
+    }
+
+    @Test fun `coming back on a dead link that still looks open costs one login and no failed attempt`() = runTest {
+        val r = connected()
+        r.net.sessions[0].silent = true
+        backgroundScope.launch { r.cm.probeConnected() }
+        advanceTimeBy(4_100); runCurrent()      // the probe's 4 s and nothing more: no backoff, no channel timeout
+        assertEquals(LinkState.Connected, r.state)
+        assertEquals(2, r.net.logins); assertEquals(2, r.net.attempts)
+    }
+
+    @Test fun `an old link that closes late does not hold up the new one and does not close its login`() = runTest {
+        for (looksOpen in listOf(true, false)) {
+            val r = connected()
+            val old = r.net.sessions[0]
+            val release = CompletableDeferred<Unit>()
+            old.stuck = release
+            if (looksOpen) old.silent = true else old.dead = true
+            r.cm.reconnect("m1"); runCurrent()
+            assertEquals("while the old one is closing, looksOpen=$looksOpen", LinkState.Connected, r.state)
+            release.complete(Unit); runCurrent(); advanceTimeBy(20_000); runCurrent()
+            assertEquals("after the old one closed, looksOpen=$looksOpen", LinkState.Connected, r.state)
+            assertTrue("the new login must still be open", r.net.sessions.last().isOpen)
+            assertEquals("looksOpen=$looksOpen", 2, r.net.attempts)
+            r.cm.stop()
+        }
+    }
+
+    @Test fun `a reconnect while a sign-in is under way shares it`() = runTest {
+        val r = connected { slow += 2_000L to false }
+        advanceTimeBy(1_000)
+        r.cm.reconnect("m1"); advanceTimeBy(1_100); runCurrent()
+        assertEquals(LinkState.Connected, r.state)
+        assertEquals(1, r.net.attempts)
+    }
+
+    @Test fun `a reconnect does not wait out a sign-in that hangs, and that one is closed if it lands after all`() = runTest {
+        val r = connected { slow += 15_000L to false }
+        advanceTimeBy(1_000)
+        r.cm.reconnect("m1"); advanceTimeBy(5_000); runCurrent()
+        assertEquals(LinkState.Connected, r.state)
+        val inUse = r.net.sessions.single()
+        advanceTimeBy(15_000); runCurrent()
+        assertEquals(LinkState.Connected, r.state)
+        assertTrue(inUse.isOpen)
+        assertEquals("the late one is not left open", listOf(false), (r.net.sessions - inUse).map { it.isOpen })
+    }
+
+    @Test fun `an edited machine never gets the login of its old address`() = runTest {
+        val r = connected()
+        r.net.sessions[0].stuck = CompletableDeferred()
+        r.store.save(machine.copy(host = "h2")); runCurrent()
+        assertEquals(LinkState.Connected, r.state)
+        assertEquals(listOf("h", "h2"), r.net.targets.map { it.host })
+    }
+
+    @Test fun `a password that was typed again but not saved gets a login of its own`() = runTest {
+        val r = connected()
+        r.store.save(machine.copy(rememberPassword = false, sealedPassword = null), password = "new"); runCurrent()
+        assertEquals(LinkState.Connected, r.state)
+        r.net.sessions.last().stuck = CompletableDeferred()
+        r.store.save(machine.copy(rememberPassword = false, sealedPassword = null), password = "newer")
+        r.cm.reconnect("m1"); runCurrent()
+        assertEquals("newer", r.net.targets.last().password)
+        assertEquals(LinkState.Connected, r.state)
     }
 }
