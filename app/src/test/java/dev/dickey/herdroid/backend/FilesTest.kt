@@ -322,7 +322,9 @@ class FilesTest {
                 assertEquals(no(NoFile.Failed), FilesProbe.parse(exec(s, FilesProbe.command(root.path, "a", seconds = 1), bin.path)))
                 assertTrue(System.nanoTime() - t < TimeUnit.SECONDS.toNanos(10))
                 val pid = File(box, "pid").readText().trim().toLong()
-                fun alive() = ProcessHandle.of(pid).map { it.isAlive }.orElse(false)
+                // A zombie has ended: in a container without an init nobody clears it away, and ProcessHandle calls it alive.
+                fun zombie() = runCatching { File("/proc/$pid/stat").readText().substringAfterLast(") ").startsWith("Z") }.getOrDefault(false)
+                fun alive() = ProcessHandle.of(pid).map { it.isAlive }.orElse(false) && !zombie()
                 var waited = 0
                 while (alive() && waited++ < 50) Thread.sleep(100)
                 assertFalse("the read is gone: ${s.name}, timeout $timeout", alive())
