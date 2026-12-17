@@ -37,7 +37,6 @@ import dev.dickey.herdroid.backend.GitStatusCache
 import dev.dickey.herdroid.backend.FolderGroup
 import dev.dickey.herdroid.backend.FolderGroups
 import dev.dickey.herdroid.ui.components.DiffStat
-import dev.dickey.herdroid.ui.components.BranchLine
 import dev.dickey.herdroid.ui.components.IconAction
 import dev.dickey.herdroid.ui.theme.HerdroidIcons
 import dev.dickey.herdroid.ui.theme.Raised
