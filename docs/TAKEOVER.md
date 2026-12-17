@@ -4,9 +4,9 @@ You are the agent that takes over running Herdroid. The work moved from a laptop
 
 ## 1. Where things stand
 
-- **0.32.0 is released** (2026-12-17): the file browser, helpers that stay open, a faster reconnect and a security fix for Changes. Gated on the minified build over real SSH.
+- **0.33.0** (2026-12-17) has customizable quick keys (#16). 0.32.0 had the file browser, helpers that stay open and a faster reconnect.
 
-**Next:** customizable quick keys (#16), being built on the branch `feat/keys`. Then pick from the issues by value.
+**Next:** pick from the issues by value.
 
 **Open questions for the owner** (ask once, do not block on them):
 - Did Move to space work on their real Herdr desktop? It was only ever tested against herdr-core.

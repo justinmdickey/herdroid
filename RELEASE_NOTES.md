@@ -1,5 +1,10 @@
 # Release notes
 
+## 0.33.0
+
+- Choose your own quick keys in Settings: add, remove and reorder them, with Ctrl, Alt and Shift.
+- Save short texts as keys. They go into the reply box and never send themselves.
+
 ## 0.32.0
 
 - Browse an agent's folder and read its files.

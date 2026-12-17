@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.33.0
+
+- Quick keys: Settings has a Quick keys page where you add, remove and reorder the keys behind Keys on an agent's screen and the keys under the live terminal. Each list is its own, up to 20 entries. Reset puts the default back, and the defaults are as they were.
+- A key can be a named key, a letter or a digit, with Ctrl, Alt and Shift, such as Shift+Tab.
+- A key can also be a piece of text. On an agent's screen it goes into the reply box, in the live terminal it is typed without Enter, so it never sends itself.
+- The row of keys on an agent's screen scrolls sideways.
+- Known limits: the Herdr terminal app does not take Home, End, PgUp, PgDn and Delete from an agent's screen, and the app then says so. They work in the live terminal. Not tried on a real phone.
+
 ## 0.32.0
 
 - Files: browse the folder of an agent (Files in its menu) or of a space, and read text files with line numbers. Read only: nothing is written, and nothing outside the folder is opened, also not through a link.
