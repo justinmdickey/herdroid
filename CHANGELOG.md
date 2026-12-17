@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.26.0
 
 - New Spaces tab (first in the bar). Your Herdr spaces appear as cards, one per space, grouped under their machine (the machine name only shows when you have more than one). The card header is the heavy part: folder icon, name, number of agents, how many wait on you, and the branch with +N -N; the agents are plain 48 dp rows inside it. A last "No space" card holds sessions that belong to none (everything from a Herdr TUI machine lands there). A space nobody runs in yet is still listed.
 - Open a space for its agents as the usual cards, with helpers under their agent, and a plus that starts a session there. The agent screen shows the space's name as a tappable line under the agent's name, and the Agents list shows the space name on the second line of a card in place of the machine.

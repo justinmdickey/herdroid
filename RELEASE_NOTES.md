@@ -1,6 +1,6 @@
 # Release notes
 
-## Unreleased
+## 0.26.0
 
 - A new Spaces tab shows your Herdr spaces as cards with their agents inside.
 - Open a space to see its agents, or start a session in it.
