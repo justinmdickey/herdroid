@@ -56,31 +56,31 @@ class ApprovalShotTest {
     private fun ui(a: Approval?, step: String = ApprovalSamples.SCRIPT_ABOUT, agent: Agent = ApprovalSamples.agent()) =
         AgentUi(AgentRow(agent, "Laptop"), a?.screen.orEmpty(), connected = true, draft = "", nowMs = t0 + 60_000, chat = chat(step), showChat = true, zone = ZoneOffset.UTC, approval = a)
 
-    @Test fun longScript() = with(rule) { shot("approval-script") { AgentContent(ui(ApprovalSamples.script()), AgentCallbacks()) } }
+    @Test fun longScript() = with(rule) { shot("approval-script", loads = true) { AgentContent(ui(ApprovalSamples.script()), AgentCallbacks()) } }
 
-    @Test fun shortCommand() = with(rule) { shot("approval-short") { AgentContent(ui(ApprovalSamples.shortCommand(), "Run the tax tests"), AgentCallbacks()) } }
+    @Test fun shortCommand() = with(rule) { shot("approval-short", loads = true) { AgentContent(ui(ApprovalSamples.shortCommand(), "Run the tax tests"), AgentCallbacks()) } }
 
-    @Test fun fileEdit() = with(rule) { shot("approval-edit") { AgentContent(ui(ApprovalSamples.edit(), "Tax.kt"), AgentCallbacks()) } }
+    @Test fun fileEdit() = with(rule) { shot("approval-edit", loads = true) { AgentContent(ui(ApprovalSamples.edit(), "Tax.kt"), AgentCallbacks()) } }
 
-    @Test fun planWithThreeAnswers() = with(rule) { shot("approval-plan") { AgentContent(ui(ApprovalSamples.plan(), "Plan"), AgentCallbacks()) } }
+    @Test fun planWithThreeAnswers() = with(rule) { shot("approval-plan", loads = true) { AgentContent(ui(ApprovalSamples.plan(), "Plan"), AgentCallbacks()) } }
 
     @Test fun questionWithAnswers() { with(rule) {
-        shot("approval-question") { AgentContent(ui(ApprovalSamples.question(), "Ask", ApprovalSamples.agent("Claude needs your input", dev.dickey.herdroid.backend.BlockedKind.Question)), AgentCallbacks()) }
+        shot("approval-question", loads = true) { AgentContent(ui(ApprovalSamples.question(), "Ask", ApprovalSamples.agent("Claude needs your input", dev.dickey.herdroid.backend.BlockedKind.Question)), AgentCallbacks()) }
         onNodeWithText("In the database").assertIsDisplayed()
     } }
 
     @Test fun notCheckedOnTheScreen() = with(rule) {
-        shot("approval-unsure") { AgentContent(ui(Approvals.of(ApprovalSamples.agent(), "● Working on it", ApprovalSamples.scriptCalls())), AgentCallbacks()) }
+        shot("approval-unsure", loads = true) { AgentContent(ui(Approvals.of(ApprovalSamples.agent(), "● Working on it", ApprovalSamples.scriptCalls())), AgentCallbacks()) }
     }
 
     @Test @Config(qualifiers = "w360dp-h640dp-xhdpi") fun smallPhone() { with(rule) {
-        shot("approval-small") { AgentContent(ui(ApprovalSamples.script()), AgentCallbacks()) }
+        shot("approval-small", loads = true) { AgentContent(ui(ApprovalSamples.script()), AgentCallbacks()) }
         onNodeWithText(last).assertIsDisplayed()
         onNodeWithContentDescription("Approve").assertIsDisplayed()
     } }
 
     @Test @Config(qualifiers = "w393dp-h851dp-xxhdpi", fontScale = 1.5f) fun largeText() { with(rule) {
-        shot("approval-large-text") { AgentContent(ui(ApprovalSamples.script()), AgentCallbacks()) }
+        shot("approval-large-text", loads = true) { AgentContent(ui(ApprovalSamples.script()), AgentCallbacks()) }
         onNodeWithText(last).assertIsDisplayed()
         onNodeWithContentDescription("Approve").assertIsDisplayed()
     } }
@@ -123,7 +123,7 @@ class ApprovalShotTest {
     } }
 
     @Test fun plainQuestion() = with(rule) {
-        shot("approval-plain") { AgentContent(ui(ApprovalSamples.plainQuestion(), "Run"), AgentCallbacks()) }
+        shot("approval-plain", loads = true) { AgentContent(ui(ApprovalSamples.plainQuestion(), "Run"), AgentCallbacks()) }
         onNodeWithText("Program says: Run: make test").assertIsDisplayed()
         Unit
     }
