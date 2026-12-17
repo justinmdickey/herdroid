@@ -670,7 +670,7 @@ class ScreensShotTest {
 
     @Test fun settingsTerminalColoursPickLive() = with(rule) {
         val picked = mutableListOf<TerminalLook>()
-        shotOpened("settings-look", { onNodeWithText("Terminal colours").performClick() }) {
+        shotOpened("settings-look", { onNodeWithText("Terminal colors").performClick() }) {
             SettingsContent(
                 SettingsUi(showAll = false, theme = ThemeMode.Dark, version = "0.1.0", update = UpdateState.Idle, terminalLook = TerminalLook.APP),
                 SettingsCallbacks(onTerminalLook = { picked += it }),

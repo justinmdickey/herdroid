@@ -26,7 +26,7 @@ import dev.dickey.herdroid.ui.theme.TerminalLook
 fun TerminalSample(look: TerminalLook, modifier: Modifier = Modifier, sizeSp: Int = 12) {
     val size = sizeSp.sp
     val text = Color(look.foreground)
-    val bright = Color(look.ansi[8]); val brightRed = Color(look.ansi[9]); val white = Color(look.ansi[7])
+    val bright = Color(look.ansi[8]); val brightRed = Color(look.ansi[9]);
     val red = Color(look.ansi[1]); val green = Color(look.ansi[2]); val yellow = Color(look.ansi[3])
     val blue = Color(look.ansi[4]); val magenta = Color(look.ansi[5]); val cyan = Color(look.ansi[6])
 
@@ -48,9 +48,9 @@ fun TerminalSample(look: TerminalLook, modifier: Modifier = Modifier, sizeSp: In
             buildAnnotatedString {
                 withStyle(SpanStyle(color = text, background = Color(look.selection))) { append("continue?") }
                 append(" ")
-                // The cursor: the character under it in the ground colour, on the cursor colour.
-                withStyle(SpanStyle(color = Color(look.background), background = Color(look.cursor))) { append("y") }
-                withStyle(SpanStyle(color = white)) { append("/N") }
+                // The cursor: termlib has no colour for it and inverts the cell.
+                withStyle(SpanStyle(color = Color(look.background), background = text)) { append("y") }
+                append("/N")
             },
         )
     }

@@ -61,7 +61,7 @@ class TerminalLookUiTest {
                 )
             }
         }
-        rule.onNodeWithText("Terminal colours").performClick()
+        rule.onNodeWithText("Terminal colors").performClick()
         rule.onNodeWithText("Nord").performClick()
         rule.onNodeWithText("Done").performClick()
         rule.waitForIdle()

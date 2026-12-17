@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.RadioButton
@@ -32,9 +34,9 @@ import dev.dickey.herdroid.ui.theme.TextPrimary
 fun TerminalLookPicker(current: TerminalLook, sizeSp: Int, onPick: (TerminalLook) -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss, containerColor = Raised, shape = RoundedCornerShape(12.dp),
-        title = { Text("Terminal colours", fontSize = 18.sp, fontWeight = FontWeight.Bold) },
+        title = { Text("Terminal colors", fontSize = 18.sp, fontWeight = FontWeight.Bold) },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 TerminalSample(current, Modifier.fillMaxWidth(), sizeSp)
                 TerminalLook.entries.forEach { look ->
                     Row(

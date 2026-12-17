@@ -160,7 +160,7 @@ fun SettingsContent(ui: SettingsUi, cb: SettingsCallbacks) {
                 ChoiceRow("Open terminals as", if (ui.terminalViewOnly) "View only" else "Take control", second = "Resizes the session on your other screens.", onClick = { pickingOpen = true })
             }
             SettingsSection("Terminal") {
-                ChoiceRow("Terminal colours", ui.terminalLook.label, onClick = { pickingLook = true })
+                ChoiceRow("Terminal colors", ui.terminalLook.label, onClick = { pickingLook = true })
                 OpenRow("Terminal font", onClick = cb.onFonts)
                 OpenRow("Quick keys", onClick = cb.onQuickKeys)
                 ToggleRow("Show images", ui.terminalImages, second = "Pictures a program draws, such as Claude Code. Images from before you opened the terminal do not show.", onChange = cb.onTerminalImages)
