@@ -62,9 +62,10 @@ class ApprovalShotTest {
 
     @Test fun planWithThreeAnswers() = with(rule) { shot("approval-plan") { AgentContent(ui(ApprovalSamples.plan(), "Plan"), AgentCallbacks()) } }
 
-    @Test fun questionWithAnswers() = with(rule) {
+    @Test fun questionWithAnswers() { with(rule) {
         shot("approval-question") { AgentContent(ui(ApprovalSamples.question(), "Ask", ApprovalSamples.agent("Claude needs your input", dev.dickey.herdroid.backend.BlockedKind.Question)), AgentCallbacks()) }
-    }
+        onNodeWithText("In the database").assertIsDisplayed()
+    } }
 
     @Test fun notCheckedOnTheScreen() = with(rule) {
         shot("approval-unsure") { AgentContent(ui(Approvals.of(ApprovalSamples.agent(), "● Working on it", ApprovalSamples.scriptCalls())), AgentCallbacks()) }

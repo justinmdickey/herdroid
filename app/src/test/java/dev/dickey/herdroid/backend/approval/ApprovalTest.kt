@@ -111,6 +111,8 @@ class ApprovalTest {
     @Test fun `a question shows its answers with their notes`() {
         val a = ApprovalSamples.question()
         assertEquals("Where should the tax rates live?", a.title)
+        assertTrue(a.certain)
+        assertTrue(Approvals.of(agent(), ApprovalSamples.QUESTION_SCREEN, emptyList()).certain)   // also without a transcript
         assertFalse(a.pair)
         assertEquals("In the database" to "Can change without a release", a.choices.first().let { it.text to it.note })
         assertEquals("In a file", a.choices[1].text)

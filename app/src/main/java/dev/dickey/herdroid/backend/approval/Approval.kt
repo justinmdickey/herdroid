@@ -93,12 +93,14 @@ object Approvals {
             else -> fromMessage(agent, tail)
         }
         val a = answers(base, d)
+        // A question with its own answers (no command, no Approve) says itself what each answer does: a rule above it is enough.
+        val question = d != null && d.ruled && !a.pair && !isShell(d) && match?.let { CallView.isShell(it.name) } != true
         val certain = when {
             d == null || silent -> false
-            match != null -> d.framed && best > 1 && scored.filter { it.second == best }.distinct().size == 1   // a name alone, or two that fit, is a guess
+            match != null -> (d.framed || question) && best > 1 && scored.filter { it.second == best }.distinct().size == 1   // a name alone, or two that fit, is a guess
             isShell(d) && shell.isNotEmpty() -> false
             d.framed -> !a.pair || d.body.any { it.isNotBlank() }
-            else -> d.ruled && !a.pair   // a question: each answer says itself what it does
+            else -> question
         }
         return a.copy(screen = tail, screenKey = d?.key, certain = certain)
     }
