@@ -61,6 +61,8 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)
     dev.dickey.herdroid.ui.agent.MarkSeenWhileShown(ref)
     val fontSp by c.settings.terminalFontSp.collectAsState(initial = TERM_FONT_DEFAULT)
     val quickKeys by c.settings.quickTerminal.collectAsState(initial = QuickKeys.DEFAULT_TERMINAL)
+    // The chosen colours. A terminal that is already open takes them where it is: applyColorScheme redraws with the new palette.
+    val look by c.settings.terminalLook.collectAsState(initial = dev.dickey.herdroid.ui.theme.TerminalLook.APP)
 
     var ctrl by remember { mutableStateOf(false) }
     // Opens taking control unless Settings says "View only" (and only where the server can watch without owning the size).
@@ -96,13 +98,14 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)
     val emulator: TerminalEmulator = remember {
         TerminalEmulatorFactory.create(
             initialRows = 24, initialCols = 80,
-            defaultForeground = Color(TerminalPalette.FOREGROUND), defaultBackground = Color(TerminalPalette.BACKGROUND),
+            defaultForeground = Color(look.foreground), defaultBackground = Color(look.background),
             onKeyboardInput = { holder[0]?.write(it) },
             onResize = { d -> holder[0]?.onSize(d.columns, d.rows) },
             onClipboardCopy = { copyToClipboard(context, it) },
             inlineImages = TerminalImages.policy(imagesOn),
-        ).also { it.applyColorScheme(TerminalPalette.ANSI, TerminalPalette.FOREGROUND, TerminalPalette.BACKGROUND) }
+        ).also { it.applyColorScheme(look.ansi, look.foreground, look.background) }
     }
+    LaunchedEffect(look) { emulator.applyColorScheme(look.ansi, look.foreground, look.background) }
     // The switch in Settings applies to a terminal that is already open.
     LaunchedEffect(imagesOn) { emulator.setInlineImages(TerminalImages.policy(imagesOn)) }
     // The search: it reads what the terminal holds, and nothing it is given goes to the terminal.
@@ -147,7 +150,7 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)
     }
 
     TerminalContent(
-        TerminalUi(row?.agent?.let { Format.displayName(it) } ?: "Terminal", row?.machineName, state, ctrl, fontSp, canCopy = true, viewOnly = canView && !control, canSwitch = canView, agent = row?.agent, showResizeNotice = control && !noticeSeen, scrolledUp = scrollHandle.scrolledUp, hasDraft = reply.draft.isNotBlank(), approval = asks, search = finder?.ui, keys = quickKeys,
+        TerminalUi(row?.agent?.let { Format.displayName(it) } ?: "Terminal", row?.machineName, state, ctrl, fontSp, canCopy = true, viewOnly = canView && !control, canSwitch = canView, agent = row?.agent, showResizeNotice = control && !noticeSeen, scrolledUp = scrollHandle.scrolledUp, hasDraft = reply.draft.isNotBlank(), approval = asks, search = finder?.ui, keys = quickKeys, look = look,
             composer = dev.dickey.herdroid.ui.reply.ComposerUi(
                 draft = reply.draft, connected = state == TermState.Live, working = row?.agent?.state == dev.dickey.herdroid.backend.AgentState.Working,
                 sending = reply.sending, notice = box.notice, needsForce = reply.needsForce, keysShown = keysShown, typeInTerminal = typeInTerminal,
@@ -217,9 +220,9 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)
                 initialFontSize = fontSp.sp,
                 minFontSize = 6.sp,
                 maxFontSize = 32.sp,
-                backgroundColor = Color(TerminalPalette.BACKGROUND),
-                foregroundColor = Color(TerminalPalette.FOREGROUND),
-                selectionBackgroundColor = Color(TerminalPalette.SELECTION),
+                backgroundColor = Color(look.background),
+                foregroundColor = Color(look.foreground),
+                selectionBackgroundColor = Color(look.selection),
                 keyboardEnabled = typing,
                 showSoftKeyboard = typing,
                 modifierManager = modifiers,

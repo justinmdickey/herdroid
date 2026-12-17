@@ -44,6 +44,8 @@ data class SettingsUi(
     val chatView: Boolean = true,
     /** The saved machines (no demo) and whether each one alerts. */
     val alertMachines: List<MachineAlerts> = emptyList(),
+    /** How the live terminal is coloured. */
+    val terminalLook: dev.dickey.herdroid.ui.theme.TerminalLook = dev.dickey.herdroid.ui.theme.TerminalLook.APP,
 )
 
 /** One machine's alert switch. */
@@ -55,6 +57,7 @@ class SettingsCallbacks(
     val onAlertsDone: (Boolean) -> Unit = {},
     val onAlertsDetails: (Boolean) -> Unit = {},
     val onTerminalViewOnly: (Boolean) -> Unit = {},
+    val onTerminalLook: (dev.dickey.herdroid.ui.theme.TerminalLook) -> Unit = {},
     val onTerminalImages: (Boolean) -> Unit = {},
     val onChatView: (Boolean) -> Unit = {},
     val onMachineAlerts: (String, Boolean) -> Unit = { _, _ -> },
@@ -95,6 +98,7 @@ fun SettingsRoute(onShowKey: () -> Unit, onDiagnostics: () -> Unit = {}, onSubPa
     val viewOnly by c.settings.terminalViewOnly.collectAsState(initial = false)
     val images by c.settings.terminalImages.collectAsState(initial = true)
     val chat by c.settings.chatView.collectAsState(initial = true)
+    val look by c.settings.terminalLook.collectAsState(initial = dev.dickey.herdroid.ui.theme.TerminalLook.APP)
     val askNotifications = rememberNotificationAsker(context)
     val sendTest = rememberNotificationAsker(context) { may -> if (may) c.notifier.test() else android.widget.Toast.makeText(context, "Notifications are off for Herdroid", android.widget.Toast.LENGTH_SHORT).show() }
     val machines by c.connections.machines.collectAsState()
@@ -106,13 +110,14 @@ fun SettingsRoute(onShowKey: () -> Unit, onDiagnostics: () -> Unit = {}, onSubPa
         Page.Fonts -> dev.dickey.herdroid.ui.terminal.font.TerminalFontScreen { page = Page.Root }
         Page.QuickKeys -> QuickKeysRoute { page = Page.Root }
         Page.Root -> SettingsContent(
-            SettingsUi(showAll, alerts, alertsDone, alertsDetails, viewOnly, ThemeState.mode, BuildConfig.VERSION_NAME, update, images, chatView = chat, alertMachines = machines.filter { !it.demo }.map { MachineAlerts(it.id, it.name, it.id !in off) }),
+            SettingsUi(showAll, alerts, alertsDone, alertsDetails, viewOnly, ThemeState.mode, BuildConfig.VERSION_NAME, update, images, chatView = chat, alertMachines = machines.filter { !it.demo }.map { MachineAlerts(it.id, it.name, it.id !in off) }, terminalLook = look),
             SettingsCallbacks(
                 onShowAll = { v -> scope.launch { c.settings.setShowAll(v) } },
                 onAlerts = { v -> scope.launch { c.settings.setAlerts(v) }; if (v) askNotifications() },
                 onAlertsDone = { v -> scope.launch { c.settings.setAlertsDone(v) } },
                 onAlertsDetails = { v -> scope.launch { c.settings.setAlertsDetails(v) } },
                 onTerminalViewOnly = { v -> scope.launch { c.settings.setTerminalViewOnly(v) } },
+                onTerminalLook = { l -> scope.launch { c.settings.setTerminalLook(l) } },
                 onTerminalImages = { v -> scope.launch { c.settings.setTerminalImages(v) } },
                 onChatView = { v -> scope.launch { c.settings.setChatView(v) } },
                 onMachineAlerts = { id, v -> scope.launch { c.settings.setMachineAlerts(id, v) } },
@@ -142,6 +147,7 @@ fun SettingsRoute(onShowKey: () -> Unit, onDiagnostics: () -> Unit = {}, onSubPa
 fun SettingsContent(ui: SettingsUi, cb: SettingsCallbacks) {
     var pickingTheme by remember { mutableStateOf(false) }
     var pickingOpen by remember { mutableStateOf(false) }
+    var pickingLook by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         SettingsHeader("Settings")
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
@@ -151,6 +157,7 @@ fun SettingsContent(ui: SettingsUi, cb: SettingsCallbacks) {
                 ChoiceRow("Open terminals as", if (ui.terminalViewOnly) "View only" else "Take control", second = "Resizes the session on your other screens.", onClick = { pickingOpen = true })
             }
             SettingsSection("Terminal") {
+                ChoiceRow("Terminal colours", ui.terminalLook.label, onClick = { pickingLook = true })
                 OpenRow("Terminal font", onClick = cb.onFonts)
                 OpenRow("Quick keys", onClick = cb.onQuickKeys)
                 ToggleRow("Show images", ui.terminalImages, second = "Pictures a program draws, such as Claude Code. Images from before you opened the terminal do not show.", onChange = cb.onTerminalImages)
@@ -179,6 +186,7 @@ fun SettingsContent(ui: SettingsUi, cb: SettingsCallbacks) {
         }
     }
     if (pickingOpen) PickerDialog("Open terminals as", listOf(false, true), ui.terminalViewOnly, { if (it) "View only" else "Take control" }, cb.onTerminalViewOnly, { pickingOpen = false })
+    if (pickingLook) TerminalLookPicker(ui.terminalLook, cb.onTerminalLook, { pickingLook = false })
     if (pickingTheme) PickerDialog("Theme", ThemeMode.entries, ui.theme, { it.label }, cb.onTheme, { pickingTheme = false })
 }
 

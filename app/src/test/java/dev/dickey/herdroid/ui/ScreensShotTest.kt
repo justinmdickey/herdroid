@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.Modifier
 import dev.dickey.herdroid.ui.theme.Background
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.background
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.assertCountEquals
@@ -59,6 +60,7 @@ import dev.dickey.herdroid.ui.settings.QuickKeysUi
 import dev.dickey.herdroid.ui.settings.SettingsCallbacks
 import dev.dickey.herdroid.ui.settings.SettingsContent
 import dev.dickey.herdroid.ui.settings.SettingsUi
+import dev.dickey.herdroid.ui.theme.TerminalLook
 import dev.dickey.herdroid.ui.theme.ThemeMode
 import dev.dickey.herdroid.update.UpdateState
 import org.junit.Rule
@@ -664,6 +666,33 @@ class ScreensShotTest {
 
     @Test fun settings() = with(rule) {
         shot("settings") { SettingsContent(SettingsUi(showAll = false, theme = ThemeMode.Dark, version = "0.1.0", update = UpdateState.Idle), SettingsCallbacks()) }
+    }
+
+    @Test fun settingsTerminalColoursPickLive() = with(rule) {
+        val picked = mutableListOf<TerminalLook>()
+        shotOpened("settings-look", { onNodeWithText("Terminal colours").performClick() }) {
+            SettingsContent(
+                SettingsUi(showAll = false, theme = ThemeMode.Dark, version = "0.1.0", update = UpdateState.Idle, terminalLook = TerminalLook.APP),
+                SettingsCallbacks(onTerminalLook = { picked += it }),
+            )
+        }
+        onNodeWithText("Nord").performClick()
+        assertEquals(listOf(TerminalLook.Nord), picked)
+        Unit
+    }
+
+    @Test fun terminalSampleAppTheme() = with(rule) { sample(TerminalLook.APP) }
+
+    @Test fun terminalSampleGruvboxDark() = with(rule) { sample(TerminalLook.GruvboxDark) }
+
+    @Test fun terminalSampleCatppuccinMocha() = with(rule) { sample(TerminalLook.CatppuccinMocha) }
+
+    @Test fun terminalSampleNord() = with(rule) { sample(TerminalLook.Nord) }
+
+    @Test fun terminalSampleSolarizedLight() = with(rule) { sample(TerminalLook.SolarizedLight) }
+
+    private fun ComposeRule.sample(look: TerminalLook) = shot("terminal-look-${look.id}") {
+        dev.dickey.herdroid.ui.terminal.TerminalSample(look, Modifier.fillMaxWidth())
     }
 
     @Test fun quickKeys() = with(rule) {
