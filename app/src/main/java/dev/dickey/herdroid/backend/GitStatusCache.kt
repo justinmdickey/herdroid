@@ -1,6 +1,7 @@
 package dev.dickey.herdroid.backend
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -37,5 +38,18 @@ class GitStatusCache(private val backendOf: (String) -> HerdrBackend?, private v
 
     companion object {
         fun key(machineId: String, dir: String) = "$machineId|${dir.trimEnd('/')}"
+    }
+}
+
+/**
+ * Asks about one folder for as long as the screen showing its agent is in front: once at once (opening, and again whenever the
+ * caller restarts this — a state change of the agent is one), then about every [periodMs], and stops when [front] turns false
+ * (the screen leaves, the app goes to the background, the machine goes offline). It goes through the cache, so a folder the
+ * lists have just asked about is not asked twice.
+ */
+internal suspend fun pollGit(git: GitStatusCache, machineId: String, dir: String, periodMs: Long = 15_000, front: () -> Boolean) {
+    while (front()) {
+        git.refresh(machineId, dir)
+        delay(periodMs)
     }
 }

@@ -1,5 +1,8 @@
 package dev.dickey.herdroid.backend
 
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -21,7 +24,17 @@ class GitInfoTest {
 
     @Test fun `a new repository and a detached head have a name`() {
         assertEquals("trunk", GitProbe.parse(listOf("## No commits yet on trunk", "---diff---"))!!.branch)
+        assertEquals("main", GitProbe.parse(listOf("## Initial commit on main", "---diff---"))!!.branch)
         assertEquals("detached", GitProbe.parse(listOf("## HEAD (no branch)", "---diff---"))!!.branch)
+        // A cut answer that still named the head keeps the name, with no numbers.
+        assertEquals(GitInfo("detached"), GitProbe.parse(listOf("## HEAD (no branch)")))
+    }
+
+    @Test fun `odd branch names come through`() {
+        assertEquals("feat/my branch", GitProbe.parse(listOf("## feat/my branch", "---diff---"))!!.branch)
+        assertEquals("release/2.1", GitProbe.parse(listOf("## release/2.1...origin/release/2.1", "---diff---"))!!.branch)
+        assertEquals("feat/ünïcode–…", GitProbe.parse(listOf("## feat/ünïcode–…", "---diff---"))!!.branch)
+        assertEquals("x".repeat(500), GitProbe.parse(listOf("## ${"x".repeat(500)}", "---diff---"))!!.branch)
     }
 
     @Test fun `nothing printed means not a repository`() {
@@ -79,5 +92,30 @@ class GitInfoTest {
         assertEquals(3, calls)
         c.refresh("m", "")
         assertEquals(3, calls)
+    }
+
+    private fun countingCache(calls: () -> Unit): GitStatusCache =
+        GitStatusCache({ object : HerdrBackend by dev.dickey.herdroid.demo.DemoBackend("demo-a") { override suspend fun gitInfo(dir: String): GitInfo? { calls(); return GitInfo("main") } } }, minAgeMs = 0)
+
+    @Test fun `the open agent is asked about at once and every 15 s while the screen is in front`() = runTest {
+        var calls = 0
+        val cache = countingCache { calls++ }
+        var front = true
+        val job = launch { pollGit(cache, "m", "/repo") { front } }
+        runCurrent(); assertEquals(1, calls)
+        advanceTimeBy(14_999); runCurrent(); assertEquals(1, calls)
+        advanceTimeBy(1); runCurrent(); assertEquals(2, calls)
+        advanceTimeBy(15_000); runCurrent(); assertEquals(3, calls)
+        front = false
+        advanceTimeBy(60_000); runCurrent()
+        assertEquals(3, calls)   // the loop ends on the next front check: the background asks nothing
+    }
+
+    @Test fun `nothing is asked while the screen is not in front`() = runTest {
+        var calls = 0
+        val cache = countingCache { calls++ }
+        val job = launch { pollGit(cache, "m", "/repo") { false } }
+        runCurrent()
+        assertEquals(0, calls)
     }
 }
