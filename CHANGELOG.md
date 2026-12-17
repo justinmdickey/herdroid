@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.30.0
+
+- Changes: an agent's screen shows how many lines changed in its folder; tap it for the changed files and each file's diff, coloured and with line numbers. A space has the same. Staged, unstaged and new files are included. Read only: it loads when you open it or pull down.
+- Changes says when files are hidden from git, cut short or could not be read, shows the last commit, names links and files that can be run, and writes out characters you cannot see.
+- Fixed: reading git numbers for the lists could run programs a repository's own settings name, and could write to its index. All git calls now block that, and stop on the machine when the app gives up.
+- Tap a web address in Chat, the screen text or the live terminal to open it. Plain http, links whose words differ from the address, look-alike letters, hidden parts and cut addresses ask first and show the real address. Only http and https open.
+- Tap t7 or box/t7 in output to jump to that agent.
+- Fixed: links in Chat could open things other than web pages.
+- A machine that keeps failing is no longer retried from scratch each time you open the app: one try at once, then the longer wait goes on.
+- A refused sign-in is tried again by itself after 2, 5, then every 10 minutes, so a machine connects soon after you add the key.
+
 ## 0.29.0
 
 - Spaces: an agent that waits on you shows what it asks and its answer buttons on the Spaces tab and inside a space, also when it is a helper of another agent. Long-press an agent there for its peek sheet, which now has Move to space. The Next pill shows there too.

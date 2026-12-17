@@ -1,5 +1,13 @@
 # Release notes
 
+## 0.30.0
+
+- See what an agent changed, file by file, before you approve.
+- Tap links in output to open them. Anything unclear asks first and shows the real address.
+- Tap t7 or box/t7 in output to jump to that agent.
+- A machine that is down is retried gently, and a refused sign-in is tried again by itself.
+- Safer git reading: a repository can no longer make it run its own programs.
+
 ## 0.29.0
 
 - Answer waiting agents right from Spaces, and long-press them for more.
