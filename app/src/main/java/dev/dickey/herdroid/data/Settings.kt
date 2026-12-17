@@ -2,6 +2,7 @@ package dev.dickey.herdroid.data
 
 import dev.dickey.herdroid.ui.theme.AccentColor
 import dev.dickey.herdroid.ui.theme.AccentState
+import dev.dickey.herdroid.ui.theme.TerminalLook
 import dev.dickey.herdroid.ui.theme.ThemeMode
 import dev.dickey.herdroid.ui.theme.ThemeState
 import kotlinx.coroutines.flow.Flow
@@ -32,6 +33,11 @@ class Settings(private val kv: KeyValueStore) {
     val terminalViewOnly: Flow<Boolean> = kv.flow(TERM_VIEW_ONLY).map { it == "1" }
 
     suspend fun setTerminalViewOnly(on: Boolean) = kv.put(TERM_VIEW_ONLY, if (on) "1" else null)
+
+    /** How the live terminal is coloured. A saved value that is not one of ours reads as the app theme. */
+    val terminalLook: Flow<TerminalLook> = kv.flow(TERM_LOOK).map { TerminalLook.byId(it) }
+
+    suspend fun setTerminalLook(look: TerminalLook) = kv.put(TERM_LOOK, look.id)
 
     /** Show pictures programs draw in the terminal (Kitty graphics, iTerm2). On unless switched off. */
     val terminalImages: Flow<Boolean> = kv.flow(TERM_IMAGES).map { it != "0" }
@@ -207,6 +213,7 @@ class Settings(private val kv: KeyValueStore) {
         const val SORT_MODE = "sort_mode"
         const val TERM_VIEW_ONLY = "terminal_view_only"
         const val TERM_IMAGES = "terminal_images"
+        const val TERM_LOOK = "terminal_look"
         const val RESIZE_NOTICE = "resize_notice_seen"
         const val QUICK_SCREEN = "quick_screen_keys"
         const val QUICK_TERMINAL = "quick_terminal_keys"
