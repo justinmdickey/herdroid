@@ -321,8 +321,8 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
         )
     }
 
-    // "Clear finished" on the Other terminals header: ask with the number, then remove the finished ones of the filtered list.
-    var clearAsk by remember { mutableStateOf(0) }
+    // "Clear finished" on the Other terminals header: ask with the number, then remove those and no others, also when more finish while the question is open.
+    var clearAsk by remember { mutableStateOf(emptyList<AgentRef>()) }
     fun clearFinishedRows(refs: List<AgentRef>) {
         c.scope.launch {
             val report = dev.dickey.herdroid.ui.agents.clearFinished(
@@ -368,7 +368,7 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
                     onRefresh = { scope.launch { c.connections.retryNow() } },
                     marked = exited, markNonce = exitNonce,
                     onMore = acts.onMore,
-                    onClearFinished = { n -> clearAsk = n },
+                    onClearFinished = { clearAsk = it },
                     actions = acts.answers, approvals = approvals,
                     onSwipeEnd = { r ->
                         val finished = !r.agent.live
@@ -422,16 +422,15 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
         if (!(tab == Tab.Settings && settingsSub)) BottomBar(tab, needsYou = AgentSort.needsYou(rows)) { tab = it; exited = null }
     }
 
-    if (clearAsk > 0) dev.dickey.herdroid.ui.settings.ConfirmDialog(
-        title = "Remove $clearAsk finished " + (if (clearAsk == 1) "terminal?" else "terminals?"),
-        text = "Live ones stay. Each one is checked again just before it goes.",
+    if (clearAsk.isNotEmpty()) dev.dickey.herdroid.ui.settings.ConfirmDialog(
+        title = "Remove ${clearAsk.size} finished " + (if (clearAsk.size == 1) "terminal?" else "terminals?"),
+        text = "Running ones stay.",
         confirm = "Remove",
         onConfirm = {
-            clearAsk = 0
-            val refs = (view as? InboxView.Items)?.other.orEmpty().filter { !it.agent.live }.map { it.ref }
-            clearFinishedRows(refs)
+            clearFinishedRows(clearAsk)
+            clearAsk = emptyList()
         },
-        onDismiss = { clearAsk = 0 },
+        onDismiss = { clearAsk = emptyList() },
     )
     launcherSheet()
     trust?.let { m ->

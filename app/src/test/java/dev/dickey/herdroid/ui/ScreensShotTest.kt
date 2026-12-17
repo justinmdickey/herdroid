@@ -410,12 +410,12 @@ class ScreensShotTest {
         assertEquals(false, asked)
     }
 
-    @Test fun otherTerminalsOfferClearFinishedWithTheCount() = with(rule) {
-        var asked: Int? = null
+    @Test fun otherTerminalsOfferToClearTheFinishedOnes() = with(rule) {
+        var asked: List<AgentRef>? = null
         val rows = listOf(quiet("t8", "bash", "Laptop"), quiet("t9", "make", "Laptop", live = false), quiet("t10", "vim", "Laptop", live = false))
-        shot("agents-clear-finished") { AgentsContent(InboxView.of(rows, hasMachines = true, showFinished = true), 0, now, onOpen = {}, onAddMachine = {}, onDemo = {}, onClearFinished = { n -> asked = n }) }
+        shot("agents-clear-finished") { AgentsContent(InboxView.of(rows, hasMachines = true, showFinished = true), 0, now, onOpen = {}, onAddMachine = {}, onDemo = {}, onClearFinished = { asked = it }) }
         onNodeWithText("Clear finished").performClick()
-        assertEquals(2, asked)
+        assertEquals(listOf(rows[1].ref, rows[2].ref), asked)
     }
 
     @Test fun clearFinishedHidesWhenNoTerminalIsFinished() = with(rule) {
@@ -425,7 +425,7 @@ class ScreensShotTest {
     }
 
     @Test fun clearFinishedAsksWithTheNumber() = with(rule) {
-        shot("clear-finished-ask") { dev.dickey.herdroid.ui.settings.ConfirmDialog("Remove 2 finished terminals?", "Live ones stay. Each one is checked again just before it goes.", "Remove", onConfirm = {}, onDismiss = {}) }
+        shot("clear-finished-ask") { dev.dickey.herdroid.ui.settings.ConfirmDialog("Remove 2 finished terminals?", "Running ones stay.", "Remove", onConfirm = {}, onDismiss = {}) }
     }
 
     @Test fun listLongPressAsksForTheMenu() { with(rule) {

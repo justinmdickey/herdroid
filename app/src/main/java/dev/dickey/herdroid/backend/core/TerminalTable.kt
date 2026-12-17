@@ -73,8 +73,8 @@ class TerminalTable {
                 )
             } }
             "keep" -> id?.let { a -> map[a]?.let { t ->
-                // The event carries the whole record; an older core may send only the new value.
-                decode(data)?.let { map[a] = it } ?: (data["keep"] as? JsonPrimitive)?.let { k -> k.booleanOrNull?.let { map[a] = t.copy(keep = it) } }
+                // The event carries only the new value.
+                (data["keep"] as? JsonPrimitive)?.booleanOrNull?.let { map[a] = t.copy(keep = it) }
             } }
             "turn" -> id?.let { a -> map[a]?.let { t -> (data["turn"] as? JsonPrimitive)?.longOrNull?.let { map[a] = t.copy(turn = it) } } }
             "title" -> id?.let { a -> map[a]?.let { t -> (data["title"] as? JsonPrimitive)?.contentOrNull?.let { map[a] = t.copy(title = it) } } }
