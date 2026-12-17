@@ -123,10 +123,14 @@ fun AgentRoute(ref: AgentRef, onBack: () -> Unit, onTerminal: () -> Unit = {}, o
     val approvals by c.approvals.all.collectAsState()
     val asks = approvals[ref]
     LaunchedEffect(ref, connected, row?.agent?.state == AgentState.Blocked) { if (connected && row?.agent?.state == AgentState.Blocked) c.approvals.watch(ref) }
-    // The numbers next to "Changes": read on opening and when the agent starts or stops, not on a timer.
+    // The git strip: asked about the open agent's folder while the screen is in front — on opening and when the agent
+    // changes state (this effect restarts on it), then about every 15 s. Never in the background, never offline.
     val git by c.git.infos.collectAsState()
     val folder = row?.agent?.cwd.orEmpty()
-    LaunchedEffect(ref, folder, connected, row?.agent?.state) { if (connected) c.git.refresh(ref.machineId, folder) }
+    val inFront by c.foreground.collectAsState()
+    LaunchedEffect(ref, folder, connected, inFront, row?.agent?.state) {
+        if (folder.isNotBlank() && connected && inFront) dev.dickey.herdroid.backend.pollGit(c.git, ref.machineId, folder) { connected && inFront }
+    }
     fun clearNotice() { notice = null; needsForce = false }
 
     val quickKeys by c.settings.quickScreen.collectAsState(initial = QuickKeys.DEFAULT_SCREEN)
@@ -170,6 +174,7 @@ fun AgentRoute(ref: AgentRef, onBack: () -> Unit, onTerminal: () -> Unit = {}, o
             canMove = dev.dickey.herdroid.backend.Spaces.canMove(row, c.connections.backend(ref.machineId)?.keepsSpaces(ref.agentId) == true),
             search = finder?.ui, log = finder?.log, hits = finder?.hits ?: Hits(),
             approval = asks, canChanges = folder.isNotBlank(), git = git[dev.dickey.herdroid.backend.GitStatusCache.key(ref.machineId, folder)],
+            latency = status[ref.machineId]?.latencyMs,
             quickKeys = quickKeys,
         ),
         AgentCallbacks(
