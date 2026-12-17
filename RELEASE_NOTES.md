@@ -1,6 +1,6 @@
 # Release notes
 
-## Unreleased
+## 0.37.0
 
 - See the working folder at the top of a session. Tap it to copy the full path.
 - On tablets and foldables, the list and the open agent sit side by side.

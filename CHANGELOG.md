@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.37.0
 
 - The working folder shows in a session's header, next to the machine: on the agent screen and in the live terminal, with the home folder as ~ and long paths cut from the left. It follows a `cd`. Tap it to see the whole path and copy it.
 - Tablets and foldables: on a window 600 dp or wider, the list sits on the left and the open agent, its terminal or a space on the right, with the open row marked. Back closes the right side; Machines and Settings stay full width. Phones are unchanged. Tried on an emulator set to tablet size, upright and sideways; not on a real foldable.

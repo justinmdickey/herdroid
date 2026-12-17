@@ -6,6 +6,7 @@ You are the agent that takes over running Herdroid. The work moved from a laptop
 
 - **0.35.0** (2026-12-17) has terminal color palettes (#23).
 - **0.36.0** (2026-12-17) restarts a stuck core from the phone (#26) and knows two more agents.
+- **0.37.0** (2026-12-17) has the two-pane layout on tablets and foldables (#19) and the working folder in sessions.
 - **0.34.0** (2026-12-17) has Keep after restart, Clear finished (#17) and a git line above the reply box (#50).
 - **0.33.0** (2026-12-17) has customizable quick keys (#16). 0.32.0 had the file browser, helpers that stay open and a faster reconnect.
 
