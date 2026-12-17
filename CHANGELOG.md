@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.31.0
+
+- Search the output: a search button in the live terminal, and Search in an agent's menu for the screen text. History is included, every match is marked, and the arrows step through them with a count, starting at the newest. The match you are on stays in view while output keeps coming.
+- The search bar says when only a part could be searched: the live terminal keeps the last 1,000 lines, and a full-screen program only has its screen.
+- The words stay per terminal until the app is closed. They are never saved.
+- Known limits: the screen text misses a match that is split over two lines, and the live terminal misses words split exactly at a space on the edge of the screen. Not tried on a real phone.
+
 ## 0.30.0
 
 - Changes: an agent's screen shows how many lines changed in its folder; tap it for the changed files and each file's diff, coloured and with line numbers. A space has the same. Staged, unstaged and new files are included. Read only: it loads when you open it or pull down.

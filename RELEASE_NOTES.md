@@ -1,5 +1,10 @@
 # Release notes
 
+## 0.31.0
+
+- Search an agent's output, history included, in the live terminal and the screen text.
+- Step through the matches with a count. The bar says when only a part was searched.
+
 ## 0.30.0
 
 - See what an agent changed, file by file, before you approve.
