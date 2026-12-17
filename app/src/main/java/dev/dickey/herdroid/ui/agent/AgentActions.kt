@@ -26,8 +26,8 @@ fun draftAfterSend(current: String, sent: String): String = if (current.trim() =
  * The agent screen's actions against whichever backend is live right now. Kept apart from the composables so the guard and the
  * Approve/Deny key mapping are unit tested.
  */
-class AgentActions(private val backend: () -> HerdrBackend?, private val agentId: String) {
-    private suspend fun run(block: suspend (HerdrBackend) -> ActionResult): ActionResult {
+class AgentActions(private val backend: () -> HerdrBackend?, internal val agentId: String) {
+    internal suspend fun run(block: suspend (HerdrBackend) -> ActionResult): ActionResult {
         val b = backend() ?: return ActionResult(false, "Not connected")
         return try {
             block(b)

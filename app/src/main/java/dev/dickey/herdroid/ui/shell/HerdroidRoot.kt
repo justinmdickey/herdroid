@@ -58,6 +58,8 @@ import dev.dickey.herdroid.backend.ScreenInference
 import dev.dickey.herdroid.ui.agent.AgentActions
 import dev.dickey.herdroid.ui.agent.DelayedEnd
 import dev.dickey.herdroid.ui.agents.AgentFilter
+import dev.dickey.herdroid.ui.approval.approveShown
+import dev.dickey.herdroid.ui.approval.denyShown
 import dev.dickey.herdroid.ui.agents.MachineChip
 import dev.dickey.herdroid.ui.agent.SessionActionDialogs
 import dev.dickey.herdroid.ui.agent.SessionStage
@@ -351,10 +353,12 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
     val answer: (AgentRow, Boolean) -> Unit = { r, yes ->
         scope.launch {
             val a = AgentActions({ c.connections.backend(r.ref.machineId) }, r.ref.agentId)
-            val res = if (yes) a.approve() else a.deny()
+            val asks = c.approvals.all.value[r.ref]
+            val res = if (yes) a.approveShown(asks) else a.denyShown(asks)
             if (!res.ok) dev.dickey.herdroid.ui.agent.sayOnList(context, res.notice ?: "Failed") else c.next.after(r.ref)
         }
     }
+    val approvals by c.approvals.all.collectAsState()
     val rowActions = remember { RowActions(onApprove = { answer(it, true) }, onDeny = { answer(it, false) }, onReply = { replyFor = it.ref }) }
 
     Column(Modifier.fillMaxSize()) {
@@ -383,7 +387,7 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
                     onRefresh = { scope.launch { c.connections.retryNow() } },
                     marked = exited, markNonce = exitNonce,
                     onMore = { menuFor = it.ref.encode(); stage = null },
-                    actions = rowActions,
+                    actions = rowActions, approvals = approvals,
                     onSwipeEnd = { r ->
                         val finished = !r.agent.live
                         finishedRefs = if (finished) finishedRefs + r.ref else finishedRefs - r.ref

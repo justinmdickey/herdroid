@@ -1,0 +1,128 @@
+package dev.dickey.herdroid.ui
+
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import dev.dickey.herdroid.backend.Agent
+import dev.dickey.herdroid.backend.AgentRow
+import dev.dickey.herdroid.backend.InboxView
+import dev.dickey.herdroid.backend.approval.Approval
+import dev.dickey.herdroid.backend.approval.ApprovalSamples
+import dev.dickey.herdroid.backend.approval.Approvals
+import dev.dickey.herdroid.backend.chat.AgentMsg
+import dev.dickey.herdroid.backend.chat.ChatItem
+import dev.dickey.herdroid.backend.chat.ToolCall
+import dev.dickey.herdroid.backend.chat.ToolStatus
+import dev.dickey.herdroid.backend.chat.UserMsg
+import dev.dickey.herdroid.ui.Shots.shot
+import dev.dickey.herdroid.ui.agent.AgentCallbacks
+import dev.dickey.herdroid.ui.agent.AgentContent
+import dev.dickey.herdroid.ui.agent.AgentUi
+import dev.dickey.herdroid.ui.agent.PeekCallbacks
+import dev.dickey.herdroid.ui.agent.PeekContent
+import dev.dickey.herdroid.ui.agents.AgentsContent
+import dev.dickey.herdroid.ui.agents.RowActions
+import dev.dickey.herdroid.ui.approval.ApprovalDetails
+import dev.dickey.herdroid.ui.theme.HerdroidTheme
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.time.ZoneOffset
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = "w393dp-h851dp-xxhdpi")
+class ApprovalShotTest {
+    @get:Rule val rule: ComposeRule = createAndroidComposeRule<ComponentActivity>()
+
+    private val t0 = 1_800_000_000_000L
+    private val last = "The rounding is fixed. Next I'll add the test."
+    private fun chat(step: String): List<ChatItem> = listOf(
+        UserMsg("u1", "The billing tests fail on the rounding of tax. Can you fix it?", t0),
+        AgentMsg("a1", last, t0 + 4_000),
+        ToolCall("t1", "c1", "Bash", step, step, null, ToolStatus.Running, t0 + 5_000),
+    )
+    private fun ui(a: Approval?, step: String = ApprovalSamples.SCRIPT_ABOUT, agent: Agent = ApprovalSamples.agent()) =
+        AgentUi(AgentRow(agent, "Laptop"), a?.screen.orEmpty(), connected = true, draft = "", nowMs = t0 + 60_000, chat = chat(step), showChat = true, zone = ZoneOffset.UTC, approval = a)
+
+    @Test fun longScript() = with(rule) { shot("approval-script") { AgentContent(ui(ApprovalSamples.script()), AgentCallbacks()) } }
+
+    @Test fun shortCommand() = with(rule) { shot("approval-short") { AgentContent(ui(ApprovalSamples.shortCommand(), "Run the tax tests"), AgentCallbacks()) } }
+
+    @Test fun fileEdit() = with(rule) { shot("approval-edit") { AgentContent(ui(ApprovalSamples.edit(), "Tax.kt"), AgentCallbacks()) } }
+
+    @Test fun planWithThreeAnswers() = with(rule) { shot("approval-plan") { AgentContent(ui(ApprovalSamples.plan(), "Plan"), AgentCallbacks()) } }
+
+    @Test fun questionWithAnswers() = with(rule) {
+        shot("approval-question") { AgentContent(ui(ApprovalSamples.question(), "Ask", ApprovalSamples.agent("Claude needs your input", dev.dickey.herdroid.backend.BlockedKind.Question)), AgentCallbacks()) }
+    }
+
+    @Test fun notCheckedOnTheScreen() = with(rule) {
+        shot("approval-unsure") { AgentContent(ui(Approvals.of(ApprovalSamples.agent(), "● Working on it", ApprovalSamples.scriptCalls())), AgentCallbacks()) }
+    }
+
+    @Test @Config(qualifiers = "w360dp-h640dp-xhdpi") fun smallPhone() { with(rule) {
+        shot("approval-small") { AgentContent(ui(ApprovalSamples.script()), AgentCallbacks()) }
+        onNodeWithText(last).assertIsDisplayed()
+        onNodeWithContentDescription("Approve").assertIsDisplayed()
+    } }
+
+    @Test @Config(qualifiers = "w393dp-h851dp-xxhdpi", fontScale = 1.5f) fun largeText() { with(rule) {
+        shot("approval-large-text") { AgentContent(ui(ApprovalSamples.script()), AgentCallbacks()) }
+        onNodeWithText(last).assertIsDisplayed()
+        onNodeWithContentDescription("Approve").assertIsDisplayed()
+    } }
+
+    @Test fun allOfIt() = with(rule) { shot("approval-all") { ApprovalDetails(ApprovalSamples.script(), true, {}, {}, {}) } }
+
+    @Test fun peek() = with(rule) {
+        val a = ApprovalSamples.script()
+        shot("approval-peek") { androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier) { PeekContent(AgentRow(ApprovalSamples.agent(), "Laptop"), a.screen.lines(), true, PeekCallbacks(), t0 + 60_000, a) } }
+    }
+
+    @Test fun list() = with(rule) {
+        val rows = listOf(AgentRow(ApprovalSamples.agent(), "Laptop"), AgentRow(ApprovalSamples.agent().copy(id = "t2", name = "planner"), "Laptop"))
+        val asks = mapOf(rows[0].ref to ApprovalSamples.script(), rows[1].ref to ApprovalSamples.plan())
+        shot("approval-list") { AgentsContent(InboxView.of(rows, true, false), 2, t0 + 60_000, onOpen = {}, onAddMachine = {}, onDemo = {}, actions = RowActions({}, {}, {}), approvals = asks) }
+        assertEquals(1, onAllNodesWithText("Approve").fetchSemanticsNodes().size)   // a plan has no plain yes: it opens instead
+    }
+
+    @Test fun theAnswersAreButtonsWithTheirWords() { with(rule) {
+        val got = mutableListOf<String>()
+        setContent { HerdroidTheme { AgentContent(ui(ApprovalSamples.shortCommand()), AgentCallbacks(onApprove = { got += "yes" }, onDeny = { got += "no" }, onChoose = { got += it.text })) } }
+        onNodeWithText("Yes, and don't ask again", substring = true).performScrollTo().performClick()
+        onNodeWithContentDescription("Approve").performClick(); onNodeWithContentDescription("Deny").performClick()
+        assertEquals(listOf("Yes, and don't ask again for ./gradlew test commands in /home/user/work/billing", "yes", "no"), got)
+    } }
+
+    @Test fun aTapOpensAllOfIt() { with(rule) {
+        setContent { HerdroidTheme { AgentContent(ui(ApprovalSamples.script()), AgentCallbacks()) } }
+        onNodeWithContentDescription("Show all of it").performScrollTo().performClick()
+        waitForIdle()
+        onNodeWithText("S=/tmp/work/0380/scratchpad").assertExists()   // the skipped setup is there too
+    } }
+
+    @Test fun showAllIsOnlyThereWhenThereIsMore() { with(rule) {
+        setContent { HerdroidTheme { AgentContent(ui(ApprovalSamples.shortCommand()), AgentCallbacks()) } }
+        onNodeWithText("./gradlew test --tests '*TaxTest'").assertExists()
+        onNodeWithText("Show all").assertDoesNotExist()
+    } }
+
+    @Test fun terminal() = with(rule) {
+        shot("approval-terminal") {
+            dev.dickey.herdroid.ui.terminal.TerminalContent(
+                dev.dickey.herdroid.ui.terminal.TerminalUi("billing", "Laptop", dev.dickey.herdroid.ui.terminal.TermState.Live, agent = ApprovalSamples.agent(), canSwitch = true, approval = ApprovalSamples.script()),
+                dev.dickey.herdroid.ui.terminal.TerminalCallbacks(),
+            ) {}
+        }
+    }
+}

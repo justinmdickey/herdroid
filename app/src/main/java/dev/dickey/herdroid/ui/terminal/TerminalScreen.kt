@@ -89,6 +89,8 @@ data class TerminalUi(
     val hasDraft: Boolean = false,
     /** The composer under the terminal. Null = none (the older callers). */
     val composer: ComposerUi? = null,
+    /** What the open prompt asks for; null = not read yet, or there is none. */
+    val approval: dev.dickey.herdroid.backend.approval.Approval? = null,
 )
 
 class TerminalCallbacks(
@@ -102,6 +104,7 @@ class TerminalCallbacks(
     val onViewOnly: () -> Unit = {},
     val onApprove: () -> Unit = {},
     val onDeny: () -> Unit = {},
+    val onChoose: (dev.dickey.herdroid.backend.approval.Choice) -> Unit = {},
     val onDismissNotice: () -> Unit = {},
     /** The older agent screen (text view with reply box), kept as a second view. Null hides the button. */
     val onAgentScreen: (() -> Unit)? = null,
@@ -198,9 +201,8 @@ fun TerminalContent(ui: TerminalUi, cb: TerminalCallbacks, pill: @Composable () 
             }
         }
         if (ui.state is TermState.Reconnecting) dev.dickey.herdroid.ui.components.OfflineStrip()
-        ui.agent?.takeIf { it.state == AgentState.Blocked && it.kind == BlockedKind.Permission }?.let { a ->
-            dev.dickey.herdroid.ui.components.AskBar(a.message.ifBlank { a.task }, ui.state == TermState.Live, cb.onApprove, cb.onDeny)
-        }
+        // The prompt itself is on the terminal above: the card says the same in fewer lines.
+        ui.agent?.let { dev.dickey.herdroid.ui.approval.openApproval(it, ui.approval) }?.let { dev.dickey.herdroid.ui.approval.ApprovalCard(it, ui.state == TermState.Live, cb.onApprove, cb.onDeny, cb.onChoose, maxLines = 3) }
         pill()
         val keyRow: @Composable () -> Unit = {
             ExtraKey.entries.forEach { k ->
