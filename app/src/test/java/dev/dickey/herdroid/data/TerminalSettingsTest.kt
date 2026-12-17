@@ -1,12 +1,14 @@
 package dev.dickey.herdroid.data
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import dev.dickey.herdroid.ui.theme.TerminalLook
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -35,6 +37,21 @@ class TerminalSettingsTest {
         assertFalse(s.resizeNoticeSeen.first())
         s.setResizeNoticeSeen()
         assertTrue(s.resizeNoticeSeen.first())
+        scope.cancel()
+    }
+
+    @Test fun `the terminal look survives a restart and an unknown value reads as the app theme`() = runTest {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val kv = DataStoreKv(PreferenceDataStoreFactory.create(scope = scope) { File(tmp.root, "look.preferences_pb") })
+        fun store() = Settings(kv)
+        assertEquals(TerminalLook.APP, store().terminalLook.first())
+        store().setTerminalLook(TerminalLook.CatppuccinMocha)
+        // A new Settings over the same storage: the app coming back.
+        assertEquals(TerminalLook.CatppuccinMocha, store().terminalLook.first())
+        // A value from a newer app, or a hand-edited file, reads as the app theme.
+        kv.put("terminal_look", "solarized-dark")
+        assertEquals(TerminalLook.APP, store().terminalLook.first())
+        assertEquals(TerminalLook.SolarizedLight, TerminalLook.byId("solarized-light"))
         scope.cancel()
     }
 

@@ -103,6 +103,8 @@ data class TerminalUi(
     /** The extra keys row, in the person's saved order (Settings > Quick keys); the default unless the person changed it.
      * [QuickKey.StickyCtrl] is sticky: the next key (typed or tapped here) carries it, then it clears. */
     val keys: List<QuickKey> = QuickKeys.DEFAULT_TERMINAL,
+    /** How the terminal is coloured: its ground, text, selection and 16 ANSI colours. */
+    val look: dev.dickey.herdroid.ui.theme.TerminalLook = dev.dickey.herdroid.ui.theme.TerminalLook.APP,
 )
 
 class TerminalCallbacks(
@@ -200,7 +202,7 @@ fun TerminalContent(ui: TerminalUi, cb: TerminalCallbacks, pill: @Composable () 
         else if (watching != null) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) { watching() }
         val linkAt by androidx.compose.runtime.rememberUpdatedState(cb.linkAt)
         Box(
-            Modifier.weight(1f).fillMaxWidth().background(Color(TerminalPalette.BACKGROUND)).padding(horizontal = 8.dp).pinchToZoom(cb.onSmaller, cb.onLarger).altScreenScroll({ cb.altScreen() && !ui.viewOnly }, cb.scrollStepPx, cb.onScrollSteps).pointerInput(ui.viewOnly) {
+            Modifier.weight(1f).fillMaxWidth().background(Color(ui.look.background)).padding(horizontal = 8.dp).pinchToZoom(cb.onSmaller, cb.onLarger).altScreenScroll({ cb.altScreen() && !ui.viewOnly }, cb.scrollStepPx, cb.onScrollSteps).pointerInput(ui.viewOnly) {
                 // Watching: a tap offers to take control. Looks at the tap without consuming it, so scrolling and selecting still work.
                 if (ui.viewOnly) awaitPointerEventScope { while (true) {
                     val down = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.pressed } ?: continue
