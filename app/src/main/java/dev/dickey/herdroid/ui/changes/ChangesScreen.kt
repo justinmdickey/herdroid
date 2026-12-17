@@ -248,7 +248,7 @@ private fun Line(l: DiffLine, digits: Int) {
 }
 
 @Composable
-private fun Message(text: String, modifier: Modifier, onRetry: (() -> Unit)? = null, note: String? = null) {
+internal fun Message(text: String, modifier: Modifier, onRetry: (() -> Unit)? = null, note: String? = null) {
     Column(modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center) {
         Text(text, color = TextSecondary, fontSize = 15.sp, lineHeight = 22.sp, textAlign = TextAlign.Center)
         if (note != null) Text(note, color = Warning, fontSize = 13.sp, lineHeight = 18.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp))
@@ -257,14 +257,14 @@ private fun Message(text: String, modifier: Modifier, onRetry: (() -> Unit)? = n
 }
 
 @Composable
-private fun Notice(text: String) = Text(text, color = Warning, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.fillMaxWidth().padding(16.dp))
+internal fun Notice(text: String) = Text(text, color = Warning, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.fillMaxWidth().padding(16.dp))
 
 /** A small grey spinner, and only once it takes a moment. */
 @Composable
-private fun Waiting(modifier: Modifier) {
+internal fun Waiting(modifier: Modifier, what: String = "Reading changes") {
     var slow by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { delay(400); slow = true }
-    Box(modifier.semantics { contentDescription = "Reading changes" }, contentAlignment = Alignment.Center) {
+    Box(modifier.semantics { contentDescription = what }, contentAlignment = Alignment.Center) {
         if (slow) CircularProgressIndicator(Modifier.size(20.dp), color = TextMuted, strokeWidth = 2.dp)
     }
 }

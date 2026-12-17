@@ -36,6 +36,8 @@ object HerdroidIcons {
     /** A folder: one space. */
     val Folder = line("M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z")
     /** Two stacked tiles: the Spaces tab. */
+    val File = line("M6 3h8l5 5v13H6zM14 3v5h5")
+    val Link = line("M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1")
     val Spaces = line("M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z")
     /** An arrow out of a box: move to another space. */
     val Move = line("M5 12h14M13 6l6 6-6 6")

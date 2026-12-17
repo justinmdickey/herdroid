@@ -116,7 +116,7 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
     // The space the New session sheet starts in ("<machine>|<space>"), or null for none. And the space screen an agent was opened from, so Back returns to it.
     var launcherSpace by rememberSaveable { mutableStateOf<String?>(null) }
     var underSpace by rememberSaveable { mutableStateOf<String?>(null) }
-    // The agent or space the changes screen ("changes:<machine>|<folder>") was opened from, so Back returns to it.
+    // The agent or space the changes or files screen ("changes:<machine>|<folder>", "files:...") was opened from, so Back returns to it.
     var underChanges by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(pushed) { if (pushed == null) underSpace?.let { pushed = it; underSpace = null } }
     var settingsSub by remember { mutableStateOf(false) }
@@ -159,7 +159,7 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
     BackHandler(enabled = pushed != null) {
         val cur = pushed
         if (cur == "key") { pushed = formRoute; formRoute = null }
-        else if (cur?.startsWith("changes:") == true) { pushed = underChanges; underChanges = null }
+        else if (cur?.startsWith("changes:") == true || cur?.startsWith("files:") == true) { pushed = underChanges; underChanges = null }
         else { if (cur != null) formState.removeState(cur); pushed = null }
     }
 
@@ -200,7 +200,7 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
                                     focusComposer = hop.focusComposer && hop.current == pr, onEnded = {}, onNext = { n -> if (!goTo(n)) openAgent(n) },
                                     inPager = true, keepKeyboard = hop.keepKeyboard,
                                 ) }
-                            } else AgentRoute(pr, onBack = { back(pr) }, onSpace = { s -> underSpace = null; liveFromNew = null; pushed = "space:" + s.encode() }, onHop = { n -> if (!goTo(n)) openAgent(n) }, onChanges = { d -> underChanges = "agent:" + pr.encode(); pushed = "changes:" + pr.machineId + "|" + d }, onTerminal = { pushed = "terminal:" + pr.encode() }, onEnded = {}) }
+                            } else AgentRoute(pr, onBack = { back(pr) }, onSpace = { s -> underSpace = null; liveFromNew = null; pushed = "space:" + s.encode() }, onHop = { n -> if (!goTo(n)) openAgent(n) }, onChanges = { d -> underChanges = "agent:" + pr.encode(); pushed = "changes:" + pr.machineId + "|" + d }, onFiles = { d -> underChanges = "agent:" + pr.encode(); pushed = "files:" + pr.machineId + "|" + d }, onTerminal = { pushed = "terminal:" + pr.encode() }, onEnded = {}) }
                         },
                     )
                 }
@@ -213,9 +213,11 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
                     sr, onBack = { pushed = null }, onOpen = { r -> underSpace = p; openAgent(r) },
                     onNewSession = { launcherSpace = it.encode(); launcher = true },
                     onChanges = { d -> underChanges = p; pushed = "changes:" + sr.machineId + "|" + d },
+                    onFiles = { d -> underChanges = p; pushed = "files:" + sr.machineId + "|" + d },
                 )
             } ?: run { pushed = null }
             p.startsWith("changes:") -> dev.dickey.herdroid.ui.changes.ChangesRoute(p.removePrefix("changes:").substringBefore('|'), p.substringAfter('|')) { pushed = underChanges; underChanges = null }
+            p.startsWith("files:") -> dev.dickey.herdroid.ui.files.FilesRoute(p.removePrefix("files:").substringBefore('|'), p.substringAfter('|')) { pushed = underChanges; underChanges = null }
             p == "diagnostics" -> dev.dickey.herdroid.ui.settings.DiagnosticsRoute { pushed = null }
             p == "key" -> KeyScreen { pushed = formRoute; formRoute = null }
         }

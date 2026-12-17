@@ -134,6 +134,8 @@ class AgentCallbacks(
     val onSpace: () -> Unit = {},
     val onMove: () -> Unit = {},
     val onChanges: () -> Unit = {},
+    /** Opens the files of the agent's folder. Null hides it. */
+    val onFiles: (() -> Unit)? = null,
     /** Switch between the chat and the screen text. */
     val onToggleChat: () -> Unit = {},
     /** The reply box: typing, sending, Stop, attach, dictate, slash commands, the full-height editor. */
@@ -174,6 +176,7 @@ fun AgentContent(ui: AgentUi, cb: AgentCallbacks, pill: @Composable () -> Unit =
                 IconAction(HerdroidIcons.More, "More") { menu = true }
                 DropdownMenu(menu, { menu = false }, containerColor = Raised) {
                     if (!chatOn) cb.onSearch?.let { search -> DropdownMenuItem(text = { Text("Search") }, onClick = { menu = false; search() }) }
+                    cb.onFiles?.let { files -> DropdownMenuItem(text = { Text("Files") }, enabled = ui.connected, onClick = { menu = false; files() }) }
                     // Only while the reply box has no Stop of its own: a typed draft hides it, and an agent can be busy without reporting it.
                     if (composerAction(ui.draft, working) != ComposerAction.Stop) DropdownMenuItem(text = { Text("Interrupt") }, enabled = ui.connected, onClick = { menu = false; cb.onInterrupt() })
                     if (row != null && Seen.unreadTarget(row.agent) != null) DropdownMenuItem(text = { Text("Mark unread") }, enabled = ui.connected, onClick = { menu = false; cb.onMarkUnread() })
