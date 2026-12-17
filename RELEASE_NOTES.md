@@ -2,8 +2,9 @@
 
 ## Unreleased
 
-- Agents that report no status now alert you too when they wait for you.
-- No more alerts for the session you are looking at.
+- Chat has the full reply box: attach, dictate, slash commands and Stop. Sent messages show at once.
+- Chat opens without a flash of plain text, and messages from other agents are small grey lines.
+- No alerts for the session you are looking at, and alerts for waiting agents that report no status.
 - Coming back to the app reconnects cleanly, without a false "Sign-in refused".
 
 ## 0.27.0

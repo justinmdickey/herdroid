@@ -1,4 +1,4 @@
-package dev.dickey.herdroid.ui.agent
+package dev.dickey.herdroid.ui.reply
 
 import android.content.ClipboardManager
 import android.content.Context

@@ -1,4 +1,4 @@
-package dev.dickey.herdroid.ui.terminal
+package dev.dickey.herdroid.ui.reply
 
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.semantics.SemanticsActions
@@ -12,6 +12,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import dev.dickey.herdroid.ui.terminal.WatchingChip
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule

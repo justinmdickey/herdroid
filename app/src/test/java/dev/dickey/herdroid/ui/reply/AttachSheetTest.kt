@@ -1,4 +1,4 @@
-package dev.dickey.herdroid.ui.terminal
+package dev.dickey.herdroid.ui.reply
 
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule

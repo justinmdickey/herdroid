@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -38,6 +39,7 @@ import androidx.compose.ui.unit.sp
 import dev.dickey.herdroid.backend.Agent
 import dev.dickey.herdroid.backend.AgentState
 import dev.dickey.herdroid.backend.chat.ChatItem
+import dev.dickey.herdroid.backend.chat.PendingSend
 import dev.dickey.herdroid.ui.Format
 import dev.dickey.herdroid.ui.theme.Accent
 import dev.dickey.herdroid.ui.theme.HerdroidIcons
@@ -51,20 +53,22 @@ import kotlinx.coroutines.launch
  * docked bar, driven by Herdr's state, never by what the transcript says).
  */
 @Composable
-fun ChatPane(items: List<ChatItem>, agent: Agent?, nowMs: Long, modifier: Modifier = Modifier, zone: ZoneId = ZoneId.systemDefault()) {
+fun ChatPane(items: List<ChatItem>, agent: Agent?, nowMs: Long, modifier: Modifier = Modifier, zone: ZoneId = ZoneId.systemDefault(), pending: List<PendingSend> = emptyList()) {
     val rows = remember(items, zone) { ChatRows.build(items, zone) }
     val working = agent != null && agent.state == AgentState.Working
     val waiting = agent?.state == AgentState.Blocked
     val state = rememberLazyListState()
     // Index 0 is the bottom (reverse layout), and the working line, when shown, is index 0.
     val extra = if (working) 1 else 0
-    val total = rows.size + extra
+    val total = rows.size + pending.size + extra
     var stick by remember { mutableStateOf(true) }
     var seen by remember { mutableIntStateOf(total) }
     LaunchedEffect(state) { snapshotFlow { state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset < 80 }.collect { stick = it; if (it) seen = total } }
     LaunchedEffect(rows.firstOrNull()?.key, rows.lastOrNull()?.key, total, working) {
         if (stick) { state.scrollToItem(0); seen = total }
     }
+    // Your own message always comes into view, also when you were reading above.
+    LaunchedEffect(pending.lastOrNull()?.id) { if (pending.isNotEmpty()) { state.scrollToItem(0); seen = total } }
     val fresh by remember { derivedStateOf { !stick && total > seen } }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
 
@@ -74,9 +78,10 @@ fun ChatPane(items: List<ChatItem>, agent: Agent?, nowMs: Long, modifier: Modifi
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (working) item(key = "working") { WorkingIndicator(Format.ago(nowMs, agent.sinceMs), Format.taskLine(agent.task)) }
-            if (rows.isEmpty() && !working) item(key = "new-conversation") {
+            if (rows.isEmpty() && pending.isEmpty() && !working) item(key = "new-conversation") {
                 Text("New conversation", color = dev.dickey.herdroid.ui.theme.TextMuted, fontSize = 14.sp, modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }
+            items(pending.asReversed(), key = { "pending-" + it.id }) { PendingBubble(it) }
             val rev = rows.asReversed()
             itemsIndexed(rev, key = { _, r -> r.key }) { i, r ->
                 // The last running tool call is what a blocked agent is asking about.

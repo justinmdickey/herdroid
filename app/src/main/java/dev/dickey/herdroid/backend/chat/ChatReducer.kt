@@ -15,7 +15,9 @@ class ChatReducer(private val cap: Int = ChatLimits.ITEMS) {
     fun apply(e: ChatEvent) {
         when (e) {
             is ChatEvent.Say -> if (e.who == Speaker.User) {
-                items += UserMsg(e.id, e.text, e.atMs, e.attachments, (e.images + ImageRefs.pathsIn(e.text)).take(ImageRefs.MAX_PER_ITEM)); lastGroup = null
+                // Herdr types its notices and other agents' messages into the session, so every program records them as the user's.
+                val note = if (e.attachments.isEmpty() && e.images.isEmpty()) HerdrNote.of(e.text) else null
+                items += if (note != null) Notice(e.id, note.line, e.atMs, note.detail) else UserMsg(e.id, e.text, e.atMs, e.attachments, (e.images + ImageRefs.pathsIn(e.text)).take(ImageRefs.MAX_PER_ITEM)); lastGroup = null
             } else {
                 val last = items.lastOrNull()
                 if (e.group != null && last is AgentMsg && lastGroup == e.group) items[items.lastIndex] = last.copy(markdown = last.markdown + "\n\n" + e.text)

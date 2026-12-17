@@ -63,6 +63,9 @@ class AppContainer(private val context: Context, val scope: CoroutineScope) {
     /** Slash commands and skills of each agent CLI: built-ins plus what the machine has. */
     val slash by lazy { dev.dickey.herdroid.backend.SlashCatalog({ connections.backend(it) }) }
 
+    /** The chats of the sessions opened last, shown at once when one is opened again. */
+    val lastChats = dev.dickey.herdroid.ui.agent.LastChats()
+
     /** The "Next waiting" pill: after you answer an agent, the next one that needs you. */
     val next by lazy { dev.dickey.herdroid.ui.agent.NextWaitingState(scope, { connections.rows.value }, onAnswered = { connections.answered(it) }) }
 

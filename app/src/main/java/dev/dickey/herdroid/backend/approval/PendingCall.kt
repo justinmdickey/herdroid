@@ -34,7 +34,8 @@ object PendingCalls {
             for (e in parser.parse(l.trimEnd('\r'), at).events) when (e) {
                 is ChatEvent.ToolUse -> open[e.callId] = PendingCall(e.name, visible(e.args) as JsonObject)
                 is ChatEvent.ToolOut -> open.remove(e.callId)
-                is ChatEvent.Say -> if (e.who == Speaker.User) open.clear()
+                // A message typed while the agent is busy is an attachment line: it ends no call, so what waits still waits.
+                is ChatEvent.Say -> if (e.who == Speaker.User && "\"type\":\"attachment\"" !in l) open.clear()
                 else -> {}
             }
         }

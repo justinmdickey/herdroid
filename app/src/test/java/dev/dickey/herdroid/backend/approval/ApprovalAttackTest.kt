@@ -125,4 +125,13 @@ class ApprovalAttackTest {
         val a = bash("r\u200Bm -rf \u202Edist")
         assertEquals("rm -rf dist", a.full); assertTrue(a.preview(6).lines.single().mark)
     }
+
+    @Test fun `a message typed while it waits does not hide the waiting call`() {
+        val call = """{"type":"assistant","uuid":"a1","message":{"id":"m1","role":"assistant","content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"npm test"}}]}}"""
+        val typed = """{"type":"attachment","uuid":"a2","attachment":{"type":"queued_command","commandMode":"prompt","prompt":"and the docs"}}"""
+        val said = """{"type":"user","uuid":"a3","message":{"role":"user","content":"stop, do the docs"}}"""
+        val parser = dev.dickey.herdroid.backend.chat.ClaudeParserV1
+        assertEquals(1, PendingCalls.of(listOf(call, typed), parser).size)
+        assertEquals(0, PendingCalls.of(listOf(call, typed, said), parser).size)   // a turn of your own ends what came before
+    }
 }

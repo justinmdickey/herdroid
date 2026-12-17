@@ -56,10 +56,10 @@ data class MicUi(val phase: MicPhase = MicPhase.Idle, val level: Float = 0f)
 
 /** The round microphone: tap to start, tap again to stop. While listening it is red and grows with the voice. */
 @Composable
-fun MicButton(ui: MicUi, enabled: Boolean, onHoldStart: () -> Unit = {}, onHoldEnd: (send: Boolean) -> Unit = {}, onTap: () -> Unit) {
+fun MicButton(ui: MicUi, enabled: Boolean, onHoldStart: () -> Unit = {}, onHoldEnd: (send: Boolean) -> Unit = {}, target: androidx.compose.ui.unit.Dp = 44.dp, onTap: () -> Unit) {
     val desc = when (ui.phase) { MicPhase.Idle -> "Dictate"; MicPhase.Listening -> "Stop dictating"; MicPhase.Transcribing -> "Transcribing" }
     Box(
-        Modifier.defaultMinSize(minWidth = 44.dp, minHeight = 44.dp).padding0().clip(CircleShape)
+        Modifier.defaultMinSize(minWidth = target, minHeight = target).padding0().clip(CircleShape)
             .then(if (ui.phase == MicPhase.Listening) Modifier.background(Error.copy(alpha = 0.18f)) else Modifier)
             .then(if (enabled && ui.phase != MicPhase.Transcribing) Modifier.holdToTalk(onTap, onHoldStart, onHoldEnd) else Modifier)
             .semantics { contentDescription = desc; role = Role.Button },

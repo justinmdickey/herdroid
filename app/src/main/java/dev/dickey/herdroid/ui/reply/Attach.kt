@@ -1,4 +1,4 @@
-package dev.dickey.herdroid.ui.terminal
+package dev.dickey.herdroid.ui.reply
 
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -161,11 +161,11 @@ private fun SheetRow(title: String, sub: String, onClick: () -> Unit) {
 
 /** The paperclip: tap to pick a file; while uploading it shows the progress and a tap cancels. */
 @Composable
-fun AttachButton(ui: AttachUi, enabled: Boolean, onTap: () -> Unit) {
+fun AttachButton(ui: AttachUi, enabled: Boolean, target: androidx.compose.ui.unit.Dp = 44.dp, onTap: () -> Unit) {
     val haptic = LocalHapticFeedback.current
     val desc = if (ui.busy) "Cancel upload" else "Attach a photo or file"
     Box(
-        Modifier.defaultMinSize(minWidth = 44.dp, minHeight = 44.dp).clip(CircleShape)
+        Modifier.defaultMinSize(minWidth = target, minHeight = target).clip(CircleShape)
             .then(if (enabled || ui.busy) Modifier.clickable { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onTap() } else Modifier)
             .semantics { contentDescription = desc; role = Role.Button },
         contentAlignment = Alignment.Center,
