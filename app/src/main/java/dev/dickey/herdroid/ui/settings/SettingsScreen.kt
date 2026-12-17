@@ -56,6 +56,7 @@ class SettingsCallbacks(
     val onTheme: (ThemeMode) -> Unit = {},
     val onAccent: (Int) -> Unit = {},
     val onUpdateTap: () -> Unit = {},
+    val onWhatsNew: () -> Unit = {},
     val onSource: () -> Unit = {},
     val onKey: () -> Unit = {},
     val onLicences: () -> Unit = {},
@@ -64,7 +65,7 @@ class SettingsCallbacks(
     val onDiagnostics: () -> Unit = {},
 )
 
-private enum class Page { Root, Licences, Voice, Fonts }
+private enum class Page { Root, Licences, Voice, Fonts, WhatsNew }
 
 /** Settings, to the suite standard: Agents, Access, Appearance, About. Everything saves at once. */
 @Composable
@@ -88,6 +89,7 @@ fun SettingsRoute(onShowKey: () -> Unit, onDiagnostics: () -> Unit = {}, onSubPa
     val askNotifications = rememberNotificationAsker(context)
     when (page) {
         Page.Licences -> LicencesScreen { page = Page.Root }
+        Page.WhatsNew -> WhatsNewRoute(BuildConfig.VERSION_NAME, incomingNote(update)) { page = Page.Root }
         Page.Voice -> VoiceSettingsRoute { page = Page.Root }
         Page.Fonts -> dev.dickey.herdroid.ui.terminal.font.TerminalFontScreen { page = Page.Root }
         Page.Root -> SettingsContent(
@@ -104,6 +106,7 @@ fun SettingsRoute(onShowKey: () -> Unit, onDiagnostics: () -> Unit = {}, onSubPa
                 onTheme = { m -> scope.launch { c.settings.saveTheme(m) } },
                 onAccent = { a -> scope.launch { c.settings.saveAccent(a) } },
                 onUpdateTap = { if (update is UpdateState.AwaitingConfirmation) c.updates.launchConfirm() else c.updates.onTap() },
+                onWhatsNew = { page = Page.WhatsNew },
                 onSource = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, SOURCE_URL.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } },
                 onKey = onShowKey,
                 onLicences = { page = Page.Licences },
@@ -154,6 +157,7 @@ fun SettingsContent(ui: SettingsUi, cb: SettingsCallbacks) {
                 if (ui.update != UpdateState.Disabled) {
                     ActionRow(updateTitle(ui.update), updateSummary(ui.update), secondIsError = updateIsError(ui.update), enabled = updateEnabled(ui.update), onClick = cb.onUpdateTap)
                 }
+                OpenRow("What's new", onClick = cb.onWhatsNew)
                 OpenRow("Diagnostics", onClick = cb.onDiagnostics)
                 OpenRow("Source", onClick = cb.onSource)
                 OpenRow("Licences", onClick = cb.onLicences)
@@ -162,4 +166,17 @@ fun SettingsContent(ui: SettingsUi, cb: SettingsCallbacks) {
     }
     if (pickingOpen) PickerDialog("Open terminals as", listOf(false, true), ui.terminalViewOnly, { if (it) "View only" else "Take control" }, cb.onTerminalViewOnly, { pickingOpen = false })
     if (pickingTheme) PickerDialog("Theme", ThemeMode.entries, ui.theme, { it.label }, cb.onTheme, { pickingTheme = false })
+}
+
+/** The notes of an update that is waiting, from its GitHub release body; null when there is none or it has no bullets. */
+private fun incomingNote(s: UpdateState): dev.dickey.herdroid.update.ReleaseNote? {
+    val info = when (s) {
+        is UpdateState.Available -> s.info
+        is UpdateState.Downloading -> s.info
+        is UpdateState.NeedsInstallPermission -> s.info
+        is UpdateState.Installing -> s.info
+        is UpdateState.AwaitingConfirmation -> s.info
+        else -> return null
+    }
+    return dev.dickey.herdroid.update.ReleaseNotesParser.fromBody(info.version, info.notes)
 }

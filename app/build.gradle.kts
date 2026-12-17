@@ -1,3 +1,5 @@
+import java.io.File
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -82,6 +84,23 @@ android {
             }
         }
     }
+}
+
+// RELEASE_NOTES.md at the repo root is the only copy; the build puts it into the APK's assets.
+abstract class CopyReleaseNotes : DefaultTask() {
+    @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val source: RegularFileProperty
+    @get:OutputDirectory abstract val outDir: DirectoryProperty
+    @TaskAction fun run() {
+        val dir = outDir.get().asFile
+        dir.mkdirs()
+        source.get().asFile.copyTo(File(dir, "RELEASE_NOTES.md"), overwrite = true)
+    }
+}
+val copyReleaseNotes = tasks.register<CopyReleaseNotes>("copyReleaseNotes") {
+    source.set(rootProject.layout.projectDirectory.file("RELEASE_NOTES.md"))
+}
+androidComponents {
+    onVariants { variant -> variant.sources.assets?.addGeneratedSourceDirectory(copyReleaseNotes, CopyReleaseNotes::outDir) }
 }
 
 dependencies {

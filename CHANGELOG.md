@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Settings > About has a What's new row under Check for updates: a short, plain list of what changed in each release, with the installed version marked, and the notes of a waiting update on top (read from its GitHub release). The notes come from the new RELEASE_NOTES.md at the repo root (one brief section per release; this file stays the detailed log), copied into the app at build time.
+
 ## 0.24.0
 
 - A session that was never opened before now opens in Chat (the agent screen) when its program has a chat view, from the Agents list, from a notification and right after Start in New session; programs without chat still open in the live terminal. The view you last used for a session is remembered and still wins, and the Chat/Screen toggle starts on Chat for every program.
