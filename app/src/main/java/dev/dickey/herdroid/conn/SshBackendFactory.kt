@@ -3,6 +3,11 @@ package dev.dickey.herdroid.conn
 import dev.dickey.herdroid.backend.BackendFactory
 import dev.dickey.herdroid.backend.BackendKind
 import dev.dickey.herdroid.backend.HerdrBackend
+import dev.dickey.herdroid.backend.ChangedFile
+import dev.dickey.herdroid.backend.ChangesProbe
+import dev.dickey.herdroid.backend.ChangesResult
+import dev.dickey.herdroid.backend.DiffProbe
+import dev.dickey.herdroid.backend.DiffResult
 import dev.dickey.herdroid.backend.GitInfo
 import dev.dickey.herdroid.backend.GitProbe
 import dev.dickey.herdroid.backend.HostProbe
@@ -120,6 +125,12 @@ private class SessionBackend(private val inner: HerdrBackend, private val sessio
 
     /** git state of [dir] over its own exec channel; null when it is not a repository or anything fails. */
     override suspend fun gitInfo(dir: String): GitInfo? = execLines(session, GitProbe.command(dir), 420, 8_000)?.let { GitProbe.parse(it) }
+
+    override suspend fun changes(dir: String): ChangesResult? =
+        execBytesLimited(session, ChangesProbe.command(dir), ChangesProbe.MAX_BYTES, 20_000)?.let { ChangesProbe.parse(it) }
+
+    override suspend fun fileDiff(dir: String, file: ChangedFile): DiffResult? = DiffProbe.known(file)
+        ?: execBytesLimited(session, DiffProbe.command(dir, file), DiffProbe.MAX_BYTES, 20_000)?.let { DiffProbe.parse(it) }
 
     /** One exec channel on this connection's login (a second sample is taken a second later on the machine itself). */
     override suspend fun vitals(): dev.dickey.herdroid.backend.Vitals? = execLines(session, dev.dickey.herdroid.backend.VitalsProbe.command(), 20, 8_000)?.let { dev.dickey.herdroid.backend.VitalsProbe.parse(it) }

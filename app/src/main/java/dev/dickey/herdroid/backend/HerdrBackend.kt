@@ -82,6 +82,12 @@ interface HerdrBackend {
     /** What git says about [dir] on the machine (branch, changed files, +N -N); null when it is not a repository, or this connection cannot run commands. */
     suspend fun gitInfo(dir: String): GitInfo? = null
 
+    /** The files that differ from the last commit in the repository that holds [dir]; null when it cannot be read. Read-only ([SafeGit]). */
+    suspend fun changes(dir: String): ChangesResult? = null
+
+    /** The diff of one of those files; null when it cannot be read. */
+    suspend fun fileDiff(dir: String, file: ChangedFile): DiffResult? = null
+
     /** CPU, memory, disk and load of the machine, over the connection's own SSH login ([VitalsProbe]); null when it is not a Linux box or the read fails. */
     suspend fun vitals(): Vitals? = null
 

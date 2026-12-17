@@ -102,6 +102,9 @@ data class AgentUi(
     val canMove: Boolean = false,
     /** What the open prompt asks for; null = not read yet, or there is none. */
     val approval: dev.dickey.herdroid.backend.approval.Approval? = null,
+    /** The agent has a folder, so its changes can be looked at; [git] is what is known of it so far. */
+    val canChanges: Boolean = false,
+    val git: dev.dickey.herdroid.backend.GitInfo? = null,
 )
 
 class AgentCallbacks(
@@ -119,6 +122,7 @@ class AgentCallbacks(
     /** Open the agent's space. */
     val onSpace: () -> Unit = {},
     val onMove: () -> Unit = {},
+    val onChanges: () -> Unit = {},
     /** Switch between the chat and the screen text. */
     val onToggleChat: () -> Unit = {},
     /** The reply box: typing, sending, Stop, attach, dictate, slash commands, the full-height editor. */
@@ -170,6 +174,7 @@ fun AgentContent(ui: AgentUi, cb: AgentCallbacks, pill: @Composable () -> Unit =
                 StatePill(Format.stateLabel(a), stateColor(a.state))
                 Spacer(Modifier.width(8.dp))
                 Text(Format.ago(ui.nowMs, a.sinceMs), color = TextMuted, fontSize = 12.sp)
+                if (ui.canChanges) { Spacer(Modifier.weight(1f)); dev.dickey.herdroid.ui.changes.ChangesLink(ui.git, cb.onChanges) }
             }
             val body = if (chatOn && a.state != AgentState.Error) "" else Format.taskLine(if (asksPermission(a)) a.task else if (a.state == AgentState.Blocked || a.state == AgentState.Error) a.message.ifBlank { a.task } else a.task)
             if (body.isNotBlank()) {
