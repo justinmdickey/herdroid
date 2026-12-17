@@ -54,6 +54,7 @@ fun ApprovalDetails(a: Approval, enabled: Boolean, onApprove: () -> Unit, onDeny
             item { Text(a.title, color = TextPrimary, fontSize = 20.sp, lineHeight = 27.sp, fontWeight = FontWeight.Bold) }
             if (!a.certain) item { Text(NOT_SURE, color = Warning, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 8.dp)) }
             if (a.about.isNotEmpty()) item { Column(Modifier.padding(top = 8.dp)) { AgentSays(a.about) } }
+            if (a.said.isNotEmpty()) item { Column(Modifier.padding(top = 8.dp)) { ProgramSays(a.said) } }
             if (a.reason.isNotEmpty()) item { Column(Modifier.padding(top = 8.dp)) { ReasonLine(a.reasonFull.ifEmpty { a.reason }) } }
             if (a.place.isNotEmpty()) item { Text(a.place, color = TextSecondary, fontFamily = FontFamily.Monospace, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 12.dp)) }
             if (screen.isNotEmpty()) {

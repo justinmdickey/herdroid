@@ -2,6 +2,7 @@ package dev.dickey.herdroid.ui
 
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onNodeWithTag
@@ -348,6 +349,38 @@ class ScreensShotTest {
         onNodeWithContentDescription("Deny").performClick(); assertEquals(1, no)
         onNodeWithContentDescription("Rename").assertExists(); onNodeWithContentDescription("End").assertExists()
         Unit
+    }
+
+    @Test @Config(qualifiers = "w360dp-h640dp-xhdpi") fun peekSheetWithEveryAction() = with(rule) {
+        val row = demoRows().first { it.agent.state == AgentState.Done }.let { it.copy(agent = it.agent.copy(state = AgentState.Idle, seen = it.agent.turn, pinSync = true)) }
+        var moved = 0
+        shot("peek-move") {
+            androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().androidBg()) {
+                dev.dickey.herdroid.ui.agent.PeekContent(row, peekLines.take(1), true, dev.dickey.herdroid.ui.agent.PeekCallbacks(onMove = { moved++ }))
+            }
+        }
+        onNodeWithContentDescription("Move to space").performClick(); assertEquals(1, moved)
+        for (l in listOf("Mark unread", "Pin", "Rename", "End")) onNodeWithContentDescription(l).assertIsDisplayed()
+        Unit
+    }
+
+    @Test fun aCardNamesSpaceAndMachine() { with(rule) {
+        val rows = demoRows().map { if (it.agent.name == "docs") it.copy(space = dev.dickey.herdroid.backend.SpacePlace("s", "docs-site")) else it }
+        var machines by androidx.compose.runtime.mutableStateOf(listOf(dev.dickey.herdroid.ui.agents.MachineChip("demo-a", "Laptop")))
+        setContent { dev.dickey.herdroid.ui.theme.HerdroidTheme { AgentsContent(InboxView.of(rows.filter { it.agent.name == "docs" }, true, false), 0, now, onOpen = {}, onAddMachine = {}, onDemo = {}, machines = machines) } }
+        onNodeWithText("docs-site", substring = true).assertExists()
+        onNodeWithText("Laptop", substring = true).assertDoesNotExist()
+        machines = machines + dev.dickey.herdroid.ui.agents.MachineChip("demo-b", "Server")
+        waitForIdle()
+        onNodeWithText(" · Laptop", substring = true).assertExists()
+    } }
+
+    @Test fun agentsOnTwoMachines() = with(rule) {
+        val rows = demoRows().map { it.copy(space = dev.dickey.herdroid.backend.SpacePlace("s", if (it.agent.name == "docs") "a-space-with-quite-a-long-name-to-cut" else "web-app")) }
+        shot("agents-two-machines") {
+            AgentsContent(InboxView.of(rows, true, false), AgentSort.needsYou(rows), now, onOpen = {}, onAddMachine = {}, onDemo = {},
+                machines = listOf(dev.dickey.herdroid.ui.agents.MachineChip("demo-a", "Laptop"), dev.dickey.herdroid.ui.agents.MachineChip("demo-b", "Server")))
+        }
     }
 
     @Test fun peekSheetAsksQuestion() = with(rule) {

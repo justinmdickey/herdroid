@@ -83,6 +83,9 @@ object ApprovalSamples {
         calls("Bash", "command" to "./gradlew test --tests '*TaxTest'", "description" to "Run the tax tests"),
     )
 
+    /** A program without a frame: only its question is on the screen, its own message says what it is about. */
+    fun plainQuestion(message: String = "Run: make test", screen: String = "Continue? (y/n) ") = Approvals.of(agent(message), screen, emptyList())
+
     private const val OLD = "fun roundTax(cents: Double): Long =\n    cents.toLong()\n"
     private const val NEW = "fun roundTax(cents: Double): Long =\n    Math.round(cents)\n"
     fun edit() = Approvals.of(

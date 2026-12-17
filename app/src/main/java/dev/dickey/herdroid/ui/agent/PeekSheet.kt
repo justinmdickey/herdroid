@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -52,6 +53,7 @@ import dev.dickey.herdroid.backend.AgentRef
 import dev.dickey.herdroid.backend.AgentRow
 import dev.dickey.herdroid.backend.AgentState
 import dev.dickey.herdroid.backend.Seen
+import dev.dickey.herdroid.backend.Spaces
 import dev.dickey.herdroid.conn.LinkState
 import dev.dickey.herdroid.ui.Format
 import dev.dickey.herdroid.ui.approval.ApprovalCard
@@ -95,11 +97,13 @@ class PeekCallbacks(
     val onUnread: () -> Unit = {},
     val onRename: () -> Unit = {},
     val onEnd: () -> Unit = {},
+    /** Null = this agent cannot move to another space. */
+    val onMove: (() -> Unit)? = null,
 )
 
 /**
  * What the long-press on a card lifts: the agent, the last lines of its terminal, the question with its answer buttons, and
- * Pin / Rename / End as an icon row. Stateless; [PeekSheet] feeds it. Laid out for the top half of the sheet; the lower half is
+ * Pin / Rename / Move / End as an icon row. Stateless; [PeekSheet] feeds it. Laid out for the top half of the sheet; the lower half is
  * the room the drag up into the full terminal travels through.
  */
 @Composable
@@ -136,9 +140,10 @@ fun PeekContent(row: AgentRow, lines: List<String>, connected: Boolean, cb: Peek
             if (asks != null) ApprovalCard(asks, connected, cb.onApprove, cb.onDeny, cb.onChoose, Modifier.weight(if (asks.detailed) 4f else 2f, fill = false), maxLines = 2)
             else if (blocked) ReplyRow(a.message.ifBlank { a.task }, connected, cb.onReply)
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                if (Seen.unreadTarget(a) != null) PeekIcon(HerdroidIcons.Unread, "Mark unread", connected, onClick = cb.onUnread)
+                if (Seen.unreadTarget(a) != null) PeekIcon(HerdroidIcons.Unread, "Unread", connected, says = "Mark unread", onClick = cb.onUnread)
                 if (a.pinSync) PeekIcon(HerdroidIcons.Pin, if (a.pinned) "Unpin" else "Pin", connected, active = a.pinned, onClick = cb.onPin)
                 PeekIcon(HerdroidIcons.Pencil, "Rename", connected, onClick = cb.onRename)
+                cb.onMove?.let { PeekIcon(HerdroidIcons.Folder, "Move", connected, says = "Move to space", onClick = it) }
                 PeekIcon(HerdroidIcons.Close, if (a.live) "End" else "Remove", connected, tint = Error, onClick = cb.onEnd)
             }
         }
@@ -163,11 +168,11 @@ private fun ReplyRow(question: String, enabled: Boolean, onReply: () -> Unit) {
 
 /** A 56 dp tap target: a 24 dp icon over a 12 sp label. */
 @Composable
-private fun PeekIcon(icon: ImageVector, label: String, enabled: Boolean, tint: Color = TextPrimary, active: Boolean = false, onClick: () -> Unit) {
+private fun RowScope.PeekIcon(icon: ImageVector, label: String, enabled: Boolean, tint: Color = TextPrimary, active: Boolean = false, says: String = label, onClick: () -> Unit) {
     val ink = if (!enabled) TextMuted else if (active) AccentText else tint
     Column(
-        Modifier.width(72.dp).height(56.dp).clip(RoundedCornerShape(12.dp)).then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier)
-            .semantics { contentDescription = label; role = Role.Button },
+        Modifier.weight(1f, fill = false).width(72.dp).height(56.dp).clip(RoundedCornerShape(12.dp)).then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier)
+            .semantics { contentDescription = says; role = Role.Button },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
         Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(24.dp))
@@ -182,7 +187,7 @@ private fun PeekIcon(icon: ImageVector, label: String, enabled: Boolean, tint: C
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PeekSheet(ref: AgentRef, onOpen: () -> Unit, onReply: () -> Unit, onStage: (SessionStage) -> Unit, onClose: () -> Unit) {
+fun PeekSheet(ref: AgentRef, onOpen: () -> Unit, onReply: () -> Unit, onStage: (SessionStage) -> Unit, onMove: () -> Unit, onClose: () -> Unit) {
     val c = LocalContainer.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -227,6 +232,7 @@ fun PeekSheet(ref: AgentRef, onOpen: () -> Unit, onReply: () -> Unit, onStage: (
                     onUnread = { scope.launch { val t = Seen.unreadTarget(r.agent); if (t != null) { val res = actions.setSeen(t); if (!res.ok) say(res.notice ?: "Could not mark it unread") else onClose() } } },
                     onRename = { onStage(SessionStage.Rename) },
                     onEnd = { onStage(SessionStage.End) },
+                    onMove = onMove.takeIf { Spaces.canMove(r, c.connections.backend(ref.machineId)?.keepsSpaces(ref.agentId) == true) },
                 ),
                 approval = asks,
             )

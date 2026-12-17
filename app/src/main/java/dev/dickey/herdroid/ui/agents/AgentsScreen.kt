@@ -19,6 +19,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import dev.dickey.herdroid.ui.theme.Accent
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -124,6 +125,7 @@ fun AgentsContent(
     // Helpers start folded (the desktop's default); the chevron on a parent unfolds it.
     var open by remember { mutableStateOf(emptySet<String>()) }
     val toggle: (String) -> Unit = { k -> open = if (k in open) open - k else open + k }
+    val place = RowPlace(manyMachines = machines.size > 1)
     Column(Modifier.fillMaxSize()) {
         var sortMenu by remember { mutableStateOf(false) }
         var searching by rememberSaveable { mutableStateOf(false) }
@@ -171,7 +173,7 @@ fun AgentsContent(
                         tracked(order, "folder-" + g.key) {
                             FolderHeader(g, git[g.key], closed, Modifier.animateItem()) { onFold?.invoke(g.key) }
                         }
-                        if (!closed) g.rows.forEach { r -> agentItems(r, 0, view, open, toggle, nowMs, previews, onMore, onOpen, onSwipeEnd, emptyMap(), actions, showMachine = false, mark = mark, order = order) }   // the header already shows the folder's changes
+                        if (!closed) g.rows.forEach { r -> agentItems(r, 0, view, open, toggle, nowMs, previews, onMore, onOpen, onSwipeEnd, emptyMap(), actions, place = null, mark = mark, order = order) }   // the header already shows the folder's changes
                     }
                     return@LazyColumn
                 }
@@ -180,7 +182,7 @@ fun AgentsContent(
                     if (sort == SortMode.Grouped && !r.agent.pinned && (i == 0 || view.reporting[i - 1].agent.pinned || view.reporting[i - 1].machineName != r.machineName)) {
                         tracked(order, "machine-" + r.machineName + "-" + i) { Text(r.machineName, color = TextMuted, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp, top = if (i == 0) 4.dp else 8.dp)) }
                     }
-                    agentItems(r, 0, view, open, toggle, nowMs, previews, onMore, onOpen, onSwipeEnd, git, actions, mark = mark, order = order)
+                    agentItems(r, 0, view, open, toggle, nowMs, previews, onMore, onOpen, onSwipeEnd, git, actions, place, mark = mark, order = order)
                 }
                 if (view.other.isNotEmpty()) {
                     tracked(order, "other-header") {
@@ -189,7 +191,7 @@ fun AgentsContent(
                             modifier = Modifier.padding(start = 4.dp, top = if (view.reporting.isEmpty()) 4.dp else 12.dp),
                         )
                     }
-                    view.other.forEach { r -> agentItems(r, 0, view, open, toggle, nowMs, previews, onMore, onOpen, onSwipeEnd, git, actions, mark = mark, order = order) }
+                    view.other.forEach { r -> agentItems(r, 0, view, open, toggle, nowMs, previews, onMore, onOpen, onSwipeEnd, git, actions, place, mark = mark, order = order) }
                 }
             } }
         }
@@ -214,7 +216,7 @@ fun PullRefresh(onRefresh: (() -> Unit)?, content: @Composable () -> Unit) {
 internal fun androidx.compose.foundation.lazy.LazyListScope.agentItems(
     r: AgentRow, depth: Int, view: InboxView.Items, open: Set<String>, toggle: (String) -> Unit, nowMs: Long,
     previews: Map<String, String>, onMore: ((AgentRow) -> Unit)?, onOpen: (AgentRef) -> Unit, onSwipeEnd: ((AgentRow) -> Unit)?,
-    git: Map<String, GitInfo>, actions: RowActions?, showMachine: Boolean = true, mark: RowMark, order: MutableList<String>,
+    git: Map<String, GitInfo>, actions: RowActions?, place: RowPlace?, mark: RowMark, order: MutableList<String>,
 ) {
     val key = r.ref.encode()
     val kids = view.helpers[r.ref].orEmpty()
@@ -225,13 +227,13 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.agentItems(
         Box(Modifier.animateItem()) {
             SwipeToEnd(r, onSwipeEnd, actions) {
                 Box(Modifier.rowMark(mark, key)) {
-                    if (r.agent.live && r.agent.state != AgentState.None) AgentCard(r, nowMs, longClick, depth, nest, diff, actions, showMachine) { onOpen(r.ref) }
-                    else OtherCard(r, previews[key], longClick, depth, nest, diff, showMachine) { onOpen(r.ref) }
+                    if (r.agent.live && r.agent.state != AgentState.None) AgentCard(r, nowMs, longClick, depth, nest, diff, actions, place) { onOpen(r.ref) }
+                    else OtherCard(r, previews[key], longClick, depth, nest, diff, place) { onOpen(r.ref) }
                 }
             }
         }
     }
-    if (key in open) kids.forEach { agentItems(it, depth + 1, view, open, toggle, nowMs, previews, onMore, onOpen, onSwipeEnd, git, actions, showMachine, mark, order) }
+    if (key in open) kids.forEach { agentItems(it, depth + 1, view, open, toggle, nowMs, previews, onMore, onOpen, onSwipeEnd, git, actions, place, mark, order) }
 }
 
 /**
@@ -302,7 +304,7 @@ private fun HelperToggle(h: HelperLine) {
 /** A terminal that reports no status: quieter than an agent card. Name (or command), machine, and the last line on its screen. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun OtherCard(row: AgentRow, lastLine: String?, onLongClick: (() -> Unit)? = null, depth: Int = 0, helpers: HelperLine? = null, diff: GitInfo? = null, showMachine: Boolean = true, onClick: () -> Unit) {
+fun OtherCard(row: AgentRow, lastLine: String?, onLongClick: (() -> Unit)? = null, depth: Int = 0, helpers: HelperLine? = null, diff: GitInfo? = null, place: RowPlace? = RowPlace(), onClick: () -> Unit) {
     val a = row.agent
     val line = (lastLine?.takeIf { it.isNotBlank() } ?: a.task).let { Format.taskLine(it) }
     Column(
@@ -320,8 +322,10 @@ fun OtherCard(row: AgentRow, lastLine: String?, onLongClick: (() -> Unit)? = nul
                         Text("Finished", color = TextMuted, fontSize = 12.sp, style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"), maxLines = 1, softWrap = false)
                     }
                 }
-                if (showMachine || diff != null) Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (showMachine) Text(row.machineName, color = TextSecondary, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)) else Spacer(Modifier.weight(1f))
+                if (place != null || diff != null) Row(verticalAlignment = Alignment.CenterVertically) {
+                    val space = if (place?.manyMachines == true) row.space?.name else null
+                    if (place == null) Spacer(Modifier.weight(1f))
+                    else PlaceLine(androidx.compose.ui.text.AnnotatedString(space ?: row.machineName), if (space != null) row.machineName else null, Modifier.weight(1f))
                     if (diff != null) { Spacer(Modifier.width(8.dp)); DiffStat(diff) }
                 }
                 if (line.isNotBlank()) {
@@ -336,10 +340,9 @@ fun OtherCard(row: AgentRow, lastLine: String?, onLongClick: (() -> Unit)? = nul
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun AgentCard(row: AgentRow, nowMs: Long, onLongClick: (() -> Unit)? = null, depth: Int = 0, helpers: HelperLine? = null, diff: GitInfo? = null, actions: RowActions? = null, showMachine: Boolean = true, onClick: () -> Unit) {
+fun AgentCard(row: AgentRow, nowMs: Long, onLongClick: (() -> Unit)? = null, depth: Int = 0, helpers: HelperLine? = null, diff: GitInfo? = null, actions: RowActions? = null, place: RowPlace? = RowPlace(), onClick: () -> Unit) {
     val a = row.agent
     val color = stateColor(a.state)
-    val loud = a.state == AgentState.Blocked || a.state == AgentState.Error
     Column(
         Modifier.padding(start = (depth * 16).dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Surface).combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(12.dp),
     ) {
@@ -354,40 +357,62 @@ fun AgentCard(row: AgentRow, nowMs: Long, onLongClick: (() -> Unit)? = null, dep
                     Text(Format.ago(nowMs, a.sinceMs), color = TextMuted, fontSize = 12.sp, style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"), maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 8.dp))
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
+                    val space = row.space?.name
+                    PlaceLine(
                         androidx.compose.ui.text.buildAnnotatedString {
                             withStyle(androidx.compose.ui.text.SpanStyle(color = color, fontWeight = FontWeight.Medium)) { append(Format.stateLabel(a)) }
-                            // The space it lives in, else the machine: one place name, not both.
-                            val where = if (showMachine) row.space?.name ?: row.machineName else null
-                            if (where != null) withStyle(androidx.compose.ui.text.SpanStyle(color = TextSecondary)) { append(" · " + where) }
+                            // The space it lives in, else the machine. With more than one machine, both.
+                            if (place != null) append(" · " + (space ?: row.machineName))
                         },
-                        fontSize = 13.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                        if (place?.manyMachines == true && space != null) row.machineName else null, Modifier.weight(1f),
                     )
                     if (diff != null) { Spacer(Modifier.width(8.dp)); DiffStat(diff) }
                 }
-                val asks = if (a.state == AgentState.Blocked) LocalApprovals.current[row.ref] else null
-                if (asks != null) { Spacer(Modifier.height(4.dp)); dev.dickey.herdroid.ui.approval.ApprovalBrief(asks) }
-                val body = if (asks != null) "" else Format.taskLine(if (loud) a.message.ifBlank { a.task } else a.task)
-                if (body.isNotBlank()) {
-                    Spacer(Modifier.height(4.dp))
-                    Text(body, color = if (a.state == AgentState.Error && a.message.isNotBlank()) Error else if (loud) TextPrimary else TextSecondary, fontSize = 14.sp, lineHeight = 20.sp, maxLines = if (loud) 2 else 1, overflow = TextOverflow.Ellipsis)
-                }
+                RequestText(row)
             }
         }
-        if (actions != null) CardActions(row, actions)
+        if (actions != null) CardActions(row, actions, onClick)
         if (helpers != null && helpers.count > 0) HelperToggle(helpers)
     }
 }
 
+/** What a card says about where its agent runs: the space, else the machine; with [manyMachines] both. */
+class RowPlace(val manyMachines: Boolean = false)
+
+/** One line: [text], which gives way when there is no room, and the [machine], which stays. */
+@Composable
+private fun PlaceLine(text: androidx.compose.ui.text.AnnotatedString, machine: String?, modifier: Modifier) {
+    Row(modifier) {
+        Text(text, color = TextSecondary, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        if (machine != null) Text(" · $machine", color = TextSecondary, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 140.dp))
+    }
+}
+
+/** Under an agent's name in a list: what it asks for while it waits, else its error or what it works on. */
+@Composable
+internal fun RequestText(row: AgentRow) {
+    val a = row.agent
+    val loud = a.state == AgentState.Blocked || a.state == AgentState.Error
+    val asks = if (a.state == AgentState.Blocked) LocalApprovals.current[row.ref] else null
+    if (asks != null) { Spacer(Modifier.height(4.dp)); dev.dickey.herdroid.ui.approval.ApprovalBrief(asks); return }
+    val body = Format.taskLine(if (loud) a.message.ifBlank { a.task } else a.task)
+    if (body.isBlank()) return
+    Spacer(Modifier.height(4.dp))
+    Text(body, color = if (a.state == AgentState.Error && a.message.isNotBlank()) Error else if (loud) TextPrimary else TextSecondary, fontSize = 14.sp, lineHeight = 20.sp, maxLines = if (loud) 2 else 1, overflow = TextOverflow.Ellipsis)
+}
+
 /** The open prompts of the rows in the list, so a card finds its own without every layer in between handing them on. */
-private val LocalApprovals = androidx.compose.runtime.compositionLocalOf<Map<AgentRef, dev.dickey.herdroid.backend.approval.Approval>> { emptyMap() }
+internal val LocalApprovals = androidx.compose.runtime.compositionLocalOf<Map<AgentRef, dev.dickey.herdroid.backend.approval.Approval>> { emptyMap() }
 
 /** What the list can do to a row without opening it. */
 class RowActions(val onApprove: (AgentRow) -> Unit, val onDeny: (AgentRow) -> Unit, val onReply: (AgentRow) -> Unit)
 
-/** The row's own answer buttons: Approve and Deny on a permission, Reply on a question. 44 dp tall, right-aligned. */
+/**
+ * The row's own answer buttons: Approve and Deny on a permission, Reply on a question. 44 dp tall, right-aligned. Where the list does not
+ * show all of the command, or a line of it is risky, Review stands in the place of Approve and opens the agent ([onOpen]).
+ */
 @Composable
-private fun CardActions(row: AgentRow, actions: RowActions) {
+internal fun CardActions(row: AgentRow, actions: RowActions, onOpen: () -> Unit) {
     val a = row.agent
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val asked = LocalApprovals.current[row.ref]
@@ -396,7 +421,8 @@ private fun CardActions(row: AgentRow, actions: RowActions) {
         asksPermission(a) && asked?.quick != false -> Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
             CardButton("Deny", Error, null) { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Reject); if (ready) actions.onDeny(row) }
             Spacer(Modifier.width(8.dp))
-            CardButton("Approve", Success, Success.copy(alpha = 0.16f)) { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm); if (ready) actions.onApprove(row) }
+            if (asked?.lookFirst == true) CardButton("Review", AccentText, Accent.copy(alpha = 0.16f), onOpen)
+            else CardButton("Approve", Success, Success.copy(alpha = 0.16f)) { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm); if (ready) actions.onApprove(row) }
         }
         a.state == AgentState.Blocked && a.kind == BlockedKind.Question -> Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.End) {
             CardButton("Reply", AccentText, Accent.copy(alpha = 0.16f)) { actions.onReply(row) }
@@ -419,7 +445,7 @@ private fun CardButton(label: String, color: androidx.compose.ui.graphics.Color,
 private fun SwipeToEnd(row: AgentRow, onEnd: ((AgentRow) -> Unit)?, actions: RowActions?, content: @Composable () -> Unit) {
     if (onEnd == null) { content(); return }
     val asked = LocalApprovals.current[row.ref]
-    val canApprove = actions != null && row.agent.live && asksPermission(row.agent) && asked?.quick != false && dev.dickey.herdroid.ui.approval.settled(asked?.let { listOf(it.screenKey, it.title, it.full) })
+    val canApprove = actions != null && row.agent.live && asksPermission(row.agent) && asked?.quick != false && asked?.lookFirst != true && dev.dickey.herdroid.ui.approval.settled(asked?.let { listOf(it.screenKey, it.title, it.full) })
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val state = androidx.compose.material3.rememberSwipeToDismissBoxState(
         confirmValueChange = { v ->

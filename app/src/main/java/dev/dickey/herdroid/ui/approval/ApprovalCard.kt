@@ -100,6 +100,7 @@ fun ApprovalCard(
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(a.title, color = TextPrimary, fontSize = 17.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold, maxLines = 4, overflow = TextOverflow.Ellipsis)
             if (a.about.isNotEmpty()) AgentSays(a.about, 2)
+            if (a.said.isNotEmpty()) ProgramSays(a.said, 2)
             if (a.reason.isNotEmpty()) ReasonLine(a.reason)
             if (preview.lines.isNotEmpty() || a.place.isNotEmpty()) CodeBox(CommandPreview.shortPath(a.place), preview, if (a.more(preview)) ({ open = true }) else null)
             a.choices.filterNot { a.pair && it.lasting }.forEach { ChoiceButton(it, ready) { onChoose(it) } }
@@ -120,8 +121,15 @@ internal fun settled(what: Any?): Boolean {
 
 /** The agent's own words about the request, marked as such. They are not checked, so they are never the headline. */
 @Composable
-internal fun AgentSays(text: String, maxLines: Int = Int.MAX_VALUE) =
-    Text("Agent says: $text", color = TextSecondary, fontSize = 13.sp, lineHeight = 18.sp, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
+internal fun AgentSays(text: String, maxLines: Int = Int.MAX_VALUE) = Says("Agent", text, maxLines)
+
+/** The program's own message, where the prompt does not show all it is about. Not checked either. */
+@Composable
+internal fun ProgramSays(text: String, maxLines: Int = Int.MAX_VALUE) = Says("Program", text, maxLines)
+
+@Composable
+private fun Says(who: String, text: String, maxLines: Int) =
+    Text("$who says: $text", color = TextSecondary, fontSize = 13.sp, lineHeight = 18.sp, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
 
 /** Why it asks: a small sign and the words. */
 @Composable
@@ -223,13 +231,14 @@ internal fun AnswerPair(enabled: Boolean, onApprove: () -> Unit, onDeny: () -> U
     }
 }
 
-/** The same summary inside a card of the Agents list: short, and the card's own tap opens the agent. */
+/** The same summary inside a list: short, and the card's own tap opens the agent. */
 @Composable
 fun ApprovalBrief(a: Approval) {
-    val p = a.preview(2)
+    val p = a.preview(Approval.LIST_LINES)
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(a.title, color = TextPrimary, fontSize = 14.sp, lineHeight = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         if (a.about.isNotEmpty()) AgentSays(a.about, 1)
+        if (a.said.isNotEmpty()) ProgramSays(a.said, 2)
         if (a.reason.isNotEmpty()) ReasonLine(a.reason, small = true, maxLines = 2)
         if (a.place.isNotEmpty()) Text(CommandPreview.shortPath(a.place), color = TextSecondary, fontFamily = FontFamily.Monospace, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         p.lines.forEach { CodeLine(it) }
