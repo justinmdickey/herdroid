@@ -42,11 +42,11 @@ class FilesTest {
     private fun write(path: String, text: String) = File(root, path).apply { parentFile!!.mkdirs(); writeText(text) }
     private fun sh(vararg argv: String) = assertEquals(0, ProcessBuilder(*argv).directory(root).start().waitFor())
 
-    private fun exec(shell: File, command: String, path: String = "/usr/local/bin:/usr/bin:/bin"): ByteArray {
+    private fun exec(shell: File, command: String, path: String = "/usr/local/bin:/usr/bin:/bin", env: Map<String, String> = emptyMap()): ByteArray {
         val err = File(box, "stderr")
         val pb = ProcessBuilder(File(shell, "sh").path, "-c", command).directory(box).redirectError(err)
         pb.environment().clear()
-        pb.environment() += mapOf("PATH" to "${shell.path}:$path", "HOME" to box.path, "CDPATH" to box.path)
+        pb.environment() += mapOf("PATH" to "${shell.path}:$path", "HOME" to box.path, "CDPATH" to box.path) + env
         val p = pb.start()
         p.outputStream.close()
         val out = p.inputStream.readBytes()
@@ -86,6 +86,13 @@ class FilesTest {
         assertEquals(listOf("a"), entries().map { it.name })
     }
 
+    @Test fun `only the root's own git folder is hidden`() {
+        write("sub/.git/config", "x"); write("module/.git", "gitdir: elsewhere"); write(".git/config", "x"); link(File(root, "self"), ".")
+        assertEquals(listOf(FileEntry(".git", FileKind.Folder)), entries("sub"))
+        assertEquals(listOf(".git"), entries("module").map { it.name })
+        for (p in listOf("", "self")) assertEquals(listOf("module", "sub", "self"), entries(p).map { it.name })
+    }
+
     @Test fun `a program in the folder never runs, whatever is in PATH`() {
         write("a", "text"); write("sub/b", "1"); link(File(root, "l"), "a")
         for (d in listOf("", "bin/", "sub/", "sub/bin/")) for (t in listOf("sh", "timeout", "true", "stat", "readlink", "head", "wc", "find", "tr", "sleep"))
@@ -102,6 +109,34 @@ class FilesTest {
         val set = SafePath.SET + "printf %s \"\$PATH\""
         for ((from, to) in listOf("/b:.:/a b/*:/c" to "/b:/a b/*:/c", "/a" to "/a", "a:/a:/a:" to "/a:/a", ".::b" to "/usr/local/bin:/usr/bin:/bin", "" to "/usr/local/bin:/usr/bin:/bin"))
             for (s in shells) assertEquals(to, String(exec(s, "PATH='$from'; $set")))
+    }
+
+    @Test fun `an exported noglob does not empty the folder`() {
+        write("a", "1"); write("d/x", "1")
+        for (s in shells) assertEquals(open(""), FilesProbe.parse(exec(s, FilesProbe.command(root.path, ""), env = mapOf("SHELLOPTS" to "noglob"))))
+    }
+
+    @Test fun `a folder with too many files is refused before its names are read`() {
+        repeat(FilesProbe.MAX_RAW) { Files.createFile(File(root, "f$it").toPath()) }
+        assertTrue((open("") as FilesResult.Folder).cut)
+        write("line\nbreak", "1")
+        assertEquals(no(NoFile.TooMany), open(""))
+        assertEquals("a file in it still opens", listOf("1"), lines("line\nbreak"))
+    }
+
+    @Test fun `the count stops at the limit`() {
+        write("a", "1")
+        val endless = tools("endless", timeout = true, "find" to "while printf './x\\000./y\\000./z\\000'; do :; done")
+        // A Mac says it in the folder's link count: names and two more.
+        fun mac(links: Int) = tools("mac-$links", timeout = false, "stat" to "[ \"\$1\" = -f ] || exit 1; case \"\$2\" in %l) echo $links;; %z) shift 2; exec /usr/bin/stat -c %s \"\$@\";; esac")
+        val big = mac(FilesProbe.MAX_RAW + 3)
+        val full = mac(FilesProbe.MAX_RAW + 2)
+        fun ask(s: File, bin: File) = FilesProbe.parse(exec(s, FilesProbe.command(root.path, ""), bin.path))
+        for (s in shells) {
+            assertEquals(no(NoFile.TooMany), ask(s, endless))
+            assertEquals(no(NoFile.TooMany), ask(s, big))
+            assertEquals(open(""), ask(s, full))
+        }
     }
 
     @Test fun `500 entries at most, and it says so`() {
@@ -157,6 +192,23 @@ class FilesTest {
         } finally {
             sh("sh", "-c", "unlink \"\$(printf 'caf\\351')\"")
         }
+    }
+
+    @Test fun `two names that look the same are two entries, and neither opens`() {
+        sh("sh", "-c", "printf 1 > \"\$(printf 'a\\377.sh')\"; printf 22 > \"\$(printf 'a\\376.sh')\"")
+        try {
+            val e = entries()
+            assertEquals(listOf("a\uFFFD.sh", "a\uFFFD.sh"), e.map { it.name })
+            assertEquals(listOf(1L, 2L), e.map { it.size!! }.sorted())
+            e.forEach { assertEquals(no(NoFile.BadName), open(it.name)) }
+            assertEquals(no(NoFile.BadName), open("a\uFFFD.sh/x"))
+        } finally {
+            sh("sh", "-c", "unlink \"\$(printf 'a\\377.sh')\"; unlink \"\$(printf 'a\\376.sh')\"")
+        }
+    }
+
+    @Test fun `an entry that came as a folder and as a file is there once`() {
+        assertEquals(FilesResult.Folder(listOf(FileEntry("a", FileKind.Folder), FileEntry("b", FileKind.File, 7))), FilesProbe.parse("dir\u0000da\u0000fa\u0000fb\u0000s5\n7\u0000=0\u0000".toByteArray()))
     }
 
     @Test fun `nothing above the folder opens`() {
@@ -253,7 +305,7 @@ class FilesTest {
     /** A folder of programs with one of them replaced, and `timeout` left out when [timeout] is false. */
     private fun tools(name: String, timeout: Boolean, fake: Pair<String, String>): File {
         val bin = File(box, name).apply { mkdirs() }
-        for (t in listOf("head", "stat", "readlink", "sleep", "wc", "true") + listOfNotNull("timeout".takeIf { timeout })) {
+        for (t in listOf("head", "stat", "readlink", "sleep", "wc", "true", "find", "tr") + listOfNotNull("timeout".takeIf { timeout })) {
             if (fake.first != t) listOf("/usr/bin/$t", "/bin/$t").map(::File).firstOrNull { it.canExecute() }?.let { link(File(bin, t), it.path) }
         }
         File(bin, fake.first).apply { writeText("#!/bin/sh\n${fake.second}\n"); setExecutable(true) }

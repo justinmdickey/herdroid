@@ -141,6 +141,15 @@ class FilesScreenTest {
         assertEquals("This link leads outside the folder", words((DemoFiles.open(billing, "shared") as FilesResult.Nothing).why))
     }
 
+    @Test fun `names that look the same are separate rows, and say that they do not open`() {
+        val twin = FileEntry("a\uFFFD.sh", FileKind.File, 1)
+        assertEquals(3, rowKeys(listOf(twin, twin, FileEntry("b", FileKind.File))).toSet().size)
+        walk { p -> FilesProbe.known(p) ?: FilesResult.Folder(listOf(twin, twin.copy(size = 22))) }
+        rule.onNodeWithText("1 B").assertIsDisplayed()
+        rule.onNodeWithText("22 B").performClick()
+        text("This name cannot be opened").assertIsDisplayed()
+    }
+
     @Test fun `every entry of the demo opens`() {
         for (dir in listOf(billing, "~/work/app", "~/work/docs", "~/infra")) {
             fun all(path: String): Int = when (val r = DemoFiles.open(dir, path)) {

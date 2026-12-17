@@ -11,7 +11,7 @@ data class FileEntry(val name: String, val kind: FileKind, val size: Long? = nul
 data class TextRow(val number: Int?, val text: String)
 
 /** Why there is nothing to show for a path. */
-enum class NoFile { Gone, Denied, /** Not in the agent's folder. */ Outside, BrokenLink, Special, Binary, BadName, Failed }
+enum class NoFile { Gone, Denied, /** Not in the agent's folder. */ Outside, BrokenLink, Special, Binary, /** The name is not valid UTF-8, so it cannot be sent back as it was. */ BadName, TooMany, Failed }
 
 sealed interface FilesResult {
     /** Folders first, then the rest, by name. [cut]: there are more entries than these. */
@@ -39,6 +39,8 @@ sealed interface FilesResult {
  */
 object FilesProbe {
     const val MAX_ENTRIES = 500
+    /** A folder with more than this is not listed: the shell would hold every name, sorted, before the first one comes out. */
+    const val MAX_RAW = 20_000
     const val MAX_TEXT = 256_000
     const val MAX_LINES = 10_000
     /** A longer line goes on in the next row: one huge text (a minified file) would take seconds to lay out. */
@@ -51,7 +53,7 @@ object FilesProbe {
 
     private const val ALL = "./* ./.[!.]* ./..?*"
 
-    private const val BODY = "exec 2>/dev/null; export LC_ALL=C; unset CDPATH; " +
+    private const val BODY = "exec 2>/dev/null; export LC_ALL=C; unset CDPATH; set +f; " +
         "stop() { printf '%s\\000' \"\$1\"; exit 0; }; " +
         // Where we really are. The x keeps a line break at the end of the name: without it "app<line break>" would pass for "app".
         "where() { w=\$(pwd -P && printf x); case \"\$w\" in /*x) ;; *) stop gone;; esac; w=\${w%?x}; [ \"\$w\" != / ] || w=; }; " +
@@ -66,10 +68,15 @@ object FilesProbe {
         "to=\$(readlink \"\$n\" && printf x); to=\${to%?x}; case \"\$to\" in '') stop broken;; /*) n=\$to;; *) n=./\$to;; esac; done; " +
         "if stat -c %s . >/dev/null; then so=-c; sf=%s; else so=-f; sf=%z; fi; " +
         // A folder: its folders, then the rest, then the sizes of the files, one a line in the same order.
-        "if [ -d \"\$n\" ]; then cd -P -- \"\$n\" >/dev/null || stop denied; inside; [ -r . ] || stop denied; printf 'dir\\000'; c=0; more=0; " +
-        "for f in $ALL; do [ -d \"\$f\" ] && [ ! -L \"\$f\" ] && [ \"\$f\" != ./.git ] || continue; " +
+        "if [ -d \"\$n\" ]; then cd -P -- \"\$n\" >/dev/null || stop denied; inside; [ -r . ] || stop denied; " +
+        // Counted first, and no further than the limit. A Mac's find reads the whole folder before it prints, but there the folder's link count is the answer.
+        "l=; [ \$so = -c ] || l=\$(stat -f %l .); [ \"\${l:-0}\" -le ${MAX_RAW + 2} ] || stop many; " +
+        "[ \$((\$(find . -maxdepth 1 -print0 | tr '\\n\\000' '?\\n' | head -n ${MAX_RAW + 2} | wc -l))) -le ${MAX_RAW + 1} ] || stop many; " +
+        // Only the root's own .git is left out: deeper down it is a file like any other.
+        "git=; [ \"\$w\" != \"\$top\" ] || git=./.git; printf 'dir\\000'; c=0; more=0; " +
+        "for f in $ALL; do [ -d \"\$f\" ] && [ ! -L \"\$f\" ] && [ \"\$f\" != \"\$git\" ] || continue; " +
         "c=\$((c+1)); [ \$c -le $MAX_ENTRIES ] || { more=1; break; }; printf 'd%s\\000' \"\${f#./}\"; done; " +
-        "set --; [ \$more = 1 ] || for f in $ALL; do { [ -e \"\$f\" ] || [ -L \"\$f\" ]; } && [ \"\$f\" != ./.git ] || continue; " +
+        "set --; [ \$more = 1 ] || for f in $ALL; do { [ -e \"\$f\" ] || [ -L \"\$f\" ]; } && [ \"\$f\" != \"\$git\" ] || continue; " +
         "if [ -L \"\$f\" ]; then k=l; elif [ -d \"\$f\" ]; then continue; elif [ -f \"\$f\" ]; then k=f; else k=o; fi; " +
         "c=\$((c+1)); [ \$c -le $MAX_ENTRIES ] || { more=1; break; }; printf '%s%s\\000' \$k \"\${f#./}\"; " +
         "case \$k in l) readlink \"\$f\" | head -c $MAX_TARGET; printf '\\000';; f) set -- \"\$@\" \"\$f\";; esac; done; " +
@@ -93,7 +100,7 @@ object FilesProbe {
     /** What can be said without asking the machine. */
     fun known(path: String): FilesResult? = when {
         path.isEmpty() -> null
-        // Not valid UTF-8: the name cannot be sent back as it was.
+        // The first is what a byte that is not UTF-8 turns into.
         '\uFFFD' in path || '\u0000' in path -> FilesResult.Nothing(NoFile.BadName)
         path.split('/').any { it.isEmpty() || it == "." || it == ".." } -> FilesResult.Nothing(NoFile.Outside)
         else -> null
@@ -103,12 +110,13 @@ object FilesProbe {
         val end = out.indexOf(0)
         if (end < 0) return FAILED
         return when (String(out, 0, end, Charsets.UTF_8)) {
-            "dir" -> folder(String(out, end + 1, out.size - end - 1, Charsets.UTF_8))
+            "dir" -> folder(String(out, end + 1, out.size - end - 1, Charsets.ISO_8859_1))
             "file" -> file(out, end + 1)
             "gone" -> FilesResult.Nothing(NoFile.Gone)
             "denied" -> FilesResult.Nothing(NoFile.Denied)
             "outside" -> FilesResult.Nothing(NoFile.Outside)
             "broken" -> FilesResult.Nothing(NoFile.BrokenLink)
+            "many" -> FilesResult.Nothing(NoFile.TooMany)
             "special" -> FilesResult.Nothing(NoFile.Special)
             else -> FAILED
         }
@@ -116,22 +124,27 @@ object FilesProbe {
 
     private val FAILED = FilesResult.Nothing(NoFile.Failed)
 
-    private fun folder(text: String): FilesResult {
-        val r = text.split('\u0000').dropLast(1)
+    /** [bytes] has one character for each byte, so that two names which are not UTF-8 stay two names. */
+    private fun folder(bytes: String): FilesResult {
+        fun utf8(s: String) = String(s.toByteArray(Charsets.ISO_8859_1), Charsets.UTF_8)
+        val r = bytes.split('\u0000').dropLast(1)
         // Without the end mark the answer broke off, and a short list must not look like the whole one.
         val cut = when (r.lastOrNull()) { "=0" -> false; "=1" -> true; else -> return FAILED }
         val got = ArrayList<FileEntry>()
+        val names = ArrayList<String>()
         var sizes = emptyList<String>()
         var i = 0
         while (i < r.size - 1) {
             val rec = r[i++]
-            val name = rec.drop(1)
+            val raw = rec.drop(1)
+            val name = utf8(raw)
+            if (rec.firstOrNull() != 's') names += raw
             when (rec.firstOrNull()) {
                 'd' -> got += FileEntry(name, FileKind.Folder)
                 'f' -> got += FileEntry(name, FileKind.File)
                 'o' -> got += FileEntry(name, FileKind.Special)
                 'l' -> {
-                    val to = r.getOrNull(i++).orEmpty()   // ends with a line break unless it was cut
+                    val to = utf8(r.getOrNull(i++).orEmpty())   // ends with a line break unless it was cut
                     got += FileEntry(name, FileKind.Link, target = if (to.isEmpty()) null else if (to.endsWith('\n')) to.dropLast(1) else "$to…")
                 }
                 's' -> sizes = name.split('\n')
@@ -140,12 +153,14 @@ object FilesProbe {
         }
         var file = 0
         val sized = got.map { if (it.kind == FileKind.File) it.copy(size = sizes.getOrNull(file++)?.trim()?.toLongOrNull()) else it }
-        return FilesResult.Folder(sorted(sized), cut)
+        // An entry that turned from a folder into a file while it was read came twice.
+        val once = HashSet<String>()
+        return FilesResult.Folder(sorted(sized.filterIndexed { at, _ -> once.add(names[at]) }), cut)
     }
 
-    /** Folders first, then by name as people sort. An entry that turned from a folder into a file while it was read is there once. */
+    /** Folders first, then by name as people sort. */
     fun sorted(entries: List<FileEntry>): List<FileEntry> =
-        entries.distinctBy { it.name }.sortedWith(compareBy({ it.kind != FileKind.Folder }, { it.name.lowercase() }, { it.name }))
+        entries.sortedWith(compareBy({ it.kind != FileKind.Folder }, { it.name.lowercase() }, { it.name }))
 
     private val END = Regex("\u0000=rc(\\d+)$")
 

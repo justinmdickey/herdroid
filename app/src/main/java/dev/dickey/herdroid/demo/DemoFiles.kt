@@ -82,6 +82,6 @@ object DemoFiles {
         val entries = here.map { it.removePrefix(top) }.map { p ->
             if ('/' in p) FileEntry(p.substringBefore('/'), FileKind.Folder) else FileEntry(p, FileKind.File, size = tree.getValue(top + p).size.toLong())
         } + if (at.isEmpty()) ways.map { FileEntry(it.key, FileKind.Link, target = it.value) } else emptyList()
-        return FilesResult.Folder(FilesProbe.sorted(entries))
+        return FilesResult.Folder(FilesProbe.sorted(entries.distinct()))
     }
 }

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -63,8 +64,15 @@ internal fun words(n: NoFile): String = when (n) {
     NoFile.BrokenLink -> "This link leads nowhere"
     NoFile.Special -> "Not a file"
     NoFile.Binary -> "No text preview"
-    NoFile.BadName -> "This name cannot be read"
+    NoFile.BadName -> "This name cannot be opened"
+    NoFile.TooMany -> "Too many files to show"
     NoFile.Failed -> "Couldn't read this"
+}
+
+/** A key for each row. Names that are not UTF-8 can look the same; a NUL is in no name. */
+internal fun rowKeys(entries: List<FileEntry>): List<String> {
+    val seen = HashMap<String, Int>()
+    return entries.map { e -> val n = seen.merge(e.name, 1, Int::plus)!!; if (n == 1) e.name else "${e.name}\u0000$n" }
 }
 
 /** Title and the line under it: the name, and the folders above it from the agent's folder on. */
@@ -79,6 +87,7 @@ internal fun heading(folder: String, path: String): Pair<String, String> {
 @Composable
 fun FilesContent(folder: String, path: String, result: FilesResult?, onBack: () -> Unit, onOpen: (FileEntry) -> Unit, onRefresh: () -> Unit, state: LazyListState = rememberLazyListState()) {
     val (title, above) = heading(folder, path)
+    val keys = remember(result) { rowKeys((result as? FilesResult.Folder)?.entries.orEmpty()) }
     val size = (result as? FilesResult.Text)?.takeIf { it.rows.isNotEmpty() && !it.cut }?.let { Format.size(it.size) }
     Column(Modifier.fillMaxSize()) {
         ScreenHeader(title, listOfNotNull(size, above.ifEmpty { null }).joinToString(" · "), onBack = onBack, overflow = TextOverflow.MiddleEllipsis)
@@ -92,7 +101,7 @@ fun FilesContent(folder: String, path: String, result: FilesResult?, onBack: () 
                         else {
                             // At the top: nobody scrolls past 500 entries to learn that there are more.
                             if (result.cut) item { Notice("Only the first ${result.entries.size} are shown") }
-                            items(result.entries, key = { it.name }) { EntryRow(it) { onOpen(it) } }
+                            itemsIndexed(result.entries, key = { i, _ -> keys[i] }) { _, e -> EntryRow(e) { onOpen(e) } }
                         }
                     is FilesResult.Text ->
                         if (result.rows.isEmpty()) item { Message("Empty file", Modifier.fillParentMaxSize()) }
