@@ -124,7 +124,7 @@ class ChatImagesTest {
     @Test fun imageBubbleShot() {
         val ref = ImageRef.Inline("image/png", "BBBB")
         val h = host(ref)
-        rule.shot("chat-image") { CompositionLocalProvider(LocalChatImages provides h) {
+        rule.shot("chat-image", loads = true) { CompositionLocalProvider(LocalChatImages provides h) {
             androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.padding(12.dp)) {
                 UserBubble(UserMsg("u", "What is wrong with this chart?", images = listOf(ref)))
             }
@@ -132,6 +132,6 @@ class ChatImagesTest {
     }
 
     @Test fun viewerShot() {
-        rule.shot("chat-image-viewer") { ViewerBody(picture(1200, 800), {}, {}, {}) }
+        rule.shot("chat-image-viewer", loads = true) { ViewerBody(picture(1200, 800), {}, {}, {}) }
     }
 }

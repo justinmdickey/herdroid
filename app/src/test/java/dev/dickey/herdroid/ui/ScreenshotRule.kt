@@ -27,14 +27,16 @@ typealias ComposeRule = AndroidComposeTestRule<ActivityScenarioRule<ComponentAct
 object Shots {
     const val DIR = "src/test/screenshots"
 
-    fun ComposeRule.shot(name: String, content: @Composable () -> Unit) {
+    /** [loads]: the content loads something off the main thread (markdown, images), which a Compose test does not wait for by itself. */
+    fun ComposeRule.shot(name: String, loads: Boolean = false, content: @Composable () -> Unit) {
         ThemeState.set(ThemeMode.Dark)
         AccentState.set(AccentColor.DEFAULT)
         setContent { HerdroidTheme { WithoutLogoMotion { Box(Modifier.fillMaxSize().background(Background)) { content() } } } }
         for (dark in listOf(true, false)) {
             // The theme is Compose state: flipping it recomposes the same content in the other palette.
             ThemeState.set(if (dark) ThemeMode.Dark else ThemeMode.Light)
-            repeat(4) { Thread.sleep(100); waitForIdle() }
+            if (loads) repeat(4) { Thread.sleep(100); waitForIdle() }
+            waitForIdle()
             mainClock.advanceTimeBy(1000)
             waitForIdle()
             onRoot().captureRoboImage("$DIR/$name-${if (dark) "dark" else "light"}.png")
