@@ -76,6 +76,7 @@ No usable SVG exists for these, or it cannot be reduced to a clean mark, so they
 - Codex: OpenAI publishes its logos only as PNG/WebP and asks for permission to use them. Crush (Charm) and Grok Build (SpaceXAI): PNG only. Aider: its logo is a text wordmark with an embedded font, no standalone mark.
 - Hermes was a monogram until 2026-12-16; see the traced marks below. Simple Icons' `hermes` is a different company (a parcel service) and is never used.
 - oh-my-pi, Devin, Mastra Code, Qoder, Letta, Maki, Muse, Neovim: no mark looked for or none free to use.
+- PiG and DeepSeek Harness (`pig`, `dsh-tui`, names from Herdr's program list): monograms chosen by Herdroid; no mark in the app.
 
 ## Shells and unknown programs
 
