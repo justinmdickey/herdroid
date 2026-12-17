@@ -19,7 +19,8 @@ data class WebAddress(
     /** Whether the words on the screen already say this address. Anything else is a link that names one thing and opens another. */
     fun shownAs(text: String): Boolean {
         val t = text.trim()
-        if (t.any { it.category == CharCategory.FORMAT }) return false   // an invisible mark: the host conversion drops it
+        // Look-alike letters and invisible marks turn into the same address, but what a person reads is another one.
+        if (t.any { it.code > 127 }) return false
         return same(parse(t)) || encrypted && same(parse("https://$t"))
     }
 

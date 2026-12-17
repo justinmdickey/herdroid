@@ -105,4 +105,21 @@ class LinkFinderTest {
             assertEquals(t, emptyList<Any>(), jumps(t))
         assertEquals("inside a web address", 1, LinkFinder.find("https://example.com/box/t7 x", addresses).size)
     }
+
+    @Test fun `words in look-alike letters are never the address`() {
+        val fake = WebAddress.parse("https://xn--ggle-55da.com")!!
+        assertFalse("the address alone is plain", fake.ask)
+        for (t in listOf("https://g\u043E\u043Egle.com", "g\u043E\u043Egle.com", "https://\uFF47oogle.com")) assertFalse(t, fake.shownAs(t))
+        assertFalse(WebAddress.parse("https://google.com")!!.shownAs("https://\uFF47oogle.com"))
+        assertTrue(fake.shownAs("https://xn--ggle-55da.com"))
+    }
+
+    @Test(timeout = 20_000) fun `a text full of short links stays fast`() { assertEquals(500_000, LinkFinder.find("http://a ".repeat(500_000)).size) }
+
+    @Test fun `text close to the colour behind it is hard to see`() {
+        val black = 0xFF000000.toInt()
+        for (c in listOf(0xFF000000, 0xFF010101, 0xFF1E1E1E, 0xFF333333)) assertTrue(c.toString(16), hardToSee(c.toInt(), black))
+        for (c in listOf(0xFFE6E6E6, 0xFF6B6B6B, 0xFF8A8A8A, 0xFF6CA8F0, 0xFFE06C75)) assertFalse(c.toString(16), hardToSee(c.toInt(), black))
+        assertTrue(hardToSee(0xFFFFFFFF.toInt(), 0xFFF0F0F0.toInt())); assertFalse(hardToSee(black, 0xFFFFFFFF.toInt()))
+    }
 }

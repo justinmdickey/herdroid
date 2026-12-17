@@ -4,13 +4,18 @@ package org.connectbot.terminal
 
 import android.graphics.Typeface
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.toArgb
+import dev.dickey.herdroid.ui.links.hardToSee
 import kotlin.math.ceil
 
 /** A hyperlink a program put on its text with OSC 8: the columns from [start] until [end]. */
 data class CellLink(val start: Int, val end: Int, val url: String)
 
-/** One row of the terminal: the text of every cell ("" for the second half of a wide character), and whether it runs on in the next row. */
-class CellRow(val cells: List<String>, val wrapped: Boolean, val links: List<CellLink> = emptyList())
+/**
+ * One row of the terminal: the text of every cell ("" for the second half of a wide character), and whether it runs on in the next row.
+ * [unseen] are the columns with text in a colour one cannot see.
+ */
+class CellRow(val cells: List<String>, val wrapped: Boolean, val links: List<CellLink> = emptyList(), val unseen: Set<Int> = emptySet())
 
 /**
  * Which cell is under a finger, and what the rows around it say. termlib 0.4.0 has no hook for a tap at a cell: it only says that there
@@ -59,6 +64,11 @@ class TerminalCells {
             cells = cells.indices.map { c -> if (cells.width(c) == 0) "" else if (cells.blank(c) || cells.placeholder(c)) " " else buildString { cells.appendCellText(this, c) } },
             wrapped = line.softWrapped,
             links = line.semanticSegments.filter { it.semanticType == SemanticType.HYPERLINK && !it.metadata.isNullOrEmpty() }.map { CellLink(it.startCol, it.endCol, it.metadata!!) },
+            unseen = cells.unseen(),
         )
     }
 }
+
+/** The columns whose text is drawn in (nearly) the colour behind it. Reversed text swaps the two, which changes nothing here. */
+internal fun PackedCells.unseen(): Set<Int> =
+    indices.filterTo(HashSet()) { c -> width(c) != 0 && !blank(c) && !placeholder(c) && hardToSee(foreground(c).toArgb(), background(c).toArgb()) }

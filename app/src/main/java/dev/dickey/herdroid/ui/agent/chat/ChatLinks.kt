@@ -44,7 +44,7 @@ internal fun chatLinks(source: String, links: Links, style: TextLinkStyles, code
             MarkdownTokenTypes.EMAIL_AUTOLINK -> { append(node.getUnescapedTextInNode(content)); true }
             MarkdownTokenTypes.TEXT -> appendFound(content, node.startOffset, node.endOffset, node.getUnescapedTextInNode(content), source, found, links, style)
             MarkdownElementTypes.CODE_SPAN -> codeInside(node)?.let { (from, to) ->
-                if (content != source || found.none { it.start >= from && it.end <= to }) false
+                if (content != source || found.within(from, to).isEmpty()) false
                 else { withStyle(code) { append(' '); appendFound(content, from, to, content.substring(from, to), source, found, links, style); append(' ') }; true }
             } ?: false
             else -> false
@@ -57,6 +57,14 @@ private fun AnnotatedString.Builder.appendLink(shown: String, url: String?, link
     if (address == null) append(shown) else withLink(LinkAnnotation.Clickable("link", style) { links.open(address, shown) }) { append(shown) }
 }
 
+/** The links that are whole between [from] and [to]. They are in order: a long message has many pieces of text and many links. */
+private fun List<FoundLink>.within(from: Int, to: Int): List<FoundLink> {
+    val first = binarySearch { if (it.start < from) -1 else 1 }.inv()
+    var last = first
+    while (last < size && this[last].end <= to) last++
+    return subList(first, last)
+}
+
 /** The text between the backticks. */
 private fun codeInside(node: ASTNode): Pair<Int, Int>? = node.children.takeIf { it.size > 2 }?.let { it[1].startOffset to it[it.size - 2].endOffset }
 
@@ -64,7 +72,7 @@ private fun codeInside(node: ASTNode): Pair<Int, Int>? = node.children.takeIf { 
 private fun AnnotatedString.Builder.appendFound(content: String, from: Int, to: Int, text: String, source: String, found: List<FoundLink>, links: Links, style: TextLinkStyles): Boolean {
     // Offsets only fit the text that was searched, and only where no escape was taken out of it.
     if (content != source || text.length != to - from) return false
-    val inside = found.filter { it.start >= from && it.end <= to }
+    val inside = found.within(from, to)
     if (inside.isEmpty()) return false
     var at = from
     for (l in inside) {

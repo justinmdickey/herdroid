@@ -52,8 +52,8 @@ class Links(val addresses: AgentAddresses = AgentAddresses.NONE, private val onW
         is FoundLink.Terminal -> onAgent(link.ref)
     }
 
-    /** A link that carries its own address (Markdown, OSC 8): [shown] is what the screen says. */
-    fun open(address: WebAddress, shown: String) = onWeb(address, address.ask || !address.shownAs(shown))
+    /** A link that carries its own address (Markdown, OSC 8): [shown] is what the screen says, [unsure] when a part of that cannot be seen. */
+    fun open(address: WebAddress, shown: String, unsure: Boolean = false) = onWeb(address, address.ask || unsure || !address.shownAs(shown))
 }
 
 /** The links of the page that is drawn. Without a [LinkHost] around it nothing opens. */
@@ -109,14 +109,18 @@ private val UNDERLINED = TextLinkStyles(SpanStyle(textDecoration = TextDecoratio
 
 /**
  * [text] with its links tappable and underlined. [cols] is the width of the terminal the text was read from, where it was: the text does
- * not say which lines are wrapped, so an address that fills its line and may go on in the next one asks first.
+ * not say which lines are wrapped, so an address that fills its line and may go on in the next one asks first. So does one with a part in
+ * [unseen], the parts of the text (in order) that are hard to see.
  */
-fun Links.mark(text: AnnotatedString, cols: Int? = null): AnnotatedString {
+fun Links.mark(text: AnnotatedString, cols: Int? = null, unseen: List<IntRange> = emptyList()): AnnotatedString {
     val found = find(text.text)
     if (found.isEmpty()) return text
     return AnnotatedString.Builder(text).apply {
+        var u = 0
         for (l in found) {
-            val link = if (l is FoundLink.Web && cols != null && mayGoOn(text.text, l.end, cols)) l.copy(unsure = true) else l
+            while (u < unseen.size && unseen[u].last < l.start) u++
+            val partUnseen = u < unseen.size && unseen[u].first < l.end
+            val link = if (l is FoundLink.Web && (partUnseen || cols != null && mayGoOn(text.text, l.end, cols))) l.copy(unsure = true) else l
             addLink(LinkAnnotation.Clickable("link", UNDERLINED) { open(link) }, l.start, l.end)
         }
     }.toAnnotatedString()

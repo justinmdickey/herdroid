@@ -77,7 +77,7 @@ object LinkFinder {
             while (end > body && text[end - 1] in TRAILING) end--
             if (end == body || end - from > MAX_URL) continue
             val address = WebAddress.parse(text.substring(from, end)) ?: continue
-            val cut = text.indexOf("..", end).let { it in end until stop } || stop < text.length && oddEnd(text[stop])
+            val cut = (end until stop - 1).any { text[it] == '.' && text[it + 1] == '.' } || stop < text.length && oddEnd(text[stop])
             out += FoundLink.Web(from, end, address, unsure = cut || marks.onLineOf(from))
         }
     }

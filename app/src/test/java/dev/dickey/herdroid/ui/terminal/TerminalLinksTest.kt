@@ -50,4 +50,18 @@ class TerminalLinksTest {
         assertEquals("agent t7", tap(0, 5, CellRow(cells, false))); assertEquals("agent t7", tap(0, 12, CellRow(cells, false)))
         assertNull(tap(0, 4, CellRow(cells, false))); assertNull(tap(0, 1, CellRow(cells, false)))
     }
+
+    private fun unseen(text: String, from: Int, to: Int, wrapped: Boolean = false, vararg osc8: CellLink) = CellRow(text.map { it.toString() }, wrapped, osc8.toList(), (from until to).toSet())
+
+    @Test fun `an address with cells one cannot see asks`() {
+        val r = unseen("https://a.io.evil.example x", 12, 25)
+        assertEquals("ask https://a.io.evil.example", tap(0, 3, r))
+        assertEquals("open https://a.io", tap(0, 3, unseen("https://a.io hidden words", 13, 25)))
+        assertEquals("on the next row", "ask https://a.io.evil.example", tap(0, 3, unseen("https://a.io", 0, 0, wrapped = true), unseen(".evil.example ", 0, 13)))
+        assertEquals("ask https://a.io.evil.example", tap(0, 3, unseen("https://a.io.evil.example", 12, 25, osc8 = arrayOf(CellLink(0, 25, "https://a.io.evil.example")))))
+    }
+
+    @Test fun `a link with its own address in look-alike letters asks`() {
+        assertEquals("ask https://xn--ggle-55da.com", tap(0, 2, row("https://g\u043E\u043Egle.com", osc8 = arrayOf(CellLink(0, 18, "https://xn--ggle-55da.com")))))
+    }
 }

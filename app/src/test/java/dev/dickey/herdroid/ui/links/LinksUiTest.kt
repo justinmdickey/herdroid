@@ -125,4 +125,19 @@ class LinksUiTest {
     @Test fun screenLinks() = with(rule) {
         shot("screen-links") { CompositionLocalProvider(LocalLinks provides links) { FittedScreen("● All tests pass\n\n  Report: https://example.com/runs/212\n  Next: box/t7 can deploy, t7 has the notes.\n\n> ") } }
     }
+
+    @Test fun `a label in look-alike letters asks`() {
+        show { ChatMarkdown("[https://g\u043E\u043Egle.com](https://xn--ggle-55da.com) and [g\u043E\u043Egle.com][r]\n\n[r]: https://xn--ggle-55da.com") }
+        assertEquals(listOf("ask https://xn--ggle-55da.com"), tap("https://g"))
+        assertEquals(listOf("ask https://xn--ggle-55da.com"), tap("g\u043E\u043Egle.com", letter = 2))
+    }
+
+    @Test fun `an address with a part one cannot see asks, coloured and dim ones do not`() {
+        show { FittedScreen("https://a.example\u001b[30m.evil.example/x\u001b[0m\nhttps://b.example\u001b[38;2;9;9;9m.evil.example\u001b[0m\nhttps://c.example\u001b[31;41m.evil.example\u001b[0m\nhttps://d.example\u001b[7;38;2;0;0;0m.evil.example\u001b[0m\n" +
+            "\u001b[34mhttps://ok.example/\u001b[1mbold\u001b[0m \u001b[2mhttps://dim.example\u001b[0m \u001b[30mhid\u001b[0m https://next.example") }
+        for (h in listOf("a", "b", "c", "d")) assertTrue(h, tap("https://$h.example").single().startsWith("ask "))
+        assertEquals(listOf("open https://ok.example/bold"), tap("https://ok"))
+        assertEquals(listOf("open https://dim.example"), tap("https://dim"))
+        assertEquals(listOf("open https://next.example"), tap("https://next"))
+    }
 }
