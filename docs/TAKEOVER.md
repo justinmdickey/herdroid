@@ -4,10 +4,9 @@ You are the agent that takes over running Herdroid. The work moved from a laptop
 
 ## 1. Where things stand
 
-- **0.30.0 is released** (2026-12-17), gated on the minified build over real SSH. `main` has nothing unreleased but docs.
-- #10, #15 and #59 are shipped and can be closed, if they are still open.
+- **0.31.0 is released** (2026-12-17, search in output). Merged for 0.32.0: the file browser (#11), helpers that stay open (#82), a faster reconnect (#83) and a security fix for Changes. See `## Unreleased` in CHANGELOG.md.
 
-**Next:** search in a terminal's output (#14), then the file browser (#11, reuse `backend/SafeGit.kt` ideas: quoting, limits, an honest "cut" notice). Then pick from the issues by value.
+**Next:** check 0.32.0 on an emulator and release it, then customizable quick keys (#16). Then pick from the issues by value.
 
 **Open questions for the owner** (ask once, do not block on them):
 - Did Move to space work on their real Herdr desktop? It was only ever tested against herdr-core.

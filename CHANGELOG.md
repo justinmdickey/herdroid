@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Files: browse the folder of an agent (Files in its menu) or of a space, and read text files with line numbers. Read only: nothing is written, and nothing outside the folder is opened, also not through a link.
+- Files shows at most 500 entries of a folder, and 256 KB or 10,000 lines of a file, and says so when something is cut. A folder with more than 20,000 files is not listed.
+- Helpers under an agent are open from the start on the Agents tab, in Spaces and inside a space. One that you fold stays folded, also after a restart or a reconnect, until you open it. A folded agent still says which helper needs you.
+- The cards on the Spaces tab list helpers under their agent.
+- Reconnecting: when the network comes back within 10 seconds of a failed try, the app tries again as soon as those 10 seconds are over. It could wait up to 39 seconds.
+- Security: on a machine whose PATH looks in the current folder first, opening Changes could run a program that lies in that folder under a name such as `git` or `head`. Such PATH entries are now ignored.
+- Known limits: Files was not tried on a Mac or a real phone.
+
 ## 0.31.0
 
 - Search the output: a search button in the live terminal, and Search in an agent's menu for the screen text. History is included, every match is marked, and the arrows step through them with a count, starting at the newest. The match you are on stays in view while output keeps coming.

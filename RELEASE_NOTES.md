@@ -1,5 +1,12 @@
 # Release notes
 
+## Unreleased
+
+- Browse an agent's folder and read its files.
+- Helpers stay open in the lists. Only you fold them, and the app remembers it.
+- Reconnects sooner when the network comes back.
+- Security fix for Changes on machines whose PATH looks in the current folder first.
+
 ## 0.31.0
 
 - Search an agent's output, history included, in the live terminal and the screen text.
