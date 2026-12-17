@@ -1,5 +1,6 @@
 package dev.dickey.herdroid.ui.agents
 
+import androidx.compose.runtime.Composable
 import dev.dickey.herdroid.backend.AgentRow
 import dev.dickey.herdroid.backend.AgentRef
 import dev.dickey.herdroid.backend.HerdrBackend
@@ -38,3 +39,13 @@ suspend fun clearFinished(rows: () -> List<AgentRow>, backendOf: (String) -> Her
     }
     return ClearReport(removed, kept)
 }
+
+/** Asks before [refs] are removed, and hands back exactly those. The dialog closes itself before it confirms, so they are not read from the caller's state. */
+@Composable
+fun ClearFinishedDialog(refs: List<AgentRef>, onClear: (List<AgentRef>) -> Unit, onDismiss: () -> Unit) = dev.dickey.herdroid.ui.settings.ConfirmDialog(
+    title = "Remove ${refs.size} finished " + if (refs.size == 1) "terminal?" else "terminals?",
+    text = "Running ones stay.",
+    confirm = "Remove",
+    onConfirm = { onClear(refs) },
+    onDismiss = onDismiss,
+)

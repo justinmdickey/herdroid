@@ -424,8 +424,15 @@ class ScreensShotTest {
         Unit
     }
 
-    @Test fun clearFinishedAsksWithTheNumber() = with(rule) {
-        shot("clear-finished-ask") { dev.dickey.herdroid.ui.settings.ConfirmDialog("Remove 2 finished terminals?", "Running ones stay.", "Remove", onConfirm = {}, onDismiss = {}) }
+    @Test fun clearFinishedAsksWithTheNumberAndRemovesThose() = with(rule) {
+        val refs = listOf(AgentRef("m", "t9"), AgentRef("m", "t10"))
+        var ask by androidx.compose.runtime.mutableStateOf(refs)
+        var cleared: List<AgentRef>? = null
+        shot("clear-finished-ask") { if (ask.isNotEmpty()) dev.dickey.herdroid.ui.agents.ClearFinishedDialog(ask, onClear = { cleared = it }, onDismiss = { ask = emptyList() }) }
+        onNodeWithText("Remove").performClick()
+        assertEquals(refs, cleared)
+        onAllNodesWithText("Remove").assertCountEquals(0)
+        Unit
     }
 
     @Test fun listLongPressAsksForTheMenu() { with(rule) {

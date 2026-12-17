@@ -422,16 +422,7 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
         if (!(tab == Tab.Settings && settingsSub)) BottomBar(tab, needsYou = AgentSort.needsYou(rows)) { tab = it; exited = null }
     }
 
-    if (clearAsk.isNotEmpty()) dev.dickey.herdroid.ui.settings.ConfirmDialog(
-        title = "Remove ${clearAsk.size} finished " + (if (clearAsk.size == 1) "terminal?" else "terminals?"),
-        text = "Running ones stay.",
-        confirm = "Remove",
-        onConfirm = {
-            clearFinishedRows(clearAsk)
-            clearAsk = emptyList()
-        },
-        onDismiss = { clearAsk = emptyList() },
-    )
+    if (clearAsk.isNotEmpty()) dev.dickey.herdroid.ui.agents.ClearFinishedDialog(clearAsk, onClear = ::clearFinishedRows, onDismiss = { clearAsk = emptyList() })
     launcherSheet()
     trust?.let { m ->
         TrustDialog(m.host, status[m.id]?.fingerprint.orEmpty(),
