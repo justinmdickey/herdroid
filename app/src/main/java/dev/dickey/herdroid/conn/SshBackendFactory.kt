@@ -8,6 +8,8 @@ import dev.dickey.herdroid.backend.ChangesProbe
 import dev.dickey.herdroid.backend.ChangesResult
 import dev.dickey.herdroid.backend.DiffProbe
 import dev.dickey.herdroid.backend.DiffResult
+import dev.dickey.herdroid.backend.FilesProbe
+import dev.dickey.herdroid.backend.FilesResult
 import dev.dickey.herdroid.backend.GitInfo
 import dev.dickey.herdroid.backend.GitProbe
 import dev.dickey.herdroid.backend.HostProbe
@@ -131,6 +133,9 @@ private class SessionBackend(private val inner: HerdrBackend, private val sessio
 
     override suspend fun fileDiff(dir: String, file: ChangedFile): DiffResult? = DiffProbe.known(file)
         ?: execBytesLimited(session, DiffProbe.command(dir, file), DiffProbe.MAX_BYTES, 20_000)?.let { DiffProbe.parse(it) }
+
+    override suspend fun files(dir: String, path: String): FilesResult? = FilesProbe.known(path)
+        ?: execBytesLimited(session, FilesProbe.command(dir, path), FilesProbe.MAX_BYTES, 20_000)?.let { FilesProbe.parse(it) }
 
     /** One exec channel on this connection's login (a second sample is taken a second later on the machine itself). */
     override suspend fun vitals(): dev.dickey.herdroid.backend.Vitals? = execLines(session, dev.dickey.herdroid.backend.VitalsProbe.command(), 20, 8_000)?.let { dev.dickey.herdroid.backend.VitalsProbe.parse(it) }

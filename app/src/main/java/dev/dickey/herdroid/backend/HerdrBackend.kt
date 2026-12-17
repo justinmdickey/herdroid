@@ -88,6 +88,9 @@ interface HerdrBackend {
     /** The diff of one of those files; null when it cannot be read. */
     suspend fun fileDiff(dir: String, file: ChangedFile): DiffResult? = null
 
+    /** Opens [path] under the folder [dir] to look at: a folder, the start of a text file, or why not ([FilesProbe]). Null when it cannot be read. */
+    suspend fun files(dir: String, path: String): FilesResult? = null
+
     /** CPU, memory, disk and load of the machine, over the connection's own SSH login ([VitalsProbe]); null when it is not a Linux box or the read fails. */
     suspend fun vitals(): Vitals? = null
 
