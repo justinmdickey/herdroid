@@ -1,7 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.28.0
 
+- An approval says what it is for, on every screen, in the Agents list and in its notification: the command that would run as the headline, why it asks (your hook or rule), the agent's own description marked as its words, and the first lines with the risky ones highlighted. Show all opens the rest. A file edit shows the lines removed and added, a plan shows the plan.
+- The card is made from the prompt on the agent's screen, matched with its transcript, and the screen is read again before any answer goes out: if it changed, nothing is sent. When the app is not sure the card shows the current request it says so, puts Show screen first, and offers no Approve in the notification, the list or the swipe.
+- A prompt's other answers are buttons with their own words, questions included. Answers that last ("don't ask again") sit below Approve and Deny.
+- Fixed: Approve could pick a lasting permission when the prompt had no plain yes.
+- Fixed: Gemini's approval menu was not read.
+- Tool steps in Chat show the agent's description of the command.
 - Chat has the live terminal's reply box, also when it shows the screen text: attach photos, files, a camera shot or the copied image; tap or hold the microphone to dictate; slash commands while you type "/"; and Stop while the agent works and nothing is typed. From four lines on, a button in the box opens the full-height editor. Approve and Deny, the quick keys, "Send anyway", the offline strip and the Next pill are as before, and you can still write while the connection is down. The menu has Interrupt only when the box shows no Stop (something is typed, or the agent does not report that it works), so there is never two of them. The live terminal looks and works as before.
 - Chat shows a message as soon as you tap Send: a grey bubble that says Sending, then Sent, until the conversation has it. The same text sent twice shows twice. If the send fails, the bubble goes, the text stays in the box and the reason shows.
 - Fixed: a message you typed while Claude was working never showed in Chat.

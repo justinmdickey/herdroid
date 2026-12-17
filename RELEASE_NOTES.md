@@ -1,7 +1,8 @@
 # Release notes
 
-## Unreleased
+## 0.28.0
 
+- See at a glance what an approval will run and why it asks, with risky lines marked. Pick any answer by its own words.
 - Chat has the full reply box: attach, dictate, slash commands and Stop. Sent messages show at once.
 - Chat opens without a flash of plain text, and messages from other agents are small grey lines.
 - No alerts for the session you are looking at, and alerts for waiting agents that report no status.
