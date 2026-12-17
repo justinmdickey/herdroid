@@ -84,17 +84,18 @@ class HostProbeTest {
     }
 
     @Test fun `every command Herdr's program list can start is probed, and no wrapper ever is`() {
-        for (c in Programs.runCommands()) assertTrue(c, c in HostProbe.KNOWN)
+        // "agent" is Cursor's second name: looking for both would offer Cursor twice.
+        for (c in Programs.runCommands() - "agent") assertTrue(c, c in HostProbe.KNOWN)
         // The launchers that only start another program (sudo, env, node ...) are not agents: nothing offers them.
         assertTrue(HostProbe.KNOWN.none { Programs.isInterpreter(it) })
         assertTrue("sudo" !in HostProbe.KNOWN)
-        assertTrue("agent" in HostProbe.KNOWN); assertTrue("pig" in HostProbe.KNOWN); assertTrue("dsh-tui" in HostProbe.KNOWN)
+        assertTrue("agent" !in HostProbe.KNOWN); assertTrue("cursor-agent" in HostProbe.KNOWN); assertTrue("pig" in HostProbe.KNOWN); assertTrue("dsh-tui" in HostProbe.KNOWN)
     }
 
     @Test fun `the probe stays one shell command whatever the list`() {
         val cmd = HostProbe.command()
         assertTrue(cmd.startsWith("sh -c '"))
-        for (c in Programs.runCommands()) assertTrue(c, ShellQuote.word(c) in cmd)
+        for (c in Programs.runCommands() - "agent") assertTrue(c, ShellQuote.word(c) in cmd)
     }
 
     @Test fun `the form hands the probed executable and path to the start`() {

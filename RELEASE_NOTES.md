@@ -1,5 +1,9 @@
 # Release notes
 
+## Unreleased
+
+- Finds two more agents: PiG and DeepSeek Harness.
+
 ## 0.35.0
 
 - Pick the live terminal's colors in Settings: Gruvbox Dark, Catppuccin Mocha, Nord or Solarized Light.
