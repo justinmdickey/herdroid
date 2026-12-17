@@ -88,7 +88,7 @@ Quick is a guess (`scripts/tests-for-change.sh`): it misses tests that reach you
 
 - **Screenshots are only compared with `-Proborazzi.test.verify=true`.** Quick and full pass it. A plain `./gradlew testDebugUnitTest`, and so CI and `release.yml`, draws the screens but compares nothing.
 - All worktrees share one container, `android-gradle-build`, with warm Gradle daemons. It starts by itself and stops after 15 minutes without a build. One build runs at a time, the others wait their turn. Killing the script stops its build.
-- The container sees the folder that holds the main checkout, so keep worktrees beside or inside it (or set `BUILD_ROOT`). The Gradle cache, Robolectric jars and debug key live in the `android-gradle-shared` volume. Never use that volume from a second container: Gradle's locks only work inside one.
+- The container sees only this repo's own folders: the main checkout and the worktrees from `git worktree list`. A worktree made while it runs is not in it, so the first build there replaces the container once it is free, with a cold start. The Gradle cache, Robolectric jars and debug key live in the `android-gradle-shared` volume. Never use that volume from a second container: Gradle's locks only work inside one.
 - The daemon, incremental Kotlin, build and configuration cache and four test JVMs are switched on by the script only. `gradle.properties` keeps the CI values.
 - Do not edit the tree while a build runs: tests read `RELEASE_NOTES.md` and the sources from it.
 - A screenshot of something that loads off the main thread (markdown, images) needs `shot(name, loads = true)`, or it may be taken too early.
