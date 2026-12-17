@@ -170,6 +170,15 @@ class TerminalFinderTest {
         assertEquals(emptyList<String>(), found.filter { "error/NonExistentClass" in String(it.value, Charsets.ISO_8859_1) }.keys.toList())
     }
 
+    @Test fun `a line over two plain rows counts every match`() {
+        val t = Terminal(cols = 51)
+        t.print("this long line runs over the edge of phones, see ne", "edle and it goes on until needle again", "a needle", "end")
+        val f = search(t, "needle")
+        assertEquals("3 of 3", f.ui.count)
+        rule.runOnIdle { f.previous(); f.previous() }
+        assertEquals("1 of 3", f.ui.count); assertEquals(2, f.marks!!.hits.now!!.spans.size)
+    }
+
     @Test fun `wide characters and wrapped rows come out of the cells right`() {
         val p = TerminalPage(TerminalSnapshot.empty(2, 8).copy(lines = listOf(line("日本 err", 8, wrapped = true), line("or", 8))), 0)
         assertEquals(listOf(Span(0, 5, 8), Span(1, 0, 2)), TerminalSearcher().find(p, "error").single().spans)

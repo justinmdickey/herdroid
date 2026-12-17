@@ -9,6 +9,10 @@ class SearchRow(cells: List<String>, val wrapped: Boolean) {
     /** The first column is the start of a wide character. */
     private val wideStart = cells.size > 1 && cells[1].isEmpty()
     private val blankEnd = cells.lastOrNull()?.isBlank() == true && cells.last().isNotEmpty()
+    private val startsWithText = cells.firstOrNull()?.isNotBlank() == true
+    /** Text up to the last column, and up to the one before it. */
+    private val full = cells.lastOrNull { it.isNotEmpty() }?.isNotBlank() == true
+    private val fullButOne = blankEnd && cells.subList(0, cells.size - 1).lastOrNull { it.isNotEmpty() }?.isNotBlank() == true
     private val text: String
     private val cols: IntArray
     /** The column after each character: a wide one takes two. */
@@ -26,8 +30,14 @@ class SearchRow(cells: List<String>, val wrapped: Boolean) {
         text = TextSearch.fold(b); cols = c.toIntArray(); ends = e.toIntArray()
     }
 
+    /**
+     * This row and the [next] one are one line. The terminal does not always know: herdr-core draws plain rows when the size changes, as it
+     * does when the keyboard opens. So a row without room for what the next one starts with counts too.
+     */
+    private fun runsOnIn(next: SearchRow): Boolean = wrapped || next.startsWithText && (full || fullButOne && next.wideStart)
+
     companion object {
-        /** The matches of [words] in [rows], whose first one has the number [first]. Rows that are one wrapped line are searched as one. */
+        /** The matches of [words] in [rows], whose first one has the number [first]. Rows that are one line are searched as one. */
         fun find(rows: List<SearchRow>, first: Long, words: String): List<Match> {
             val w = TextSearch.fold(words)
             if (w.isBlank()) return emptyList()
@@ -35,7 +45,7 @@ class SearchRow(cells: List<String>, val wrapped: Boolean) {
             var r = 0
             while (r < rows.size) {
                 var last = r
-                while (rows[last].wrapped && last < rows.lastIndex) last++
+                while (last < rows.lastIndex && rows[last].runsOnIn(rows[last + 1])) last++
                 if (last == r) {
                     val row = rows[r]
                     // The padding at the end of a row is no text.
@@ -50,10 +60,13 @@ class SearchRow(cells: List<String>, val wrapped: Boolean) {
                         val gap = k < last && rows[k].blankEnd && rows[k + 1].wideStart
                         line.append(if (gap) rows[k].text.dropLast(1) else rows[k].text)
                     }
+                    var k0 = r   // a screen full of text is one long line: go through its rows once
                     for (at in TextSearch.starts(line.trimEnd().toString(), w)) {
                         val end = at + w.length
                         val spans = ArrayList<Span>()
-                        for (k in r..last) {
+                        while (k0 < last && begins[k0 - r + 1] <= at) k0++
+                        for (k in k0..last) {
+                            if (begins[k - r] >= end) break
                             val row = rows[k]
                             val from = maxOf(at, begins[k - r]) - begins[k - r]
                             val to = minOf(end, if (k < last) begins[k - r + 1] else line.length) - begins[k - r]

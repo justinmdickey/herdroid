@@ -21,9 +21,27 @@ class TerminalSearchTest {
 
     @Test fun `a match runs over wrapped rows, not over lines that only follow each other`() {
         assertEquals(listOf(listOf(Span(100, 8, 10), Span(101, 0, 3))), find("error", row("01234567er", wrapped = true), row("ror")))
-        assertTrue(find("error", row("01234567er"), row("ror")).isEmpty())
+        assertTrue(find("error", row("0123456er"), row("ror")).isEmpty())
         // Over a whole row in between.
         assertEquals(listOf(Span(100, 9, 10), Span(101, 0, 10), Span(102, 0, 1)), find("a" + "b".repeat(10) + "c", row("123456789a", wrapped = true), row("b".repeat(10), wrapped = true), row("c")).single())
+    }
+
+    /** herdr-core draws plain rows when the terminal gets another size, as it does when the keyboard opens: nothing says then that they are one line. */
+    @Test fun `full rows are one line too when the terminal does not say that they are wrapped`() {
+        assertEquals(listOf(listOf(Span(100, 8, 10), Span(101, 0, 3)), listOf(Span(101, 5, 10))), find("error", row("01234567er"), row("ror, error")))
+        assertEquals(listOf(Span(100, 9, 10), Span(101, 0, 10), Span(102, 0, 1)), find("a" + "b".repeat(10) + "c", row("123456789a"), row("b".repeat(10)), row("c")).single())
+        // A wide character at the edge, and one that did not fit there.
+        assertEquals(listOf(listOf(Span(100, 8, 10), Span(101, 0, 1))), find("本x", row("01234567本"), row("x")))
+        assertEquals(listOf(listOf(Span(100, 8, 9), Span(101, 0, 2))), find("x本", row("01234567x"), row("本")))
+        assertEquals(listOf(listOf(Span(100, 7, 9), Span(101, 0, 2))), find("日本", row("0123456日"), row("本")))
+    }
+
+    @Test fun `rows that are not full, or go on with a space or nothing, are not joined`() {
+        assertTrue(find("error", row("0123456er"), row("ror")).isEmpty())
+        assertTrue(find("er ror", row("0123456er"), row("ror")).isEmpty())
+        assertTrue(find("er ror", row("01234567er"), row(" ror")).isEmpty())
+        assertTrue(find("error", row("01234567er"), row(""), row("ror")).isEmpty())
+        assertTrue(find("x本", row("0123456x"), row("本")).isEmpty())   // two columns free: it would have fitted
     }
 
     @Test fun `wide characters do not shift the marks`() {
