@@ -261,7 +261,8 @@ fun NewSessionContent(ui: NewSessionUi, cb: NewSessionCallbacks) {
         val canContinue = enabled && ResumeNow.canContinue(program, ui.past)
         Row(Modifier.padding(horizontal = 20.dp).padding(top = 4.dp, bottom = 16.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val canPick = enabled && ResumeCommands.canList(program) && ui.past?.isEmpty() != true
-            ContinueButton(canContinue, canPick, Modifier.width(152.dp), cb.onContinue) { showPast = true }
+            // A space that does not exist yet has no earlier conversation to continue.
+            if (!ui.creating) ContinueButton(canContinue, canPick, Modifier.width(152.dp), cb.onContinue) { showPast = true }
             ActionButton(if (ui.creating) (if (ui.busy) "Creating…" else "Create") else if (ui.busy) "Starting…" else startLabel(form, custom, home), enabled, true, Modifier.weight(1f), cb.onStart)
         }
     }

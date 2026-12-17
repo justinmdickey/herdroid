@@ -40,8 +40,8 @@ data class SpaceGroup(
 ) {
     val ref: SpaceRef? get() = id?.let { SpaceRef(machineId, it) }
 
-    /** The folder to ask git about: where the space's first live agent runs, else the space's own folder. */
-    val dir: String get() = rows.firstOrNull { it.agent.cwd.isNotBlank() }?.agent?.cwd ?: folder
+    /** The folder to ask git about: the space's own folder, else where its first agent runs (a space only a label knows has no folder). */
+    val dir: String get() = folder.ifBlank { rows.firstOrNull { it.agent.cwd.isNotBlank() }?.agent?.cwd.orEmpty() }
 }
 
 /** Spaces as the app shows them: placing agents (document first, then the `herdr.space` label) and grouping rows for the tab. */

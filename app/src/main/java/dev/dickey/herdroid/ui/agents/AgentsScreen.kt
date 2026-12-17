@@ -356,7 +356,7 @@ fun AgentCard(row: AgentRow, nowMs: Long, onLongClick: (() -> Unit)? = null, dep
                         androidx.compose.ui.text.buildAnnotatedString {
                             withStyle(androidx.compose.ui.text.SpanStyle(color = color, fontWeight = FontWeight.Medium)) { append(Format.stateLabel(a)) }
                             // The space it lives in, else the machine: one place name, not both.
-                            val where = row.space?.name ?: if (showMachine) row.machineName else null
+                            val where = if (showMachine) row.space?.name ?: row.machineName else null
                             if (where != null) withStyle(androidx.compose.ui.text.SpanStyle(color = TextSecondary)) { append(" · " + where) }
                         },
                         fontSize = 13.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
