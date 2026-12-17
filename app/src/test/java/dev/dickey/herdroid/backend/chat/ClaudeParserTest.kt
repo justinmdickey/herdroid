@@ -72,6 +72,47 @@ class ClaudeParserTest {
         assertEquals("/review main", (p.parse(l, 0).events.single() as ChatEvent.Say).text)
     }
 
+    /** A finished background command, with the fields and the text layout Claude Code writes (ids and paths made up). */
+    private fun taskText(status: String = "completed", summary: String = "Background command \\\"Run the tests\\\" completed (exit code 0)") =
+        "<task-notification>\\n<task-id>b1a2c3d4e</task-id>\\n<tool-use-id>toolu_01AAAAAAAAAAAAAAAAAAAAAA</tool-use-id>\\n<output-file>/tmp/tasks/b1a2c3d4e.output</output-file>\\n<status>$status</status>\\n<summary>$summary</summary>\\n</task-notification>"
+
+    private fun taskLine(text: String = taskText(), origin: String = ""","origin":{"kind":"task-notification","producer":"session-task","runId":"0abc12345-d27f96ec"},"promptSource":"system","turnOrigin":"task_notification"""") =
+        """{"parentUuid":"p1","isSidechain":false,"promptId":"q1","type":"user","message":{"role":"user","content":"$text"},"uuid":"n1","timestamp":"2026-01-01T10:00:00.000Z"$origin,"permissionMode":"auto","userType":"external","entrypoint":"cli","cwd":"/home/user/app","sessionId":"s1","version":"2.1.0","gitBranch":"main"}"""
+
+    private fun note(line: String) = (p.parse(line, 0).events.single() as ChatEvent.Note).text
+
+    @Test fun `a background task notice is an event, never the user's message`() {
+        val e = p.parse(taskLine(), 0).events.single()
+        assertEquals(ChatEvent.Note("n1", "Background task finished", java.time.Instant.parse("2026-01-01T10:00:00Z").toEpochMilli()), e)
+        assertEquals("Background task finished", note(taskLine(origin = "")))   // older files have no origin
+        assertEquals("Background task failed", note(taskLine(taskText("failed"))))
+        assertEquals("Background task stopped", note(taskLine(taskText("stopped"))))
+        assertEquals("Background agent finished", note(taskLine(taskText(summary = "Agent \\\"Review\\\" finished"))))
+        assertEquals("Background agent waiting", note(taskLine(taskText(summary = "Agent \\\"Review\\\" is waiting on its own background work"))))
+        assertEquals("Background task update", note(taskLine("<task-notification>\\n<summary>Monitor event: x</summary>\\n</task-notification>")))
+    }
+
+    @Test fun `a task that ends while the agent works is an event too, other attachments stay hidden`() {
+        val l = """{"type":"attachment","uuid":"a1","timestamp":"2026-01-01T10:00:00.000Z","attachment":{"type":"queued_command","prompt":"${taskText()}","commandMode":"task-notification","origin":{"kind":"task-notification","producer":"session-task"}},"sessionId":"s1"}"""
+        assertEquals("Background task finished", note(l))
+        assertEquals(LineKind.Noise, p.parse("""{"type":"attachment","uuid":"a2","attachment":{"type":"date"}}""", 0).kind)
+    }
+
+    @Test fun `other automatic text is never the user's message`() {
+        fun user(text: String, extra: String) = """{"type":"user","uuid":"x1","message":{"role":"user","content":"$text"}$extra}"""
+        assertEquals("Message from another agent", note(user("<agent-message from=\\\"a\\\">hi</agent-message>", "")))
+        assertEquals("Something new", note(user("<new-tag>\\nSomething new\\n</new-tag>", ""","origin":{"kind":"from-the-future"}""")))
+        assertEquals(LineKind.Noise, p.parse(user("This session is being continued", ""","isCompactSummary":true"""), 0).kind)
+    }
+
+    @Test fun `reminders around typed text are cut and the typed text stays`() {
+        fun said(text: String) = (p.parse("""{"type":"user","uuid":"x1","origin":{"kind":"human"},"message":{"role":"user","content":"$text"}}""", 0).events.singleOrNull() as ChatEvent.Say?)?.text
+        assertEquals("fix it", said("<system-reminder>\\nnote\\n</system-reminder>\\nfix it"))
+        assertEquals("fix it", said("fix it\\n<system-reminder>a</system-reminder>\\n<system-reminder>b</system-reminder>"))
+        assertNull(said("<system-reminder>only this</system-reminder>"))
+        assertEquals("<task-notification> shows as my message", said("<task-notification> shows as my message"))   // the user typed it
+    }
+
     @Test fun `sniff needs the structural markers`() {
         assertTrue(p.sniff(Fixtures.text("claude/v1-basic.jsonl").lines()))
         assertFalse(p.sniff(Fixtures.text("codex/v1-basic.jsonl").lines().take(0)))

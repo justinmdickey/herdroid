@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Chat: text Claude Code puts in a conversation by itself no longer shows as a message from you. A background task that ends is one small grey line ("Background task finished", "failed" or "stopped"), also when it ends while the agent is busy; other automatic text is a grey line too. Reminders attached to something you typed are cut and your own text stays. The summary written when a conversation is compacted is hidden ("Conversation compacted" already says it).
+
 ## 0.26.1
 
 - Fixed: New session said "No agents found here" on a machine whose `sh` is bash (Arch, Fedora, Nix) once a native agent binary such as claude or codex was installed. The probe's `head -n 1` on a binary made bash print a null-byte warning on stderr, and the SSH reader throws away the whole answer when stderr has text. The probe now silences stderr from its first command and strips NUL bytes before reading the first line.

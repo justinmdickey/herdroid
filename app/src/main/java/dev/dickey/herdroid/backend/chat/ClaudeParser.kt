@@ -19,7 +19,7 @@ object ClaudeParserV1 : TranscriptParser {
     override val basis = Basis.Captured
 
     private val NOISE = setOf(
-        "summary", "queue-operation", "file-history-snapshot", "last-prompt", "attachment", "progress", "cost-state", "ai-title", "custom-title",
+        "summary", "queue-operation", "file-history-snapshot", "last-prompt", "progress", "cost-state", "ai-title", "custom-title",
         "mode", "permission-mode", "pr-link", "agent-name", "tag", "saved_hook_context",
     )
 
@@ -38,17 +38,20 @@ object ClaudeParserV1 : TranscriptParser {
             "user" -> user(o, id, ms)
             "assistant" -> assistant(o, id, ms)
             "system" -> if (o.str("subtype") == "compact_boundary") LineResult.chat(ChatEvent.Note(id, "Conversation compacted", ms)) else LineResult.noise(type)
+            "attachment" -> queuedNote(o, id, ms)
             in NOISE -> LineResult.noise(type)
             else -> LineResult.unknown(type)
         }
     }
 
     private fun user(o: JsonObject, id: String, ms: Long?): LineResult {
-        if (o.bool("isMeta") == true) return LineResult.noise("user")
+        // A compact summary is written as a user line; the compact_boundary line already shows as a note.
+        if (o.bool("isMeta") == true || o.bool("isCompactSummary") == true) return LineResult.noise("user")
         val content = o.o("message")?.get("content")
         val events = ArrayList<ChatEvent>()
+        val origin = o.o("origin")?.str("kind")   // who wrote it: "human", "task-notification", ...; absent in older files
         when (content) {
-            is JsonPrimitive -> if (content.isString) userText(content.content, id, ms, emptyList(), events)
+            is JsonPrimitive -> if (content.isString) userText(content.content, id, ms, emptyList(), events, origin = origin)
             is kotlinx.serialization.json.JsonArray -> {
                 val text = StringBuilder(); val attach = ArrayList<String>(); val imgs = ArrayList<ImageRef>()
                 content.forEachIndexed { i, b ->
@@ -63,7 +66,7 @@ object ClaudeParserV1 : TranscriptParser {
                 }
                 if (text.isNotEmpty() || attach.isNotEmpty()) {
                     val before = ArrayList<ChatEvent>()
-                    userText(text.toString(), id, ms, attach, before, imgs)
+                    userText(text.toString(), id, ms, attach, before, imgs, origin)
                     events.addAll(0, before)
                 }
             }
@@ -76,10 +79,12 @@ object ClaudeParserV1 : TranscriptParser {
     private val COMMAND_ARGS = Regex("<command-args>\\s*(.*?)\\s*</command-args>", RegexOption.DOT_MATCHES_ALL)
     private val STDOUT = Regex("<local-command-stdout>\\s*(.*?)\\s*</local-command-stdout>", RegexOption.DOT_MATCHES_ALL)
 
-    private fun userText(raw: String, id: String, ms: Long?, attach: List<String>, out: MutableList<ChatEvent>, images: List<ImageRef> = emptyList()) {
-        val t = raw.trim()
+    private fun userText(raw: String, id: String, ms: Long?, attach: List<String>, out: MutableList<ChatEvent>, images: List<ImageRef> = emptyList(), origin: String? = null) {
+        val t = stripReminders(raw)
         if (t.isEmpty() && attach.isEmpty()) return
         when {
+            origin != null && origin != "human" -> out += ChatEvent.Note(id, autoNote(t, origin), ms)
+            origin == null && (t.startsWith(TASK_TAG) || t.startsWith(AGENT_TAG)) -> out += ChatEvent.Note(id, autoNote(t, null), ms)
             t.startsWith("[Request interrupted by user") -> out += ChatEvent.Note(id, "Interrupted", ms)
             t.startsWith("<command-name>") || t.startsWith("<command-message>") -> {
                 val name = COMMAND.find(t)?.groupValues?.get(1).orEmpty()
@@ -87,9 +92,62 @@ object ClaudeParserV1 : TranscriptParser {
                 if (name.isNotEmpty()) out += ChatEvent.Say(id, Speaker.User, (name + " " + args).trim(), ms)
             }
             t.startsWith("<local-command-stdout>") -> STDOUT.find(t)?.groupValues?.get(1)?.takeIf { it.isNotBlank() }?.let { out += ChatEvent.Note(id, it.lineSequence().first().take(200), ms) }
-            t.startsWith("<local-command-caveat>") || t.startsWith("<system-reminder>") -> {}
+            t.startsWith("<local-command-caveat>") -> {}
             else -> out += ChatEvent.Say(id, Speaker.User, t, ms, attachments = attach, images = images)
         }
+    }
+
+    private const val TASK_TAG = "<task-notification>"
+    private const val AGENT_TAG = "<agent-message"
+    private const val REMINDER = "<system-reminder>"
+    private const val REMINDER_END = "</system-reminder>"
+    private val SUMMARY = Regex("<summary>\\s*(.*?)\\s*</summary>", RegexOption.DOT_MATCHES_ALL)
+    private val STATUS = Regex("<status>\\s*(.*?)\\s*</status>")
+    private val TAG = Regex("<[^>]*>")
+
+    /** Drops the reminders Claude Code puts before or after what the user typed, and keeps the typed text. */
+    private fun stripReminders(raw: String): String {
+        var t = raw.trim()
+        while (t.startsWith(REMINDER)) {
+            val end = t.indexOf(REMINDER_END)
+            if (end < 0) return ""
+            t = t.substring(end + REMINDER_END.length).trim()
+        }
+        while (t.endsWith(REMINDER_END)) {
+            val start = t.lastIndexOf(REMINDER)
+            if (start < 0) break
+            t = t.substring(0, start).trim()
+        }
+        return t
+    }
+
+    /** One short line for text Claude Code put in the conversation itself. */
+    private fun autoNote(t: String, origin: String?): String = when {
+        origin == "task-notification" || t.startsWith(TASK_TAG) -> taskNote(t)
+        origin == "peer" || t.startsWith(AGENT_TAG) -> "Message from another agent"
+        origin == "auto-continuation" -> "Continued automatically"
+        else -> t.replace(TAG, "").lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() }?.let { if (it.length > 60) it.take(60).trimEnd() + "…" else it } ?: "Automatic note"
+    }
+
+    private fun taskNote(t: String): String {
+        val summary = SUMMARY.find(t)?.groupValues?.get(1).orEmpty()
+        val who = if (summary.startsWith("Agent ")) "Background agent" else "Background task"
+        return who + when {
+            summary.endsWith("is waiting on its own background work") -> " waiting"
+            else -> when (STATUS.find(t)?.groupValues?.get(1)) {
+                "completed" -> " finished"
+                "failed" -> " failed"
+                "stopped", "killed" -> " stopped"
+                else -> " update"
+            }
+        }
+    }
+
+    /** A background task that ended while the agent was busy is an attachment line, not a user line. Every other attachment is bookkeeping. */
+    private fun queuedNote(o: JsonObject, id: String, ms: Long?): LineResult {
+        val a = o.o("attachment")
+        if (a?.str("type") != "queued_command" || a.str("commandMode") != "task-notification") return LineResult.noise("attachment")
+        return LineResult.chat(ChatEvent.Note(id, taskNote(a.str("prompt").orEmpty()), ms))
     }
 
     private fun resultText(b: JsonObject): String {

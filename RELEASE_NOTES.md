@@ -1,5 +1,9 @@
 # Release notes
 
+## Unreleased
+
+- Chat shows Claude's automatic notes as a small grey line, not as your messages.
+
 ## 0.26.1
 
 - Agents show up again in New session.
