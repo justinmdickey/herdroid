@@ -123,7 +123,8 @@ class DemoBackend(private val machineId: String, private val nowMs: () -> Long =
 
     override suspend fun sendKeys(id: String, keys: List<String>) {
         val a = find(id) ?: return
-        if (a.state == AgentState.Blocked && keys.lastOrNull() in setOf("1", "2", "3", "enter", "esc")) {
+        // Any key the waiting agent is sent answers it, whatever the saved quick keys spell: the demo does not parse the answer.
+        if (a.state == AgentState.Blocked && keys.isNotEmpty()) {
             set(id) { it.copy(state = AgentState.Working, kind = null, message = "", sinceMs = nowMs()) }
             screens[id] = "● Continuing\n\n  Thinking...\n"
         }

@@ -1,5 +1,6 @@
 package dev.dickey.herdroid.demo
 
+import dev.dickey.herdroid.backend.AgentState
 import dev.dickey.herdroid.backend.chat.ChatStatus
 import dev.dickey.herdroid.backend.chat.TranscriptSource
 import dev.dickey.herdroid.backend.chat.UserMsg
@@ -21,5 +22,20 @@ class DemoTranscriptTest {
         now += DemoTranscript.DELAY_MS
         assertEquals("Keep it \"short\",\nplease", docs.last())
         assertEquals("the other agents' chats stay as they were", before, tests.last())
+    }
+
+    @Test fun `any key answers a waiting agent, whatever a quick key spells it`() = runTest {
+        val b = DemoBackend("demo-a") { 1_800_000_000_000L }
+        val blocked = b.agents.value.filter { it.state == AgentState.Blocked }.map { it.id }
+        assertEquals(listOf("t1", "t6"), blocked)
+        // "shift+tab" and "y" are quick keys a real machine would get; the demo must not stay stuck on the question.
+        b.sendKeys("t1", listOf("shift+tab"))
+        b.sendKeys("t6", listOf("y"))
+        assertEquals(2, blocked.count { id -> b.agents.value.first { it.id == id }.state == AgentState.Working })
+        assertEquals("● Continuing\n\n  Thinking...\n", b.readScreen("t1").text)
+        // An empty list of keys is no key at all.
+        val idle = DemoBackend("demo-b") { 1_800_000_000_000L }
+        idle.sendKeys("t1", emptyList())
+        assertEquals(AgentState.Blocked, idle.agents.value.first { it.id == "t1" }.state)
     }
 }
