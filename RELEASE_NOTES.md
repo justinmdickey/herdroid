@@ -1,5 +1,10 @@
 # Release notes
 
+## 0.35.0
+
+- Pick the live terminal's colors in Settings: Gruvbox Dark, Catppuccin Mocha, Nord or Solarized Light.
+- Each choice shows a preview before you use it.
+
 ## 0.34.0
 
 - Keep a terminal after a restart, from its menu.

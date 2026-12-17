@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.35.0
+
+- Terminal colors: Settings lets you choose the live terminal's colors, with a preview: the app's own (the default, unchanged), Gruvbox Dark, Catppuccin Mocha, Nord or Solarized Light, each with its published values. Programs that pick exact colors themselves keep them.
+- Known limits: on Solarized Light, text a program prints in plain white is hard to see, as in other terminals with that palette. The colored text on an agent's own screen keeps the app's colors. Line height and font weight cannot be set: the terminal library has no way to. Not tried on a real phone.
+
 ## 0.34.0
 
 - Keep after restart: a new entry in the menu of an agent and of the live terminal, with a check mark when it is on. A kept terminal comes back as a shell after a crash or a restart of the machine. herdr-core only.
