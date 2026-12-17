@@ -32,13 +32,13 @@ import dev.dickey.herdroid.ui.theme.TextSecondary
  * so nothing is chosen blind. Saving happens on every tap, Done only closes.
  */
 @Composable
-fun TerminalLookPicker(current: TerminalLook, onPick: (TerminalLook) -> Unit, onDismiss: () -> Unit) {
+fun TerminalLookPicker(current: TerminalLook, sizeSp: Int, onPick: (TerminalLook) -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss, containerColor = Raised, shape = RoundedCornerShape(12.dp),
         title = { Text("Terminal colours", fontSize = 18.sp, fontWeight = FontWeight.Bold) },
         text = {
             Column {
-                TerminalSample(current, Modifier.fillMaxWidth())
+                TerminalSample(current, Modifier.fillMaxWidth(), sizeSp)
                 Spacer(Modifier.padding(bottom = 4.dp))
                 TerminalLook.entries.forEach { look ->
                     Row(

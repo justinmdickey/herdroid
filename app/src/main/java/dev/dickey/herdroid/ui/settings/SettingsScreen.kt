@@ -46,6 +46,8 @@ data class SettingsUi(
     val alertMachines: List<MachineAlerts> = emptyList(),
     /** How the live terminal is coloured. */
     val terminalLook: dev.dickey.herdroid.ui.theme.TerminalLook = dev.dickey.herdroid.ui.theme.TerminalLook.APP,
+    /** The live terminal's text size, so the preview shows what the person will see. */
+    val terminalSizeSp: Int = dev.dickey.herdroid.data.TERM_FONT_DEFAULT,
 )
 
 /** One machine's alert switch. */
@@ -99,6 +101,7 @@ fun SettingsRoute(onShowKey: () -> Unit, onDiagnostics: () -> Unit = {}, onSubPa
     val images by c.settings.terminalImages.collectAsState(initial = true)
     val chat by c.settings.chatView.collectAsState(initial = true)
     val look by c.settings.terminalLook.collectAsState(initial = dev.dickey.herdroid.ui.theme.TerminalLook.APP)
+    val fontSp by c.settings.terminalFontSp.collectAsState(initial = dev.dickey.herdroid.data.TERM_FONT_DEFAULT)
     val askNotifications = rememberNotificationAsker(context)
     val sendTest = rememberNotificationAsker(context) { may -> if (may) c.notifier.test() else android.widget.Toast.makeText(context, "Notifications are off for Herdroid", android.widget.Toast.LENGTH_SHORT).show() }
     val machines by c.connections.machines.collectAsState()
@@ -110,7 +113,7 @@ fun SettingsRoute(onShowKey: () -> Unit, onDiagnostics: () -> Unit = {}, onSubPa
         Page.Fonts -> dev.dickey.herdroid.ui.terminal.font.TerminalFontScreen { page = Page.Root }
         Page.QuickKeys -> QuickKeysRoute { page = Page.Root }
         Page.Root -> SettingsContent(
-            SettingsUi(showAll, alerts, alertsDone, alertsDetails, viewOnly, ThemeState.mode, BuildConfig.VERSION_NAME, update, images, chatView = chat, alertMachines = machines.filter { !it.demo }.map { MachineAlerts(it.id, it.name, it.id !in off) }, terminalLook = look),
+            SettingsUi(showAll, alerts, alertsDone, alertsDetails, viewOnly, ThemeState.mode, BuildConfig.VERSION_NAME, update, images, chatView = chat, alertMachines = machines.filter { !it.demo }.map { MachineAlerts(it.id, it.name, it.id !in off) }, terminalLook = look, terminalSizeSp = fontSp),
             SettingsCallbacks(
                 onShowAll = { v -> scope.launch { c.settings.setShowAll(v) } },
                 onAlerts = { v -> scope.launch { c.settings.setAlerts(v) }; if (v) askNotifications() },
@@ -186,7 +189,7 @@ fun SettingsContent(ui: SettingsUi, cb: SettingsCallbacks) {
         }
     }
     if (pickingOpen) PickerDialog("Open terminals as", listOf(false, true), ui.terminalViewOnly, { if (it) "View only" else "Take control" }, cb.onTerminalViewOnly, { pickingOpen = false })
-    if (pickingLook) TerminalLookPicker(ui.terminalLook, cb.onTerminalLook, { pickingLook = false })
+    if (pickingLook) TerminalLookPicker(ui.terminalLook, ui.terminalSizeSp, cb.onTerminalLook, { pickingLook = false })
     if (pickingTheme) PickerDialog("Theme", ThemeMode.entries, ui.theme, { it.label }, cb.onTheme, { pickingTheme = false })
 }
 
