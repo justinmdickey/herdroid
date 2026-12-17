@@ -101,6 +101,16 @@ class ChatReplyBoxTest {
         assertEquals(1, opened)
     }
 
+    @Test fun `after a picked command or an attachment you go on typing at the end`() {
+        var draft by mutableStateOf("")
+        rule.setContent { HerdroidTheme { AgentContent(ui(AgentState.Idle, draft), AgentCallbacks(reply = ComposerCallbacks(onDraft = { draft = it }))) } }
+        val field = rule.onNodeWithContentDescription("Message agent")
+        field.performTextInput("/co"); rule.waitForIdle()
+        draft = "/compact "; rule.waitForIdle()
+        field.performTextInput("now"); rule.waitForIdle()
+        assertEquals("/compact now", draft)
+    }
+
     @Test fun `slash commands are offered in the chat and a pick sends nothing`() {
         val picked = mutableListOf<String>(); var sends = 0
         show(ui(AgentState.Idle, draft = "/re").copy(slash = listOf(SlashCommand("review", "Review the changes", SlashSource.entries.first()))), AgentCallbacks(reply = ComposerCallbacks(onPickSlash = { picked += it.name }, onSend = { sends++ })))

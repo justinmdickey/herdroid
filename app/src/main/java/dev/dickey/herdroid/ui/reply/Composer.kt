@@ -47,6 +47,8 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -157,6 +159,9 @@ fun Composer(ui: ComposerUi, cb: ComposerCallbacks, keys: (@Composable () -> Uni
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Raised).border(1.dp, Track, RoundedCornerShape(22.dp))) {
             if (ui.typeInTerminal) TypingBar(cb.onToggleTyping) else {
             var lines by remember { mutableStateOf(1) }
+            // A change from outside (a picked command, dictated words, an attachment's path) puts the cursor after it; typing keeps its own.
+            var field by remember { mutableStateOf(TextFieldValue(ui.draft, TextRange(ui.draft.length))) }
+            if (field.text != ui.draft) field = TextFieldValue(ui.draft, TextRange(ui.draft.length))
             Box {
             Row(Modifier.fillMaxWidth().padding(start = if (cb.attachSlot != null) 4.dp else 16.dp, end = 6.dp, top = 6.dp), verticalAlignment = Alignment.Bottom) {
                 cb.attachSlot?.invoke()
@@ -165,7 +170,7 @@ fun Composer(ui: ComposerUi, cb: ComposerCallbacks, keys: (@Composable () -> Uni
                 Box(Modifier.weight(1f).heightIn(min = fieldMin).padding(vertical = 9.dp).padding(start = if (cb.attachSlot != null) 4.dp else 0.dp), contentAlignment = Alignment.CenterStart) {
                     if (ui.draft.isEmpty()) Text("Message agent", color = TextMuted, fontSize = 15.sp)
                     BasicTextField(
-                        value = ui.draft, onValueChange = cb.onDraft, enabled = ui.connected || ui.typeOffline,
+                        value = field, onValueChange = { field = it; if (it.text != ui.draft) cb.onDraft(it.text) }, enabled = ui.connected || ui.typeOffline,
                         maxLines = 6, onTextLayout = { lines = it.lineCount },
                         textStyle = TextStyle(color = TextPrimary, fontSize = 15.sp, lineHeight = 21.sp), cursorBrush = SolidColor(AccentText),
                         modifier = Modifier.fillMaxWidth().focusRequester(focus).onFocusChanged { cb.onFocusChange(it.isFocused) }.semantics { contentDescription = "Message agent" },
