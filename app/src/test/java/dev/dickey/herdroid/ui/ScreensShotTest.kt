@@ -38,6 +38,7 @@ import dev.dickey.herdroid.backend.BlockedKind
 import dev.dickey.herdroid.conn.LinkState
 import dev.dickey.herdroid.conn.MachineStatus
 import dev.dickey.herdroid.data.Machine
+import dev.dickey.herdroid.data.QuickKeys
 import dev.dickey.herdroid.demo.DemoBackend
 import dev.dickey.herdroid.ui.Shots.shot
 import dev.dickey.herdroid.ui.agent.AgentCallbacks
@@ -45,7 +46,12 @@ import dev.dickey.herdroid.ui.agent.AgentContent
 import dev.dickey.herdroid.ui.agent.AgentUi
 import dev.dickey.herdroid.ui.agents.AgentsContent
 import dev.dickey.herdroid.ui.machines.MachinesContent
+import dev.dickey.herdroid.ui.settings.AddKeyDialog
 import dev.dickey.herdroid.ui.settings.KeyContent
+import dev.dickey.herdroid.ui.settings.QuickKeyList
+import dev.dickey.herdroid.ui.settings.QuickKeysCallbacks
+import dev.dickey.herdroid.ui.settings.QuickKeysContent
+import dev.dickey.herdroid.ui.settings.QuickKeysUi
 import dev.dickey.herdroid.ui.settings.SettingsCallbacks
 import dev.dickey.herdroid.ui.settings.SettingsContent
 import dev.dickey.herdroid.ui.settings.SettingsUi
@@ -563,14 +569,12 @@ class ScreensShotTest {
     }
 
     @Test fun quickKeys() = with(rule) {
-        val ui = dev.dickey.herdroid.ui.settings.QuickKeysUi(
-            dev.dickey.herdroid.data.QuickKeys.DEFAULT_SCREEN, dev.dickey.herdroid.data.QuickKeys.DEFAULT_TERMINAL,
-        )
-        shot("quick-keys") { dev.dickey.herdroid.ui.settings.QuickKeysContent(ui, dev.dickey.herdroid.ui.settings.QuickKeysCallbacks()) }
+        val ui = QuickKeysUi(QuickKeys.DEFAULT_SCREEN, QuickKeys.DEFAULT_TERMINAL)
+        shot("quick-keys") { QuickKeysContent(ui, QuickKeysCallbacks()) }
     }
 
     @Test fun quickKeysAdd() = with(rule) {
-        shot("quick-keys-add") { dev.dickey.herdroid.ui.settings.AddKeyDialog(dev.dickey.herdroid.ui.settings.QuickKeyList.Terminal, {}, {}) }
+        shot("quick-keys-add") { AddKeyDialog(QuickKeyList.Terminal, {}, {}) }
     }
 
     @Test fun key() = with(rule) {

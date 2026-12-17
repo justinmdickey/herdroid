@@ -8,6 +8,8 @@ import dev.dickey.herdroid.backend.RpcFailure
 import dev.dickey.herdroid.backend.SendResult
 import dev.dickey.herdroid.backend.StartSpec
 import dev.dickey.herdroid.backend.StartWhat
+import dev.dickey.herdroid.data.QuickKey
+import dev.dickey.herdroid.data.QuickKeys
 import dev.dickey.herdroid.backend.Unsupported
 import dev.dickey.herdroid.testing.FakePane
 import dev.dickey.herdroid.testing.FakeTuiServer
@@ -142,7 +144,7 @@ class TuiBackendTest {
         val r = Rig(this)
         r.pane(FakePane("w1:p1", "working"))
         r.settle()
-        r.backend.sendKeys("w1:p1", listOf(dev.dickey.herdroid.data.QuickKeys.wire(dev.dickey.herdroid.data.QuickKey.Key("tab", dev.dickey.herdroid.data.QuickKeys.MOD_SHIFT))!!))
+        r.backend.sendKeys("w1:p1", listOf(QuickKeys.wire(QuickKey.Key("tab", QuickKeys.MOD_SHIFT))!!))
         assertEquals(listOf(listOf("shift+tab")), sentKeys(r))
     }
 

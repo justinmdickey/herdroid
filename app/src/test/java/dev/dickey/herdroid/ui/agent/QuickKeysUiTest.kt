@@ -16,6 +16,15 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import dev.dickey.herdroid.data.QuickKey
 import dev.dickey.herdroid.data.QuickKeys
+import dev.dickey.herdroid.ui.settings.AddKeyDialog
+import dev.dickey.herdroid.ui.settings.QuickKeyList
+import dev.dickey.herdroid.ui.settings.QuickKeysCallbacks
+import dev.dickey.herdroid.ui.settings.QuickKeysContent
+import dev.dickey.herdroid.ui.settings.QuickKeysUi
+import dev.dickey.herdroid.ui.terminal.TerminalCallbacks
+import dev.dickey.herdroid.ui.terminal.TerminalContent
+import dev.dickey.herdroid.ui.terminal.TerminalUi
+import dev.dickey.herdroid.ui.terminal.TermState
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -52,9 +61,9 @@ class QuickKeysUiTest {
         val taps = ArrayList<QuickKey>()
         val list = listOf(QuickKey.Key("tab", QuickKeys.MOD_SHIFT), QuickKey.Text("lgtm"), QuickKey.StickyCtrl)
         rule.setContent {
-            dev.dickey.herdroid.ui.terminal.TerminalContent(
-                dev.dickey.herdroid.ui.terminal.TerminalUi("build", "box", dev.dickey.herdroid.ui.terminal.TermState.Live, keys = list),
-                dev.dickey.herdroid.ui.terminal.TerminalCallbacks(onKey = { taps += it }),
+            TerminalContent(
+                TerminalUi("build", "box", TermState.Live, keys = list),
+                TerminalCallbacks(onKey = { taps += it }),
             ) {}
         }
         rule.onNodeWithText("Shift+Tab").performClick()
@@ -66,48 +75,48 @@ class QuickKeysUiTest {
     @Test fun `the terminal's default row is the one it had`() {
         val labels = listOf("Esc", "Tab", "Ctrl", "\u2190", "\u2193", "\u2191", "\u2192", "Paste", "1", "2", "3", "Enter")
         rule.setContent {
-            dev.dickey.herdroid.ui.terminal.TerminalContent(
-                dev.dickey.herdroid.ui.terminal.TerminalUi("build", "box", dev.dickey.herdroid.ui.terminal.TermState.Live),
-                dev.dickey.herdroid.ui.terminal.TerminalCallbacks(),
+            TerminalContent(
+                TerminalUi("build", "box", TermState.Live),
+                TerminalCallbacks(),
             ) {}
         }
         labels.forEach { rule.onNodeWithText(it).assertExists() }
     }
 
     @Test fun `the settings screen moves, removes, adds and resets`() {
-        val moved = ArrayList<Triple<dev.dickey.herdroid.ui.settings.QuickKeyList, QuickKey, Int>>()
-        val removed = ArrayList<Pair<dev.dickey.herdroid.ui.settings.QuickKeyList, QuickKey>>()
-        val added = ArrayList<Pair<dev.dickey.herdroid.ui.settings.QuickKeyList, QuickKey>>()
-        val reset = ArrayList<dev.dickey.herdroid.ui.settings.QuickKeyList>()
-        val cb = dev.dickey.herdroid.ui.settings.QuickKeysCallbacks(
+        val moved = ArrayList<Triple<QuickKeyList, QuickKey, Int>>()
+        val removed = ArrayList<Pair<QuickKeyList, QuickKey>>()
+        val added = ArrayList<Pair<QuickKeyList, QuickKey>>()
+        val reset = ArrayList<QuickKeyList>()
+        val cb = QuickKeysCallbacks(
             onMove = { w, e, t -> moved += Triple(w, e, t) }, onRemove = { w, e -> removed += w to e },
             onAdd = { w, k -> added += w to k }, onReset = { w -> reset += w },
         )
-        val ui = dev.dickey.herdroid.ui.settings.QuickKeysUi(
+        val ui = QuickKeysUi(
             listOf(QuickKey.Key("esc"), QuickKey.Key("tab")),
-            dev.dickey.herdroid.data.QuickKeys.DEFAULT_TERMINAL,
+            QuickKeys.DEFAULT_TERMINAL,
         )
-        rule.setContent { dev.dickey.herdroid.ui.settings.QuickKeysContent(ui, cb) }
+        rule.setContent { QuickKeysContent(ui, cb) }
         rule.onAllNodesWithContentDescription("Move Esc down")[0].performClick()   // the first "esc" moves down, by name
         rule.onAllNodesWithContentDescription("Remove Tab")[0].performClick()
-        assertEquals(listOf(Triple(dev.dickey.herdroid.ui.settings.QuickKeyList.Screen, QuickKey.Key("esc"), 1)), moved)
-        assertEquals(listOf(dev.dickey.herdroid.ui.settings.QuickKeyList.Screen to QuickKey.Key("tab")), removed)
+        assertEquals(listOf(Triple(QuickKeyList.Screen, QuickKey.Key("esc"), 1)), moved)
+        assertEquals(listOf(QuickKeyList.Screen to QuickKey.Key("tab")), removed)
         // Add: the dialog offers the named keys, letters and digits, and the terminal's specials.
         rule.onAllNodesWithText("Add key")[0].performClick()
         rule.onNodeWithText("Home").performClick()
-        assertEquals(listOf(dev.dickey.herdroid.ui.settings.QuickKeyList.Screen to QuickKey.Key("home")), added)
+        assertEquals(listOf(QuickKeyList.Screen to QuickKey.Key("home")), added)
         // The live terminal's "Add key" row is below the fold: a semantics click needs no coordinates.
         rule.onAllNodesWithText("Add key")[1].performSemanticsAction(SemanticsActions.OnClick)
         rule.onNodeWithText("Ctrl, then a key").performSemanticsAction(SemanticsActions.OnClick)
-        assertEquals(listOf(dev.dickey.herdroid.ui.settings.QuickKeyList.Screen to QuickKey.Key("home"), dev.dickey.herdroid.ui.settings.QuickKeyList.Terminal to QuickKey.StickyCtrl), added)
+        assertEquals(listOf(QuickKeyList.Screen to QuickKey.Key("home"), QuickKeyList.Terminal to QuickKey.StickyCtrl), added)
         // Reset is offered while the list differs from the default; only the Screen list differs here.
         rule.onAllNodesWithText("Reset")[0].performClick()
-        assertEquals(listOf(dev.dickey.herdroid.ui.settings.QuickKeyList.Screen), reset)
+        assertEquals(listOf(QuickKeyList.Screen), reset)
     }
 
     @Test fun `a snippet is added from the text field and nothing invalid gets in`() {
         val added = ArrayList<QuickKey>()
-        rule.setContent { dev.dickey.herdroid.ui.settings.AddKeyDialog(dev.dickey.herdroid.ui.settings.QuickKeyList.Screen, { added += it }, {}) }
+        rule.setContent { AddKeyDialog(QuickKeyList.Screen, { added += it }, {}) }
         rule.onNodeWithText("Text snippet\u2026").performSemanticsAction(SemanticsActions.OnClick)
         rule.onNode(hasSetTextAction()).performTextInput("two words")
         rule.onNodeWithContentDescription("Add the snippet").performClick()
@@ -116,7 +125,7 @@ class QuickKeysUiTest {
 
     @Test fun `an empty snippet leaves Add disabled and nothing is added`() {
         var added = 0
-        rule.setContent { dev.dickey.herdroid.ui.settings.AddKeyDialog(dev.dickey.herdroid.ui.settings.QuickKeyList.Screen, { added++ }, {}) }
+        rule.setContent { AddKeyDialog(QuickKeyList.Screen, { added++ }, {}) }
         rule.onNodeWithText("Text snippet\u2026").performSemanticsAction(SemanticsActions.OnClick)
         rule.onNodeWithContentDescription("Add the snippet").assertIsNotEnabled()
         rule.onNodeWithContentDescription("Add the snippet").performClick()
@@ -125,7 +134,7 @@ class QuickKeysUiTest {
 
     @Test fun `the snippet page goes back to the keys and cancels`() {
         var added = 0; var dismissed = 0
-        rule.setContent { dev.dickey.herdroid.ui.settings.AddKeyDialog(dev.dickey.herdroid.ui.settings.QuickKeyList.Terminal, { added++ }, { dismissed++ }) }
+        rule.setContent { AddKeyDialog(QuickKeyList.Terminal, { added++ }, { dismissed++ }) }
         rule.onNodeWithText("Text snippet\u2026").performSemanticsAction(SemanticsActions.OnClick)
         rule.onNode(hasSetTextAction()).performTextInput("hi")
         rule.onNodeWithContentDescription("Back to the keys").performClick()

@@ -3,6 +3,8 @@ package dev.dickey.herdroid.backend.core
 import dev.dickey.herdroid.backend.AgentState
 import dev.dickey.herdroid.backend.LinkLost
 import dev.dickey.herdroid.backend.SendResult
+import dev.dickey.herdroid.data.QuickKey
+import dev.dickey.herdroid.data.QuickKeys
 import dev.dickey.herdroid.backend.NotRunnable
 import dev.dickey.herdroid.backend.NewSessionForm
 import dev.dickey.herdroid.backend.RpcFailure
@@ -141,7 +143,7 @@ class CoreBackendTest {
     @Test fun `a quick key goes to terminal keys spelled as it is saved`() = runTest {
         val r = Rig(this); r.server.add(Fixtures.working("t1")); r.start()
         val d = async {
-            r.backend.sendKeys("t1", listOf(dev.dickey.herdroid.data.QuickKeys.wire(dev.dickey.herdroid.data.QuickKey.Key("tab", dev.dickey.herdroid.data.QuickKeys.MOD_SHIFT))!!))
+            r.backend.sendKeys("t1", listOf(QuickKeys.wire(QuickKey.Key("tab", QuickKeys.MOD_SHIFT))!!))
         }; runCurrent(); d.await()
         assertEquals(listOf(listOf("shift+tab")), keysSent(r))
     }
