@@ -12,8 +12,12 @@ data class GitInfo(val branch: String, val dirty: Int = 0, val added: Int = 0, v
  */
 object GitProbe {
     private const val MARK = "---diff---"
+    private const val COMMIT_MARK = "---commit---"
 
-    private val BODY = "g \"\$@\" status --porcelain -b --no-ahead-behind ${SafeGit.SUBMODULES} | head -n 400; echo $MARK; g \"\$@\" diff --shortstat ${SafeGit.DIFF} \"\$base\" --"
+    // The short commit is read only when the head is detached (one extra git call, and only then); attached heads do not pay for it.
+    private val BODY = "s=\$(g \"\$@\" status --porcelain -b --no-ahead-behind ${SafeGit.SUBMODULES} | head -n 400); printf '%s\\n' \"\$s\"; echo $MARK; " +
+        "g \"\$@\" diff --shortstat ${SafeGit.DIFF} \"\$base\" --; echo $COMMIT_MARK; " +
+        "case \"\$s\" in \"## HEAD (no branch)\"*) g \"\$@\" rev-parse --short HEAD;; esac"
 
     /** The app waits 8 seconds for it. */
     fun command(dir: String): String = SafeGit.command(BODY, dir, seconds = 7)
@@ -30,7 +34,7 @@ object GitProbe {
     }
 
     fun parse(lines: List<String>): GitInfo? {
-        val branch = lines.firstOrNull { it.startsWith("## ") }?.let(::branch) ?: return null
+        var branch = lines.firstOrNull { it.startsWith("## ") }?.let(::branch) ?: return null
         val cut = lines.indexOf(MARK).let { if (it < 0) lines.size else it }
         val dirty = lines.take(cut).count { it.isNotBlank() && !it.startsWith("## ") }
         var added = 0
@@ -38,6 +42,12 @@ object GitProbe {
         lines.drop(cut + 1).firstOrNull { it.contains("changed") }?.let { s ->
             Regex("(\\d+) insertion").find(s)?.let { added = it.groupValues[1].toInt() }
             Regex("(\\d+) deletion").find(s)?.let { removed = it.groupValues[1].toInt() }
+        }
+        // A detached head is named by its commit: "detached at 1a2b3c4", or the plain word when the commit is missing.
+        val m = lines.indexOf(COMMIT_MARK)
+        if (branch == "detached" && m >= 0) {
+            val hash = lines.drop(m + 1).firstOrNull { it.isNotBlank() }?.trim()
+            if (!hash.isNullOrEmpty()) branch = "detached at $hash"
         }
         return GitInfo(branch, dirty, added, removed)
     }

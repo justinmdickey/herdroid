@@ -113,6 +113,8 @@ data class AgentUi(
     /** The agent has a folder, so its changes can be looked at; [git] is what is known of it so far. */
     val canChanges: Boolean = false,
     val git: dev.dickey.herdroid.backend.GitInfo? = null,
+    /** The round trip to the machine in ms; the git strip shows it only while [connected]. */
+    val latency: Long? = null,
     /** The open search of the screen text; null = none. */
     val search: SearchUi? = null,
     /** What is searched, and what was found in it. */
@@ -213,8 +215,9 @@ fun AgentContent(ui: AgentUi, cb: AgentCallbacks, pill: @Composable () -> Unit =
             Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 StatePill(Format.stateLabel(a), stateColor(a.state))
                 Spacer(Modifier.width(8.dp))
-                Text(Format.ago(ui.nowMs, a.sinceMs), color = TextMuted, fontSize = 12.sp)
-                if (ui.canChanges) { Spacer(Modifier.weight(1f)); dev.dickey.herdroid.ui.changes.ChangesLink(ui.git, cb.onChanges) }
+                // The age gives way (it may be cut) before "Changes" ever wraps.
+                Text(Format.ago(ui.nowMs, a.sinceMs), color = TextMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                if (ui.canChanges) dev.dickey.herdroid.ui.changes.ChangesLink(cb.onChanges)
             }
             val body = if (chatOn && a.state != AgentState.Error) "" else Format.taskLine(if (asksPermission(a)) a.task else if (a.state == AgentState.Blocked || a.state == AgentState.Error) a.message.ifBlank { a.task } else a.task)
             if (body.isNotBlank()) {
@@ -232,7 +235,11 @@ fun AgentContent(ui: AgentUi, cb: AgentCallbacks, pill: @Composable () -> Unit =
         if (asks != null) dev.dickey.herdroid.ui.approval.ApprovalCard(asks, ui.connected, cb.onApprove, cb.onDeny, cb.onChoose)
         val answers = asks != null && dev.dickey.herdroid.ui.approval.answersShown(ui.approval)
         // With every answer on the card the keys add little: on a small screen that room goes to the conversation.
-        if (!(answers && dev.dickey.herdroid.ui.approval.tightScreen())) QuickKeyPanel(if (answers) emptyList() else NumberedPrompt.digits(ui.screen), ui.connected, cb.onKey, ui.quickKeys, cb.onInsertText)
+        // The git strip goes with them there — same rule as the key row.
+        val cramped = answers && dev.dickey.herdroid.ui.approval.tightScreen()
+        // Where the agent works and how far the machine is: one thin line above the keys and the reply box.
+        if (ui.git != null && !cramped) dev.dickey.herdroid.ui.components.GitStrip(ui.git, ui.latency.takeIf { ui.connected }, cb.onChanges)
+        if (!cramped) QuickKeyPanel(if (answers) emptyList() else NumberedPrompt.digits(ui.screen), ui.connected, cb.onKey, ui.quickKeys, cb.onInsertText)
         pill()
         Composer(
             ComposerUi(

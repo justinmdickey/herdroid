@@ -79,15 +79,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
-/** "+61 -9 Changes >" on an open agent: the way to the changes of its folder. */
+/** "Changes >" on an open agent: the way to the changes of its folder. The numbers of the changes sit on the git strip above the reply box. */
 @Composable
-fun ChangesLink(git: GitInfo?, onClick: () -> Unit) {
+fun ChangesLink(onClick: () -> Unit) {
     Row(
         Modifier.clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClick = onClick).defaultMinSize(minHeight = 40.dp).padding(start = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (git != null) DiffStat(git, Modifier.padding(end = 8.dp))
-        Text("Changes", color = AccentText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        Text("Changes", color = AccentText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
         Icon(HerdroidIcons.ChevronRight, null, tint = AccentText, modifier = Modifier.size(16.dp))
     }
 }

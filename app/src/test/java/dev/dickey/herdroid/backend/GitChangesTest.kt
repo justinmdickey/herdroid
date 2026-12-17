@@ -216,6 +216,31 @@ class GitChangesTest {
         assertTrue(ran.exists())
     }
 
+    @Test fun `a detached head is named by its short commit`() {
+        write("f.txt", "a\n"); commit()
+        val clean = String(run(GitProbe.command(repo.path))).lines()
+        println("clean: ${clean.joinToString(" | ")}")
+        assertEquals("main", GitProbe.parse(clean)!!.branch)
+        val head = String(exec(repo, "git", "rev-parse", "--short", "HEAD").second).trim()
+        git("checkout", "-q", "--detach", "HEAD")
+        val det = String(run(GitProbe.command(repo.path))).lines()
+        println("detached: ${det.joinToString(" | ")}")
+        val d = GitProbe.parse(det)
+        assertEquals(GitInfo("detached at $head", 0, 0, 0), d)
+        // An unborn repository names its branch: nothing crashes, nothing is null.
+        val unborn = File(root, "unborn").apply { mkdirs() }
+        git("init", "-q", dir = unborn)
+        val unb = String(run(GitProbe.command(unborn.path))).lines()
+        println("unborn: ${unb.joinToString(" | ")}")
+        val u = GitProbe.parse(unb)
+        assertTrue(u != null && u.branch.isNotBlank())
+        // A folder that is no repository answers nothing.
+        val plain = File(root, "plain").apply { mkdirs() }
+        val not = String(run(GitProbe.command(plain.path))).lines()
+        println("not a repo: ${not.joinToString(" | ")}")
+        assertNull(GitProbe.parse(not))
+    }
+
     @Test fun `a filter that cannot be switched off stops the reading`() {
         write("a.txt", "1\n"); commit()
         git("config", "filter.a=b.clean", "touch '${ran.path}'")
