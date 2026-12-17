@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -145,6 +146,9 @@ fun SessionPager(
     val pages = order.filter { it !in goneSet && it !in candidates }
     val state = rememberPagerState(initialPage = order.indexOf(start).coerceAtLeast(0), pageCount = { pages.size })
     val current = pages.getOrNull(state.currentPage)
+    // The session in front, from the moment the pager heads for it: it makes no alerts.
+    val open = pages.getOrNull(state.targetPage)
+    DisposableEffect(open) { open?.let(c.openSession::show); onDispose { open?.let(c.openSession::hide) } }
 
     // A session ended: slide to its neighbour and say so (silent when you ended it yourself).
     var shownBefore by remember(start) { mutableStateOf(order) }

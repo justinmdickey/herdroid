@@ -24,6 +24,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 data class ReadTiming(
     /** Between two reads of one agent, app on screen / in the background. */
     val frontMs: Long = 10_000, val backMs: Long = 30_000,
+    /** The same for the session on screen. */
+    val openMs: Long = 2_500,
     /** The same for a shell or runtime that has shown no agent so far. */
     val plainFrontMs: Long = 30_000, val plainBackMs: Long = 120_000,
     /** A prompt, and the end of one, counts once a second look this much later agrees. */
@@ -48,6 +50,8 @@ class StatusReader(
     private val rows: StateFlow<List<AgentRow>>,
     private val backend: (machineId: String) -> HerdrBackend?,
     private val foreground: StateFlow<Boolean>,
+    /** The session on screen. It makes no alerts, so one look is enough for it, and what it shows must be known before you leave it. */
+    private val open: StateFlow<AgentRef?> = MutableStateFlow(null),
     private val timing: ReadTiming = ReadTiming(),
     /** A clock that only goes forward, ms. */
     private val uptime: () -> Long = { System.nanoTime() / 1_000_000 },
@@ -77,6 +81,7 @@ class StatusReader(
     fun start() {
         scope.launch { rows.collect { wake.trySend(Unit) } }
         scope.launch { foreground.collect { wake.trySend(Unit) } }
+        scope.launch { open.collect { wake.trySend(Unit) } }
         scope.launch { loop() }
     }
 
@@ -143,6 +148,7 @@ class StatusReader(
     private fun dueAt(t: Track): Long = t.soon ?: t.readAt?.let { it + interval(t) } ?: NEVER
 
     private fun interval(t: Track): Long {
+        if (t.agent.ref == open.value) return timing.openMs
         val plain = t.shown == null && t.candidate == null && InferredStatus.wrapper(t.agent.programKind)
         val base = if (foreground.value) (if (plain) timing.plainFrontMs else timing.frontMs) else (if (plain) timing.plainBackMs else timing.backMs)
         return base * ((tracks.size + timing.burst - 1) / timing.burst).coerceAtLeast(1)
@@ -190,6 +196,11 @@ class StatusReader(
         if (waiting && (shown.promptKey == key || shown.promptKey == unsteadyKey(t))) { t.candidate = null; t.unsteady = 0; return }
         val before = t.candidate
         when {
+            t.agent.ref == open.value -> {
+                val steady = !waiting || ++t.unsteady < UNSTEADY
+                t.candidate = null
+                show(t, seen.first to if (steady) now.copy(promptKey = key) else now.copy(answerable = false, promptKey = unsteadyKey(t)))
+            }
             before?.fingerprint == now.fingerprint -> settle(t, seen.first to now.copy(promptKey = key))
             before != null && ++t.unsteady >= UNSTEADY -> settle(t, seen.first to now.copy(answerable = false, promptKey = unsteadyKey(t)))
             else -> { t.candidate = now; confirm(t) }

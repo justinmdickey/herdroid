@@ -81,7 +81,7 @@ class StatusReaderTest {
     private val ref = AgentRef("m1", "t1")
     private fun silent(id: String = "t1", title: String = "", app: String = "claude-code") = Agent("m1", id, "docs", app = app, title = title)
 
-    private inner class Rig(val test: TestScope, val b: Screens, val cm: ConnectionManager, val front: MutableStateFlow<Boolean>) {
+    private inner class Rig(val test: TestScope, val b: Screens, val cm: ConnectionManager, val front: MutableStateFlow<Boolean>, val open: MutableStateFlow<AgentRef?>) {
         val log = ArrayList<String>()
         val tokens = ArrayList<BlockToken>()
         val engine = AlertEngine(test.backgroundScope, cm.rows, MutableStateFlow(true), MutableStateFlow(false), object : AlertSink {
@@ -89,7 +89,7 @@ class StatusReaderTest {
             override fun finished(row: AgentRow) { log += "finished:${row.ref.agentId}" }
             override fun cleared(ref: AgentRef) { log += "cleared:${ref.agentId}" }
             override fun clearAll() {}
-        })
+        }, open = open)
         val actions = AlertActions({ r -> cm.rows.value.firstOrNull { it.ref == r } }, { engine.tracker.token(it) }, { cm.backend(it) }, { cm.answered(it) })
         fun agent(id: String = "t1") = cm.rows.value.first { it.agent.id == id }.agent
         fun run(ms: Long) { test.advanceTimeBy(ms); test.runCurrent() }
@@ -100,9 +100,9 @@ class StatusReaderTest {
         val store = MachineStore(MemoryKv(), PlainCipher).also { it.save(Machine("m1", "Box", "host", username = "u")) }
         val b = Screens(agents.toList()) { currentTime }
         screens.forEach { (k, v) -> b.screens[k] = { v } }
-        val f = MutableStateFlow(front)
-        val cm = ConnectionManager(backgroundScope, store, { b }, foreground = f, uptime = { currentTime })
-        return Rig(this, b, cm, f).also { it.engine.start(); cm.start(); runCurrent() }
+        val f = MutableStateFlow(front); val o = MutableStateFlow<AgentRef?>(null)
+        val cm = ConnectionManager(backgroundScope, store, { b }, foreground = f, open = o, uptime = { currentTime })
+        return Rig(this, b, cm, f, o).also { it.engine.start(); cm.start(); runCurrent() }
     }
 
     @Test fun `an agent that reports nothing and waits counts everywhere, in the background too`() = runTest {
@@ -248,6 +248,16 @@ class StatusReaderTest {
         assertEquals(AlertOutcome.Sent(AlertAction.Approve), r.actions.perform(AlertAction.Approve, ref, r.tokens.single()))
         r.run(5_000)
         assertEquals(listOf("blocked:t1", "blocked:t1"), r.log)
+    }
+
+    @Test fun `a prompt read off the open session is known within seconds and stays quiet after leaving`() = runTest {
+        val r = rig(silent()); r.run(5_000); r.open.value = ref; r.run(100)
+        r.b.screens["t1"] = { ask("npm test") }
+        r.run(2_600); assertEquals(AgentState.Blocked, r.agent().state)
+        r.open.value = null; r.front.value = false; r.run(120_000)
+        assertTrue(r.log.none { it.startsWith("blocked") })
+        r.b.screens["t1"] = { ask("npm publish") }; r.run(40_000)
+        assertEquals(1, r.log.count { it == "blocked:t1" })
     }
 
     @Test fun `a menu with no yes and no waits without Approve`() = runTest {

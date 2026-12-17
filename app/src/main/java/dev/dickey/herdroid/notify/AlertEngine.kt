@@ -7,6 +7,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
 /** Where alerts end up. The app's is the notification manager; tests use a list. */
@@ -31,6 +32,8 @@ class AlertEngine(
     private val alertOnDone: Flow<Boolean>,
     private val sink: AlertSink,
     val tracker: AlertTracker = AlertTracker(),
+    /** The session on screen, which stays quiet (see [OpenSession]). */
+    private val open: Flow<AgentRef?> = flowOf(null),
 ) {
     private var job: Job? = null
     private var lastRollUp: String? = null
@@ -40,13 +43,13 @@ class AlertEngine(
         job = scope.launch {
             alertsOn.collectLatest { on ->
                 if (!on) { tracker.reset(); lastRollUp = null; sink.clearAll(); return@collectLatest }
-                combine(rows, alertOnDone) { r, d -> r to d }.collect { (r, d) ->
-                    for (e in tracker.observe(r, d)) when (e) {
+                combine(rows, alertOnDone, open) { r, d, o -> Triple(r, d, o) }.collect { (r, d, o) ->
+                    for (e in tracker.observe(r, d, o)) when (e) {
                         is AlertEvent.Blocked -> sink.blocked(e.row, e.token)
                         is AlertEvent.Finished -> sink.finished(e.row)
                         is AlertEvent.Cleared -> sink.cleared(e.ref)
                     }
-                    val summary = RollUp.of(r)
+                    val summary = RollUp.of(r.filter { it.ref != o && !tracker.wasSeen(it.ref) })
                     if (summary?.key != lastRollUp) { lastRollUp = summary?.key; sink.rollUp(summary) }
                 }
             }

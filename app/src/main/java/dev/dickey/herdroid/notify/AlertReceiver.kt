@@ -35,7 +35,9 @@ class AlertReceiver : BroadcastReceiver() {
                     is AlertOutcome.Failed -> outcome.message
                     null -> "No answer yet. It may still go through: open the agent to check."
                 }
-                when (val f = AlertFollowUp.after(outcome, line, ref, { r -> c.connections.rows.value.firstOrNull { it.ref == r } }, { c.alertEngine.tracker.token(it) })) {
+                // Opened meanwhile: the session on screen has no notification.
+                if (c.openSession.ref.value == ref) c.notifier.cleared(ref)
+                else when (val f = AlertFollowUp.after(outcome, line, ref, { r -> c.connections.rows.value.firstOrNull { it.ref == r } }, { c.alertEngine.tracker.token(it) })) {
                     is FollowUp.Result -> c.notifier.result(ref, title, f.line)
                     is FollowUp.Repost -> c.notifier.blocked(f.row, f.token, f.note)
                 }

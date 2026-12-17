@@ -55,6 +55,9 @@ class MainActivity : ComponentActivity() {
     override fun onStart() { super.onStart(); (application as HerdroidApp).container.run { foreground.value = true; updates.onAppForeground(); resumeWatching() } }
     override fun onStop() { (application as HerdroidApp).container.run { foreground.value = false; updates.onAppBackground() }; super.onStop() }
 
+    override fun onResume() { super.onResume(); (application as HerdroidApp).container.openSession.inFront(true) }
+    override fun onPause() { (application as HerdroidApp).container.openSession.inFront(false); super.onPause() }
+
     private fun parse(i: Intent?): AgentRef? {
         // A notification opens an agent through an explicit intent with the ref as an extra. There is no public link scheme.
         i?.getStringExtra(dev.dickey.herdroid.notify.AlertIds.EXTRA_REF)?.let { return AgentRef.decode(it) }

@@ -49,7 +49,10 @@ class AppContainer(private val context: Context, val scope: CoroutineScope) {
     private val factory: BackendFactory by lazy { SshBackendFactory(transport, identity, machines, stats) }
     /** The app is on screen. MainActivity sets it. */
     val foreground = MutableStateFlow(false)
-    val connections by lazy { ConnectionManager(scope, machines, factory, jitter = 0.3, stats = stats, foreground = foreground) }
+
+    /** The session on screen: it makes no alerts. The session pager and MainActivity keep it. */
+    val openSession = dev.dickey.herdroid.notify.OpenSession()
+    val connections by lazy { ConnectionManager(scope, machines, factory, jitter = 0.3, stats = stats, foreground = foreground, open = openSession.ref) }
 
     /** The git state of project folders (branch, changes), shared by the list, the group headers and the status strip. */
     val git by lazy { dev.dickey.herdroid.backend.GitStatusCache({ connections.backend(it) }) }
@@ -73,7 +76,7 @@ class AppContainer(private val context: Context, val scope: CoroutineScope) {
             rows.filter { it.agent.machineId !in demo }
         }
     }
-    val alertEngine by lazy { AlertEngine(scope, realRows, settings.alerts, settings.alertsDone, notifier) }
+    val alertEngine by lazy { AlertEngine(scope, realRows, settings.alerts, settings.alertsDone, notifier, open = openSession.ref) }
     val alertActions by lazy { AlertActions({ ref -> connections.rows.value.firstOrNull { it.ref == ref } }, { alertEngine.tracker.token(it) }, { connections.backend(it) }, { connections.answered(it) }) }
 
     val http: OkHttpClient by lazy { OkHttpClient.Builder().build() }

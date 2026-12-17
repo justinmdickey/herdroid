@@ -22,7 +22,7 @@ Source root: `app/src/main/java/dev/dickey/herdroid/`. Tests mirror it under `ap
 | `conn/` | `ConnectionManager` (one per machine; owns reconnecting, backoff, probe on foreground; its `rows` are the one list everything follows), `StatusReader` (the status of agents that report none, see `docs/HARNESSES.md`), `BackendDetector` (core vs TUI vs both), `SshBackendFactory`, `ServerScan`. |
 | `ssh/` | JSch transport, identity (Ed25519 key in an Android Keystore-encrypted file), host-key trust, `ShellQuote`, `SshApi`. |
 | `data/` | Machines, drafts, settings, recents, `SecretCipher` (Keystore AES-GCM), per-session view choice. |
-| `notify/` | Foreground `WatchService`, `AlertEngine`/`AlertTracker`, notifier with Approve/Deny/Reply actions, roll-up summary. |
+| `notify/` | Foreground `WatchService`, `AlertEngine`/`AlertTracker`, `OpenSession` (the session on screen makes no alerts), notifier with Approve/Deny/Reply actions, roll-up summary. |
 | `ui/` | One folder per screen area: `spaces`, `agents`, `agent` (Chat/Screen), `terminal`, `newsession`, `machines`, `settings`, `shell` (root, session pager), `components`, `theme`, `logo`. |
 | `widget/`, `update/`, `voice/`, `demo/`, `attach/` | Glance widget, updater (GitHub release API, PackageInstaller, release notes), dictation, demo backend, photo/file attach. |
 | `org/connectbot/terminal/` | Vendored ConnectBot termlib glue (Apache-2.0; libvterm MIT). Its JNI finds Kotlin members by name, so it is kept whole in R8. |

@@ -73,6 +73,8 @@ class ConnectionManager(
     private val clock: () -> Long = System::currentTimeMillis,
     /** The app is on screen: screens of agents that report no status are read more often (see [StatusReader]). */
     foreground: StateFlow<Boolean> = MutableStateFlow(true),
+    /** The session on screen: its status is read more often still. */
+    open: StateFlow<AgentRef?> = MutableStateFlow(null),
     readTiming: ReadTiming = ReadTiming(),
     uptime: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
@@ -97,7 +99,7 @@ class ConnectionManager(
         }.filter { it.ref !in gone }, errs)
     }.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
-    private val reader = StatusReader(scope, reported, ::backend, foreground, readTiming, uptime)
+    private val reader = StatusReader(scope, reported, ::backend, foreground, open, readTiming, uptime)
 
     /**
      * Every agent on every machine, tagged with the machine name, with a status worked out by [StatusReader] where the server reports none.
