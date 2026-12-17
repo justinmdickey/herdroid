@@ -362,4 +362,140 @@ class ConnectionManagerTest {
         waiting.value = emptySet(); runCurrent()
         assertEquals("it answered without that agent: now it is gone", listOf("core:t1"), ids())
     }
+
+    /** Counts the tries and notes when each was made. [next] decides what a try gives. */
+    private class Tries(val now: () -> Long, val next: (Int) -> HerdrBackend) {
+        val at = ArrayList<Long>()
+        val factory = BackendFactory { at += now(); next(at.size) }
+    }
+
+    private fun up(): HerdrBackend = ScriptedBackend("m1", listOf(agent), null)
+
+    /** A link that runs for [ms] and then drops. */
+    private fun upFor(ms: Long): HerdrBackend = object : HerdrBackend by ScriptedBackend("m1", listOf(agent), null) {
+        override suspend fun run() { kotlinx.coroutines.delay(ms); throw LinkLost("dropped") }
+    }
+
+    @Test fun `pull-to-refresh tries once at once and the wait goes on from where it was`() = runTest {
+        val t = Tries({ testScheduler.currentTime }) { throw LinkLost("down") }
+        val cm = ConnectionManager(backgroundScope, store(), t.factory, clock = { testScheduler.currentTime })
+        cm.start(); advanceTimeBy(9_000); runCurrent()
+        assertEquals(listOf(0L, 1_000L, 3_000L, 8_000L), t.at)
+        cm.retryNow(); runCurrent()
+        assertEquals("at once", 9_000L, t.at.last())
+        advanceTimeBy(29_999); runCurrent()
+        assertEquals("the fifth failure waits 30 s, not 1 s again", 5, t.at.size)
+        advanceTimeBy(1); runCurrent()
+        assertEquals(39_000L, t.at.last())
+    }
+
+    @Test fun `opening the app tries a waiting machine once at once and keeps its wait`() = runTest {
+        val t = Tries({ testScheduler.currentTime }) { throw LinkLost("down") }
+        val cm = ConnectionManager(backgroundScope, store(), t.factory, clock = { testScheduler.currentTime })
+        cm.start(); advanceTimeBy(25_000); runCurrent()
+        assertEquals(listOf(0L, 1_000L, 3_000L, 8_000L, 18_000L), t.at)
+        cm.opened(); runCurrent()
+        assertEquals(25_000L, t.at.last())
+        advanceTimeBy(29_999); runCurrent()
+        assertEquals(6, t.at.size)
+        advanceTimeBy(1); runCurrent()
+        assertEquals(55_000L, t.at.last())
+    }
+
+    @Test fun `going in and out of the app never tries more than every five seconds`() = runTest {
+        val t = Tries({ testScheduler.currentTime }) { throw LinkLost("down") }
+        val cm = ConnectionManager(backgroundScope, store(), t.factory, backoffMs = listOf(30_000), clock = { testScheduler.currentTime })
+        cm.start(); runCurrent()
+        repeat(20) { advanceTimeBy(1_000); cm.opened(); runCurrent() }
+        assertEquals(listOf(0L, 5_000L, 10_000L, 15_000L, 20_000L), t.at)
+    }
+
+    @Test fun `opening the app during a try that then fails asks for one more, not a burst`() = runTest {
+        val times = ArrayList<Long>()
+        val cm = ConnectionManager(backgroundScope, store(), { times += testScheduler.currentTime; kotlinx.coroutines.delay(3_000); throw LinkLost("Timed out") }, backoffMs = listOf(30_000), clock = { testScheduler.currentTime })
+        cm.start(); advanceTimeBy(1_000); runCurrent()
+        // The first try still runs. A machine with agents shows Reconnecting then, one without shows Connecting: neither may burst.
+        repeat(3) { cm.opened() }
+        advanceTimeBy(25_000); runCurrent()
+        assertEquals(1, times.size)
+        advanceTimeBy(7_500); runCurrent()   // the second try, from 33 s to 36 s
+        repeat(3) { cm.opened() }
+        advanceTimeBy(30_000); runCurrent()
+        assertEquals(listOf(0L, 33_000L, 41_000L), times)
+    }
+
+    @Test fun `a reconnect after a link that stayed up starts the waits over, after a short one it does not`() = runTest {
+        for ((ms, wait) in listOf(40_000L to 1_000L, 10_000L to 5_000L)) {
+            val start = testScheduler.currentTime
+            // Two failures, a link, then down again.
+            val t = Tries({ testScheduler.currentTime - start }) { n -> if (n == 3) up() else throw LinkLost("down") }
+            val cm = ConnectionManager(backgroundScope, store(), t.factory, clock = { testScheduler.currentTime })
+            cm.start(); advanceTimeBy(3_000); runCurrent()
+            assertEquals(LinkState.Connected, cm.status.value["m1"]!!.state)
+            advanceTimeBy(ms); cm.reconnect("m1"); runCurrent()
+            advanceTimeBy(wait); runCurrent()
+            assertEquals("up for $ms ms", listOf(0L, 1_000L, 3_000L, 3_000L + ms, 3_000L + ms + wait), t.at)
+            cm.stop(); runCurrent()
+        }
+    }
+
+    @Test fun `a link that stayed up and dropped is tried again after the first wait`() = runTest {
+        val t = Tries({ testScheduler.currentTime }) { n -> if (n == 3) upFor(40_000) else throw LinkLost("down") }
+        val cm = ConnectionManager(backgroundScope, store(), t.factory, clock = { testScheduler.currentTime })
+        cm.start(); advanceTimeBy(44_000); runCurrent()
+        assertEquals(listOf(0L, 1_000L, 3_000L, 44_000L), t.at)
+    }
+
+    @Test fun `an edited address starts the waits over, a new name does not`() = runTest {
+        for ((edited, wait) in listOf(machine.copy(host = "other") to 1_000L, machine.copy(name = "New name") to 10_000L)) {
+            val start = testScheduler.currentTime
+            val st = store()
+            val t = Tries({ testScheduler.currentTime - start }) { throw LinkLost("down") }
+            val cm = ConnectionManager(backgroundScope, st, t.factory, clock = { testScheduler.currentTime })
+            cm.start(); advanceTimeBy(4_000); runCurrent()
+            st.save(edited); runCurrent()
+            assertEquals(4_000L, t.at.last())
+            advanceTimeBy(wait - 1); runCurrent(); assertEquals(4, t.at.size)
+            advanceTimeBy(1); runCurrent(); assertEquals(5, t.at.size)
+            cm.stop(); runCurrent()
+        }
+    }
+
+    @Test fun `a refused sign-in is tried again after 2, 5 and then every 10 minutes, and stays shown as refused`() = runTest {
+        val t = Tries({ testScheduler.currentTime / 1_000 }) { n -> if (n == 6) up() else throw AuthFailed("Sign-in refused") }
+        val cm = ConnectionManager(backgroundScope, store(), t.factory, clock = { testScheduler.currentTime })
+        val seen = ArrayList<LinkState>()
+        cm.start(); runCurrent()
+        backgroundScope.launch { cm.status.collect { s -> s["m1"]?.let { seen += it.state } } }
+        advanceTimeBy(2_000_000); runCurrent()
+        assertEquals(listOf(0L, 121L, 422L, 1_023L, 1_624L), t.at)
+        assertEquals("no flicker while it tries by itself", setOf(LinkState.AuthFailed), seen.toSet())
+        advanceTimeBy(300_000); runCurrent()
+        assertEquals("the key is in: it connects without being asked", LinkState.Connected, cm.status.value["m1"]!!.state)
+        assertEquals(2_225L, t.at.last())
+    }
+
+    @Test fun `asking for a refused machine tries once at once and the slow waits go on`() = runTest {
+        val t = Tries({ testScheduler.currentTime / 1_000 }) { throw AuthFailed("Sign-in refused") }
+        val cm = ConnectionManager(backgroundScope, store(), t.factory, clock = { testScheduler.currentTime })
+        cm.start(); advanceTimeBy(30_000); runCurrent()
+        cm.opened(); runCurrent()
+        assertEquals(listOf(0L, 30L), t.at)
+        repeat(10) { advanceTimeBy(5_000); cm.opened(); runCurrent() }
+        assertEquals("in and out of the app adds no try for 2 minutes", 2, t.at.size)
+        cm.retryNow(); runCurrent()
+        assertEquals(listOf(0L, 30L, 80L), t.at)
+        cm.nudge(); advanceTimeBy(600_000); runCurrent()
+        assertEquals("a network change adds none, and the third wait is 10 minutes", 3, t.at.size)
+        advanceTimeBy(1_000); runCurrent()
+        assertEquals(681L, t.at.last())
+    }
+
+    @Test fun `a refusal after a good sign-in starts at two minutes again`() = runTest {
+        val t = Tries({ testScheduler.currentTime / 1_000 }) { n -> if (n == 3) upFor(60_000) else throw AuthFailed("Sign-in refused") }
+        val cm = ConnectionManager(backgroundScope, store(), t.factory, clock = { testScheduler.currentTime })
+        cm.start(); advanceTimeBy(700_000); runCurrent()
+        // Refused, refused, up from 422 s to 482 s, then dropped: the dropped sign-in rule gives two quick retries, then it is refused.
+        assertEquals(listOf(0L, 121L, 422L, 483L, 485L, 490L, 611L), t.at)
+    }
 }

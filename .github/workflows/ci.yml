@@ -39,3 +39,8 @@ jobs:
           key: gradle-${{ hashFiles('gradle/libs.versions.toml', '**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: gradle-
       - run: ci/gradle-retry.sh testDebugUnitTest assembleDebug assembleRelease
+      # Classes Android or a library looks up by name: the app crashes at launch when the minifier drops or renames one.
+      - run: >
+          bash scripts/check-release-dex.sh app/build/outputs/apk/release app/build/outputs/mapping/release/seeds.txt
+          dev/dickey/herdroid/update/UpdateInstallReceiver dev/dickey/herdroid/notify/AlertReceiver dev/dickey/herdroid/notify/WatchService
+          dev/dickey/herdroid/widget/HerdroidWidgetReceiver androidx/work/impl/WorkDatabase_Impl
