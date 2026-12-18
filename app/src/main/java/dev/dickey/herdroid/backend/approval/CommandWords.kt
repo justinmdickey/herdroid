@@ -67,7 +67,15 @@ object CommandWords {
         return if (redir != null) "$w and writes " + redir.groupValues[2].trim('"') else w
     }
 
+    /** Text that hides more commands than one rule can name: `;`, `||`, a lone `&`, backticks, `$(`. */
+    private val MORE_THAN_ONE = Regex(";|\\|\\||(?<![&>])&(?!&)|`|\\$\\(")
+    private val PIPE = Regex("(?<!\\|)\\|(?!\\|)")
+
     private fun verb(body: String): String? {
+        // Never name one part of a line that does more: the rest could be what matters (a force push after a delete).
+        if (MORE_THAN_ONE.containsMatchIn(body)) return null
+        if (PIPE.containsMatchIn(body)) return CURL_SH.find(body)?.let { "Runs a downloaded script" }
+            ?: ANY_SH.find(body)?.let { "Runs a script" } ?: INTERP.find(body)?.let { "Runs a script" }
         RM.find(body)?.let { m ->
             val args = m.groupValues[2].split(Regex("\\s+")).filter { it.isNotBlank() && !it.startsWith("-") }
             if (args.isEmpty()) return null
@@ -127,6 +135,7 @@ object CommandWords {
         val toks = rest.split(Regex("\\s+")).filter { it.isNotBlank() }
         val flags = toks.filter { it.startsWith("-") }
         val words = toks.filterNot { it.startsWith("-") }
+        if (flags.any { it == "--delete" || it == "-d" }) return "Deletes " + (words.drop(1).joinToString(", ").ifEmpty { "a branch" }) + (words.getOrNull(0)?.let { " on $it" } ?: "")
         val force = flags.any { it.matches(Regex("-[a-zA-Z]*f[a-zA-Z]*")) || it.startsWith("--force") }
         val base = if (force) "Force pushes" else "Pushes"
         val remote = words.getOrNull(0)

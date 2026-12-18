@@ -173,7 +173,7 @@ class ApprovalShotTest {
     @Test fun compactCard() = with(rule) {
         shot("approval-compact", loads = true) { ApprovalCard(ApprovalSamples.script(), true, {}, {}, {}, keyboardOpen = false) }
         onNodeWithText(ApprovalSamples.SCRIPT_ABOUT).assertIsDisplayed()   // the agent's own description is the headline
-        onNodeWithText("Hook: Destructive git command. User must confirm.").assertIsDisplayed()
+        onNodeWithText("Hook: Destructive git command").assertIsDisplayed()
         onNodeWithText("cat > \"\$S/TaxTest.kt\" <<'EOF'").assertIsDisplayed()   // the start of the command, small and muted
         onNodeWithText("git branch -D sample/tax").assertDoesNotExist()   // no code lines on the card
         onNodeWithContentDescription("Approve").assertIsDisplayed()
@@ -184,7 +184,7 @@ class ApprovalShotTest {
     @Test fun foldedWithTheKeyboard() = with(rule) {
         shot("approval-folded", loads = true) { ApprovalCard(ApprovalSamples.script(), true, {}, {}, {}, keyboardOpen = true) }
         onNodeWithText(ApprovalSamples.SCRIPT_ABOUT).assertExists()
-        onNodeWithText("Hook: Destructive git command. User must confirm.").assertDoesNotExist()
+        onNodeWithText("Hook: Destructive git command").assertDoesNotExist()
         onNodeWithContentDescription("Approve").assertIsDisplayed()
         onNodeWithContentDescription("Deny").assertIsDisplayed()
         Unit

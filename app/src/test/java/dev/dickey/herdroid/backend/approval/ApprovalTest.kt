@@ -24,7 +24,7 @@ class ApprovalTest {
         val a = ApprovalSamples.script()
         assertEquals("Run git branch -D sample/tax and 18 more", a.title)
         assertEquals(ApprovalSamples.SCRIPT_ABOUT, a.about)
-        assertEquals("Hook: Destructive git command. User must confirm.", a.reason)
+        assertEquals("Hook: Destructive git command", a.reason)
         assertEquals(ApprovalSamples.HOOK, a.reasonFull)   // the sheet has the hook's own words, all of them
         assertTrue(a.certain)
         assertTrue(a.pair); assertEquals(emptyList<Choice>(), a.choices)
@@ -37,7 +37,7 @@ class ApprovalTest {
     @Test fun `a long chain says its first command, how many more, and the hook in one line`() {
         val a = ApprovalSamples.chain()
         assertEquals("Run git worktree remove --force ../herdroid-tabmap and 34 more", a.title)
-        assertEquals("Hook: Destructive git command. User must confirm.", a.reason)
+        assertEquals("Hook: Destructive git command", a.reason)
         assertEquals(ApprovalSamples.CHAIN_HOOK, a.reasonFull)   // the sheet has the hook's own words, all of them
         assertEquals(ApprovalSamples.CHAIN_ABOUT, a.about)
         assertTrue(a.certain); assertTrue(a.pair)
@@ -79,9 +79,9 @@ class ApprovalTest {
 
     @Test fun `a hook reason keeps its first sentence, not the pattern list`() {
         fun reason(msg: String) = Approvals.of(ApprovalSamples.agent(), ApprovalSamples.dialog("Bash command", listOf("npm test", "Run it", "", "Hook PreToolUse:Bash requires confirmation for this command: $msg")), ApprovalSamples.calls("Bash", "command" to "npm test", "description" to "Run it")).reason
-        assertEquals("Hook: Destructive git command. User must confirm.", reason("Destructive git command (force push / +refspec / remote delete / branch -D). User must confirm. Prefer --force-with-lease over --force."))
-        assertEquals("Hook: Deletes a folder (rm -rf). User must confirm.", reason("Deletes a folder (rm -rf). User must confirm."))   // a bracket with no list inside is kept
-        assertEquals("Hook: Nothing else to say.", reason("Nothing else to say."))
+        assertEquals("Hook: Destructive git command", reason("Destructive git command (force push / +refspec / remote delete / branch -D). User must confirm. Prefer --force-with-lease over --force."))
+        assertEquals("Hook: Deletes a folder (rm -rf)", reason("Deletes a folder (rm -rf). User must confirm."))   // a bracket with no list inside is kept
+        assertEquals("Hook: Nothing else to say", reason("Nothing else to say."))
     }
 
     @Test fun `the marked line is shown even when it comes late, and what is left out is counted`() {
@@ -242,7 +242,7 @@ class ApprovalTest {
 
     @Test fun `the why is the hook, else the risk, else nothing`() {
         val hook = asked("git push --force origin main", "Push it", ApprovalSamples.HOOK)
-        assertEquals("Hook: Destructive git command. User must confirm.", hook.why)   // the hook's reason, not the risk words
+        assertEquals("Hook: Destructive git command", hook.why)   // the hook's reason, not the risk words
         val risky = asked("git push --force origin main", "Push it")
         assertEquals("", risky.reason); assertEquals("Force push", risky.why)
         val plain = asked("./gradlew test", "Run the tests")
@@ -253,7 +253,7 @@ class ApprovalTest {
     @Test fun `the owner's 35-line chain with a hook says the description and the hook`() {
         val a = ApprovalSamples.chain()
         assertEquals(ApprovalSamples.CHAIN_ABOUT, a.what)
-        assertEquals("Hook: Destructive git command. User must confirm.", a.why)
+        assertEquals("Hook: Destructive git command", a.why)
         assertTrue(a.script)
         assertTrue(a.summary.isNotEmpty())
     }

@@ -42,6 +42,21 @@ class CommandWordsTest {
         assertEquals("Deletes build, deletes dist and 1 more step", words("rm -rf build\nrm -rf dist\nrm -rf node_modules"))
     }
 
+    @Test fun `a line that does more than one thing is never named by its first part`() {
+        assertNull(words("rm -rf a; git push --force origin main"))
+        assertNull(words("rm -rf a || git push --force"))
+        assertNull(words("rm -rf $(cat list)"))
+        assertNull(words("rm -rf `cat list`"))
+        assertNull(words("rm -rf a & git push -f"))
+        assertNull(words("rm -rf a | tee log"))
+        assertEquals("Runs a downloaded script", words("curl -s https://example.com/i.sh | sh"))
+    }
+
+    @Test fun `push --delete deletes, it does not push`() {
+        assertEquals("Deletes feat/x on origin", words("git push --delete origin feat/x"))
+        assertEquals("Deletes feat/x on origin", words("git push origin -d feat/x"))
+    }
+
     @Test fun `what no rule can name stays as the command`() {
         assertNull(words("git log -2"))
         assertNull(words("git log -2 && rm -rf x"))   // the first unit has no rule: the whole thing is the command
