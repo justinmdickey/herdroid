@@ -11,8 +11,8 @@ data class SpaceInfo(val id: String, val name: String, val folder: String, val t
 /** A machine's spaces as read from its document. [version] is the document version they were read at (0 = never written). */
 data class SpaceLayout(val spaces: List<SpaceInfo> = emptyList(), val version: Long = 0)
 
-/** Where one agent lives: its space and tab. [name] is what to show (the space's own name, else its folder's). */
-data class SpacePlace(val spaceId: String, val name: String, val tabId: String = "")
+/** Where one agent lives: its space and tab. [name] is what to show (the space's own name, else its folder's); [tabName] the tab's name from the machine's document, empty where it has none. */
+data class SpacePlace(val spaceId: String, val name: String, val tabId: String = "", val tabName: String = "")
 
 /** A space on screen: a machine's id of it, for pushed screens ("space:<machine>|<id>"). */
 data class SpaceRef(val machineId: String, val spaceId: String) {
@@ -58,15 +58,17 @@ object Spaces {
         val byId = agents.associateBy { it.id }
         class Slot(val id: String, var named: String, var folder: String, val ids: MutableList<String> = mutableListOf())
         val slots = LinkedHashMap<String, Slot>()
-        val own = HashMap<String, Pair<String, String>>()   // agent id -> (space id, tab id)
+        val own = HashMap<String, Triple<String, String, String>>()   // agent id -> (space id, tab id, tab name)
+        val tabNames = layout?.spaces.orEmpty().flatMap { s -> s.tabs }.associate { it.id to it.name }
         for (s in layout?.spaces.orEmpty()) {
             val slot = slots.getOrPut(s.id) { Slot(s.id, s.name, s.folder) }
-            for (t in s.tabs) for (a in t.terminals) if (a in byId && a !in own) { own[a] = s.id to t.id; slot.ids += a }
+            for (t in s.tabs) for (a in t.terminals) if (a in byId && a !in own) { own[a] = Triple(s.id, t.id, t.name); slot.ids += a }
         }
         for (a in agents) {
             if (a.id in own || !a.live || a.spaceId.isBlank()) continue
             val slot = slots.getOrPut(a.spaceId) { Slot(a.spaceId, "", a.cwd) }
-            own[a.id] = a.spaceId to a.tabId.ifBlank { a.spaceId + "-tab" }
+            val tabId = a.tabId.ifBlank { a.spaceId + "-tab" }
+            own[a.id] = Triple(a.spaceId, tabId, tabNames[tabId].orEmpty())
             slot.ids += a.id
         }
         fun nameOf(slot: Slot): String {
@@ -75,7 +77,7 @@ object Spaces {
             return Folders.name(cwd).ifEmpty { "Space" }
         }
         val names = slots.mapValues { nameOf(it.value) }
-        fun placeOf(id: String): Pair<String, String>? {
+        fun placeOf(id: String): Triple<String, String, String>? {
             var cur: String? = id
             val seen = HashSet<String>()
             while (cur != null && seen.add(cur)) {
@@ -85,7 +87,7 @@ object Spaces {
             return null
         }
         val out = HashMap<String, SpacePlace>()
-        for (a in agents) placeOf(a.id)?.let { (sid, tid) -> out[a.id] = SpacePlace(sid, names[sid].orEmpty(), tid) }
+        for (a in agents) placeOf(a.id)?.let { (sid, tid, tname) -> out[a.id] = SpacePlace(sid, names[sid].orEmpty(), tid, tname) }
         return out
     }
 

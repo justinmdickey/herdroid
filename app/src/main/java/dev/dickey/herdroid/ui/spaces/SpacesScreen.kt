@@ -24,6 +24,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -91,10 +94,19 @@ fun SpacesContent(
     onMore: ((AgentRow) -> Unit)? = null,
     /** The space open in the wide two-pane layout: its card is marked. */
     open: SpaceRef? = null,
+    /** Search: shown when [onFilter] is given and there is something to filter. [groups] and [helpers] arrive already filtered. */
+    filter: dev.dickey.herdroid.ui.agents.AgentFilter = dev.dickey.herdroid.ui.agents.AgentFilter(),
+    canFilter: Boolean = false,
+    onFilter: ((dev.dickey.herdroid.ui.agents.AgentFilter) -> Unit)? = null,
 ) = CompositionLocalProvider(LocalApprovals provides approvals) {
     Column(Modifier.fillMaxSize()) {
         val waiting = groups.sumOf { it.needsYou }
-        ScreenHeader(if (waiting > 0) "Spaces · $waiting waiting" else "Spaces") {
+        var searching by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+        val canSearch = onFilter != null && canFilter
+        if (canSearch && (searching || filter.query.isNotEmpty())) {
+            dev.dickey.herdroid.ui.agents.SearchHeader(filter.query, { onFilter!!(filter.copy(query = it)) }, { searching = false; onFilter!!(filter.copy(query = "")) }, "Search spaces")
+        } else ScreenHeader(if (waiting > 0) "Spaces · $waiting waiting" else "Spaces") {
+            if (canSearch) IconAction(HerdroidIcons.Search, "Search spaces") { searching = true }
             if (hasMachines) IconAction(HerdroidIcons.Plus, "New space", onClick = onNewSpace)
         }
         when {
@@ -105,6 +117,11 @@ fun SpacesContent(
                         Spacer(Modifier.height(4.dp))
                         dev.dickey.herdroid.ui.components.TextAction("Try the demo", Modifier.fillMaxWidth(), onClick = onDemo)
                     }
+                }
+            }
+            groups.isEmpty() && filter.active -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                EmptyState("No matches", "Nothing fits the search. Clear it to see every space.") {
+                    if (onFilter != null) Column(Modifier.width(240.dp)) { PillButton("Clear filters", onClick = { onFilter(dev.dickey.herdroid.ui.agents.AgentFilter()) }) }
                 }
             }
             groups.isEmpty() -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {

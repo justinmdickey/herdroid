@@ -44,17 +44,17 @@ data class MachineChip(val id: String, val name: String)
 
 /** The search field that replaces the Agents title while searching: close at the left, the field, and a clear icon. 56 dp like the header. */
 @Composable
-fun SearchHeader(query: String, onQuery: (String) -> Unit, onClose: () -> Unit) {
+fun SearchHeader(query: String, onQuery: (String) -> Unit, onClose: () -> Unit, placeholder: String = "Search agents") {
     val focus = androidx.compose.runtime.remember { androidx.compose.ui.focus.FocusRequester() }
     androidx.compose.runtime.LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
         IconAction(HerdroidIcons.Back, "Close search", onClick = onClose)
         Box(Modifier.weight(1f)) {
-            if (query.isEmpty()) Text("Search agents", color = TextMuted, fontSize = 16.sp)
+            if (query.isEmpty()) Text(placeholder, color = TextMuted, fontSize = 16.sp)
             BasicTextField(
                 value = query, onValueChange = onQuery, singleLine = true,
                 textStyle = TextStyle(color = TextPrimary, fontSize = 16.sp), cursorBrush = SolidColor(AccentText),
-                modifier = Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = "Search agents" },
+                modifier = Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = placeholder },
             )
         }
         if (query.isNotEmpty()) IconAction(HerdroidIcons.Close, "Clear search", tint = TextSecondary) { onQuery("") }

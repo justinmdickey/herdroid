@@ -137,7 +137,7 @@ fun AgentsContent(
         var searching by rememberSaveable { mutableStateOf(false) }
         val canSearch = onFilter != null && canFilter
         if (canSearch && (searching || filter.query.isNotEmpty())) {
-            SearchHeader(filter.query, { onFilter!!(filter.copy(query = it)) }) { searching = false; onFilter!!(filter.copy(query = "")) }
+            SearchHeader(filter.query, { onFilter!!(filter.copy(query = it)) }, { searching = false; onFilter!!(filter.copy(query = "")) })
         } else ScreenHeader(if (needsYou > 0) "Agents · $needsYou waiting" else "Agents") {
             if (canSearch && view is InboxView.Items) IconAction(HerdroidIcons.Search, "Search agents") { searching = true }
             if (onSort != null && view is InboxView.Items) Box {
