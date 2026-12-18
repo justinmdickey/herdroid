@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Search on the Agents tab also matches the agent's space and tab names, its title and the program's name, and ignores accents ("cafe" finds "café").
+- The Spaces tab has a search too: by space name, folder, machine or the agents inside. A space shows when it or any of its agents matches, with only the matching agents.
+
 ## 0.37.0
 
 - The working folder shows in a session's header, next to the machine: on the agent screen and in the live terminal, with the home folder as ~ and long paths cut from the left. It follows a `cd`. Tap it to see the whole path and copy it.
