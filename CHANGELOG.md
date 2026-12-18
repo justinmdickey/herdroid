@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.40.0
+
+- The approval card says at a glance what it does and why it asks. What: the agent's own description of the command when it gives one, else a plain summary built from the command by rules (deletes, branch and worktree removal, push and force push, reset --hard, clean, mv, chmod, downloaded scripts, sudo, installs). A line that does more than one thing (`;`, `||`, `&`, `$(`, a pipe) is never summarised by its first part; it stays as the command. Why: your hook's reason in a few words, else the riskiest thing the command does ("Force push", "Deletes files"), else nothing rather than a guess. The start of the command stays under it, small. Everything else is behind More.
+
 ## 0.39.0
 
 - Approval card: a long command's title names its first command and counts the rest ("and 34 more"), never cut mid-word at the front. A hook's reason is one plain line; the whole text is behind More.

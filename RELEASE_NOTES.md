@@ -1,5 +1,9 @@
 # Release notes
 
+## 0.40.0
+
+- The approval card says what it does and why it asks, in a few words. More has the rest.
+
 ## 0.39.0
 
 - Approval cards are small and read from the start of the command. More shows everything; the card folds while you type.
