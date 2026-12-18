@@ -217,7 +217,12 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
                     onNewSession = { launcherSpace = it.encode(); launcher = true },
                     onChanges = { d -> underChanges = q; pushed = "changes:" + sr.machineId + "|" + d },
                     onFiles = { d -> underChanges = q; pushed = "files:" + sr.machineId + "|" + d },
+                    // Back from a tile returns to this map (it is restored as "under"), then to the space.
+                    onOpenTabMap = { tabId -> underSpace = q; pushed = dev.dickey.herdroid.ui.tabmap.TabMapRef.encode(sr.machineId, sr.spaceId, tabId) },
                 )
+            } ?: run { pushed = null }
+            q.startsWith("tabmap:") -> dev.dickey.herdroid.ui.tabmap.TabMapRef.decode(q)?.let { (mid, sid, tid) ->
+                dev.dickey.herdroid.ui.tabmap.TabMapRoute(sid, tid, onBack = { pushed = null }, onOpen = { r -> underSpace = q; openAgent(r) })
             } ?: run { pushed = null }
             q.startsWith("changes:") -> dev.dickey.herdroid.ui.changes.ChangesRoute(q.removePrefix("changes:").substringBefore('|'), q.substringAfter('|')) { pushed = underChanges; underChanges = null }
             q.startsWith("files:") -> dev.dickey.herdroid.ui.files.FilesRoute(q.removePrefix("files:").substringBefore('|'), q.substringAfter('|')) { pushed = underChanges; underChanges = null }

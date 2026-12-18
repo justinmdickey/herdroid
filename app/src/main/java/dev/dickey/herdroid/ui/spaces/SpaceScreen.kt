@@ -1,10 +1,14 @@
 package dev.dickey.herdroid.ui.spaces
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,8 +25,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.dickey.herdroid.LocalContainer
+import dev.dickey.herdroid.ui.tabmap.TabWayIn
 import dev.dickey.herdroid.backend.AgentRef
 import dev.dickey.herdroid.backend.AgentRow
 import dev.dickey.herdroid.backend.GitInfo
@@ -46,6 +55,9 @@ import dev.dickey.herdroid.ui.components.IconAction
 import dev.dickey.herdroid.ui.components.ScreenHeader
 import dev.dickey.herdroid.ui.settings.PillButton
 import dev.dickey.herdroid.ui.theme.HerdroidIcons
+import dev.dickey.herdroid.ui.theme.TextPrimary
+import dev.dickey.herdroid.ui.theme.TextSecondary
+import dev.dickey.herdroid.ui.theme.TextMuted
 
 /** "Laptop · main · 3 changed": what sits under the space's name. Machine first, then the branch when git knows it. */
 internal fun spaceSubtitle(machineName: String, git: GitInfo?): String =
@@ -73,6 +85,9 @@ fun SpaceContent(
     onFiles: (() -> Unit)? = null,
     helperFolds: Set<String>? = null,
     onHelperFold: ((String) -> Unit)? = null,
+    /** Tabs of two or more panes, each with a way to open its map; empty hides them. */
+    tabMaps: List<dev.dickey.herdroid.ui.tabmap.TabWayIn> = emptyList(),
+    onOpenTabMap: ((String) -> Unit)? = null,
 ) = CompositionLocalProvider(LocalApprovals provides approvals) {
     Column(Modifier.fillMaxSize()) {
         ScreenHeader(group.name, subtitle = spaceSubtitle(group.machineName, git), onBack = onBack) {
@@ -87,6 +102,21 @@ fun SpaceContent(
                 }
             }
         } else {
+            if (tabMaps.isNotEmpty() && onOpenTabMap != null) {
+                tabMaps.forEach { t ->
+                    Row(
+                        Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).clickable { onOpenTabMap(t.tabId) }
+                            .padding(start = 12.dp, end = 12.dp, top = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(HerdroidIcons.Spaces, null, tint = TextSecondary, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Text(t.name, color = TextPrimary, fontSize = 15.sp, lineHeight = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        Text("${t.panes} panes", color = TextSecondary, fontSize = 13.sp, maxLines = 1, softWrap = false)
+                        Icon(HerdroidIcons.ChevronRight, null, tint = TextMuted, modifier = Modifier.padding(start = 8.dp).size(20.dp))
+                    }
+                }
+            }
             val (folds, toggle) = rememberHelperFolds(helperFolds, onHelperFold)
             val order = remember { ArrayList<String>() }
             LazyColumn(
@@ -105,7 +135,7 @@ fun SpaceContent(
 
 /** The space screen wired to the app: reads the rows and layouts itself, so it stays right while agents come and go. */
 @Composable
-fun SpaceRoute(ref: SpaceRef, onBack: () -> Unit, onOpen: (AgentRef) -> Unit, onNewSession: (SpaceRef) -> Unit, onChanges: (String) -> Unit = {}, onFiles: (String) -> Unit = {}) {
+fun SpaceRoute(ref: SpaceRef, onBack: () -> Unit, onOpen: (AgentRef) -> Unit, onNewSession: (SpaceRef) -> Unit, onChanges: (String) -> Unit = {}, onFiles: (String) -> Unit = {}, onOpenTabMap: (String) -> Unit = {}) {
     val c = LocalContainer.current
     val rows by c.connections.rows.collectAsState()
     val layouts by c.connections.layouts.collectAsState()
@@ -123,8 +153,14 @@ fun SpaceRoute(ref: SpaceRef, onBack: () -> Unit, onOpen: (AgentRef) -> Unit, on
     val folds by c.settings.foldedHelpers.collectAsState(initial = emptySet())
     val foldScope = rememberCoroutineScope()
     val acts = listActions(onOpen)
+    // A tab is worth a map when it holds more than one pane; an unnamed tab is called after its place in the space.
+    val tabMaps = remember(layouts, ref) {
+        layouts[ref.machineId]?.spaces?.firstOrNull { it.id == ref.spaceId }?.tabs.orEmpty()
+            .mapIndexedNotNull { i, t -> if (t.terminals.size >= 2) TabWayIn(t.id, t.name.ifBlank { "Tab ${i + 1}" }, t.terminals.size) else null }
+    }
     Box(Modifier.fillMaxSize()) {
         SpaceContent(group, board.view, gitMap[key], now, onBack, onOpen, { onNewSession(ref) }, onMore = acts.onMore, actions = acts.answers, approvals = approvals.withUnread(rows),
+            tabMaps = tabMaps, onOpenTabMap = onOpenTabMap,
             helperFolds = folds, onHelperFold = { k -> foldScope.launch { c.settings.toggleHelperFold(k) } },
             // Only once git answered for the folder: many spaces have none.
             onChanges = if (gitMap[key] != null) ({ onChanges(group.dir) }) else null,

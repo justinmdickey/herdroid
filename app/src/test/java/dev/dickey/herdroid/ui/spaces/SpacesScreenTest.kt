@@ -157,6 +157,16 @@ class SpacesScreenTest {
         onNodeWithText("main · 3 changed").assertIsDisplayed()
     } }
 
+    @Test fun `a tab with two or more panes gets a way to open its map`() { with(rule) {
+        val b = board(); val g = b.groups.first { it.name == "storefront" }
+        var opened: String? = null
+        val maps = listOf(dev.dickey.herdroid.ui.tabmap.TabWayIn("tab-store-main", "Tab 1", 4))
+        shot("space-tabmap-entry") { SpaceContent(g, b.view, null, t0, {}, {}, {}, tabMaps = maps, onOpenTabMap = { opened = it }) }
+        onNodeWithText("4 panes").assertIsDisplayed()
+        onNodeWithText("Tab 1").performClick()
+        assertEquals("tab-store-main", opened)
+    } }
+
     @Test fun `no machines offers the demo, no spaces offers a new one`() { with(rule) {
         var demo = 0; var added = 0
         setContent { dev.dickey.herdroid.ui.theme.HerdroidTheme { SpacesContent(emptyList(), false, emptyMap(), {}, {}, {}, { added++ }, { demo++ }) } }
