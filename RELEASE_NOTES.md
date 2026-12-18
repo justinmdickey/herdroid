@@ -1,7 +1,8 @@
 # Release notes
 
-## Unreleased
+## 0.39.0
 
+- Approval cards are small and read from the start of the command. More shows everything; the card folds while you type.
 - Spaces stay until you delete them. Delete one from its page or by holding its card.
 - Herdr TUI machines show their workspaces as spaces, and the tab map works there.
 

@@ -1,7 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.39.0
 
+- Approval card: a long command's title names its first command and counts the rest ("and 34 more"), never cut mid-word at the front. A hook's reason is one plain line; the whole text is behind More.
+- The approval card is compact: title, one reason line, the answers and More. The command lines live behind More. With the keyboard up the card folds to one line and its buttons, so typing stays in view; a prompt that may be stale still says so.
 - Spaces stay when their last session leaves: an empty space keeps its place on the Spaces tab and says "No agents". You decide when it goes: delete a space from its page's header or by holding its card. The question names the sessions in it; they keep running and move to No space. Nothing is killed. Not checked against Herdr desktop's handling of an empty space.
 - Herdr TUI machines: the Spaces tab, a space's page and the tab map show the TUI's workspaces, tabs and agent panes, read-only. New space, starting into a space, moving and deleting are hidden there.
 - On a TUI machine a blocked agent's kind of question comes from Herdr's own detection rule when it names one.
