@@ -35,8 +35,9 @@ import org.robolectric.annotation.GraphicsMode
 class GitStripTest {
     @get:Rule val rule: ComposeRule = createAndroidComposeRule<ComponentActivity>()
 
+    // The demo stamps its agents with the real clock; the picture needs a fixed age.
     private fun ui(git: GitInfo?, latency: Long? = null) = AgentUi(
-        AgentRow(DemoBackend("demo-a").agents.value.first(), "Laptop"), "● Working\n", true, "",
+        AgentRow(DemoBackend("demo-a").agents.value.first().copy(sinceMs = 1_800_000_060_000L - 120_000), "Laptop"), "● Working\n", true, "",
         nowMs = 1_800_000_060_000L, canChanges = true, git = git, latency = latency,
     )
 
