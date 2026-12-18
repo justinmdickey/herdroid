@@ -100,7 +100,7 @@ class ApprovalBookTest {
         val book = ApprovalBook(scope, MutableStateFlow(rows), { if (it == "demo-a") a else b }, looks = listOf(0)).apply { start() }
         val all = withTimeout(5_000) { book.all.first { it.size == 4 } }
         val script = all[AgentRef("demo-a", "t1")]!!
-        assertEquals("Run rm -rf build/ +10 lines", script.title); assertEquals("Add a rounding test and run it", script.about); assertEquals("Hook: Deletes a folder (rm -rf)", script.reason)
+        assertEquals("Run rm -rf build/ and 10 more", script.title); assertEquals("Add a rounding test and run it", script.about); assertEquals("Hook: Deletes a folder (rm -rf). User must confirm.", script.reason)
         assertEquals("rm -rf build/", script.preview(6).lines.single { it.mark }.text); assertTrue(script.certain)
         val push = all[AgentRef("demo-a", "t6")]!!
         assertTrue(push.certain)

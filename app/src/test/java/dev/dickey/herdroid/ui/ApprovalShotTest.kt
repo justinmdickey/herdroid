@@ -58,6 +58,8 @@ class ApprovalShotTest {
 
     @Test fun longScript() = with(rule) { shot("approval-script", loads = true) { AgentContent(ui(ApprovalSamples.script()), AgentCallbacks()) } }
 
+    @Test fun longChain() = with(rule) { shot("approval-chain", loads = true) { AgentContent(ui(ApprovalSamples.chain(), ApprovalSamples.CHAIN_ABOUT), AgentCallbacks()) } }
+
     @Test fun shortCommand() = with(rule) { shot("approval-short", loads = true) { AgentContent(ui(ApprovalSamples.shortCommand(), "Run the tax tests"), AgentCallbacks()) } }
 
     @Test fun fileEdit() = with(rule) { shot("approval-edit", loads = true) { AgentContent(ui(ApprovalSamples.edit(), "Tax.kt"), AgentCallbacks()) } }

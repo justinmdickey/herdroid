@@ -70,6 +70,55 @@ object ApprovalSamples {
     /** The same, as drawn 60 columns wide. */
     val SCRIPT_SCREEN = dialog("Bash command", SCRIPT.lines() + SCRIPT_ABOUT + "" + HOOK.chunkedWords(56))
 
+    // ---- the case from issue #85: a chain whose first line runs on, and a hook that lists every pattern it knows
+
+    const val CHAIN_ABOUT = "Drop the merged tab-map worktree and its branch"
+    const val CHAIN_HOOK = "Hook PreToolUse:Bash requires confirmation for this command: Destructive git command (force push / +refspec / remote delete / reset --hard / clean -f / branch -D). User must confirm. Prefer --force-with-lease over --force."
+    const val CHAIN_FIRST = "git worktree remove --force ../herdroid-tabmap && git branch -q -D feat/tab-map && git log --oneline -2 feat/tab-map && git push origin :feat/tab-map && git remote prune origin"
+
+    /** 35 lines: the long chain first, then the cleanup around it. */
+    val CHAIN = (listOf(CHAIN_FIRST) + listOf(
+            "git worktree list",
+            "git log --oneline -5",
+            "git status --short",
+            "rm -rf .gradle/configuration-cache",
+            "git branch -a --merged HEAD",
+            "git worktree prune",
+            "git log --oneline -2",
+            "./gradlew test --tests '*TabMapTest'",
+            "git diff --stat HEAD~2..HEAD",
+            "ls ../herdroid-tabmap",
+            "git tag --list 'feat/tab-map*'",
+            "git stash list",
+            "git branch -v",
+            "git rev-parse --short HEAD",
+            "grep -rn 'tab-map' README.md",
+            "./gradlew :app:compileDebugKotlin",
+            "git log --format=%H -1",
+            "wc -l README.md",
+            "git config --get remote.origin.url",
+            "du -sh .gradle",
+            "git reflog --date=short -5",
+            "ls -la ../",
+            "git show --stat HEAD",
+            "find . -name '*.orig'",
+            "git for-each-ref --format='%(refname)' refs/heads",
+            "git check-ignore .gradle",
+            "git ls-files --modified",
+            "git clean -nd",
+            "echo done",
+            "pwd",
+            "git remote -v",
+            "git log --oneline -1 origin/main",
+            "git ls-files --others --exclude-standard",
+            "date -u +%Y-%m-%dT%H:%M:%SZ",
+        )
+    ).joinToString("\n")
+
+    fun chainCalls() = calls("Bash", "command" to CHAIN, "description" to CHAIN_ABOUT)
+    val CHAIN_SCREEN = dialog("Bash command", CHAIN.lines() + CHAIN_ABOUT + "" + CHAIN_HOOK.chunkedWords(56))
+    fun chain() = Approvals.of(agent(), CHAIN_SCREEN, chainCalls())
+
     private fun String.chunkedWords(width: Int): List<String> = split(' ').fold(mutableListOf("")) { l, w ->
         if (l.last().isEmpty()) l[l.lastIndex] = w else if (l.last().length + 1 + w.length <= width) l[l.lastIndex] = l.last() + " " + w else l += w
         l

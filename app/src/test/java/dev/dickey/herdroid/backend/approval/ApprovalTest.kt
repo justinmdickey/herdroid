@@ -22,9 +22,9 @@ class ApprovalTest {
 
     @Test fun `a long script says what it does, why it asks and which line that is`() {
         val a = ApprovalSamples.script()
-        assertEquals("Run git branch -D sample/tax +18 lines", a.title)
+        assertEquals("Run git branch -D sample/tax and 18 more", a.title)
         assertEquals(ApprovalSamples.SCRIPT_ABOUT, a.about)
-        assertEquals("Hook: Destructive git command (force push / reset --hard / clean -f / branch -D)", a.reason)
+        assertEquals("Hook: Destructive git command. User must confirm.", a.reason)
         assertEquals(ApprovalSamples.HOOK, a.reasonFull)   // the sheet has the hook's own words, all of them
         assertTrue(a.certain)
         assertTrue(a.pair); assertEquals(emptyList<Choice>(), a.choices)
@@ -32,6 +32,56 @@ class ApprovalTest {
         val p = a.preview(6)
         assertEquals(listOf("R=/home/user/work/billing", "cd \"\$R\"", "writes \$S/TaxTest.kt · 6 lines", "writes \$S/notes.md · 2 lines", "git branch -D sample/tax"), p.lines.take(5).map { it.text })
         assertEquals("git branch -D sample/tax", p.lines.single { it.mark }.text)
+    }
+
+    @Test fun `a long chain says its first command, how many more, and the hook in one line`() {
+        val a = ApprovalSamples.chain()
+        assertEquals("Run git worktree remove --force ../herdroid-tabmap and 34 more", a.title)
+        assertEquals("Hook: Destructive git command. User must confirm.", a.reason)
+        assertEquals(ApprovalSamples.CHAIN_HOOK, a.reasonFull)   // the sheet has the hook's own words, all of them
+        assertEquals(ApprovalSamples.CHAIN_ABOUT, a.about)
+        assertTrue(a.certain); assertTrue(a.pair)
+        assertEquals(ApprovalSamples.CHAIN, a.full)
+        val p = a.preview(6)
+        assertEquals(6, p.lines.size)
+        assertTrue(p.lines.first().text, p.lines.first().text.startsWith("git worktree remove --force ../herdroid-tabmap"))
+        assertTrue(p.lines.first().text, p.lines.first().text.endsWith("…"))   // cut at the end, never mid-word at the front
+        assertTrue(p.lines.first().mark)
+        assertEquals(listOf("git worktree list", "git log --oneline -5", "git status --short"), p.lines.drop(1).take(3).map { it.text })
+        assertEquals("29 more lines", p.cut)
+        assertTrue(a.more(p))
+    }
+
+    // ---- titles: always from the beginning, and they count what is left out
+
+    private fun bash(c: String, about: String = "") = Approvals.of(ApprovalSamples.agent(), ApprovalSamples.dialog("Bash command", c.lines() + about), ApprovalSamples.calls("Bash", "command" to c, "description" to about))
+
+    @Test fun `a single command is the whole title`() {
+        assertEquals("Run git worktree list", bash("git worktree list").title)
+    }
+
+    @Test fun `a chain on one line names its first command and counts the rest`() {
+        assertEquals("Run git branch -D feat/x and 2 more", bash("git branch -D feat/x && git log -2 && git status").title)
+        assertEquals("Run printf '%s' 'a && b' and 1 more", bash("printf '%s' 'a && b' && echo done").title)   // an && inside quotes is not a chain
+    }
+
+    @Test fun `a heredoc that writes a file is one line of its own`() {
+        assertEquals("Write notes.md", bash("cat > notes.md <<'EOF'\nhello\nEOF").title)
+        assertEquals("Run ls and 3 more", bash("cat > notes.md <<'EOF'\nhello\nEOF\nls").title)
+    }
+
+    @Test fun `a very long single line is cut at the end, on a word`() {
+        val a = bash("git log --oneline " + (1..30).joinToString(" ") { "--author=person-$it" })
+        assertTrue(a.title, a.title.startsWith("Run git log --oneline --author=person-1"))
+        assertTrue(a.title, a.title.endsWith("…"))
+        assertTrue(a.title, a.title.length <= 82)
+    }
+
+    @Test fun `a hook reason keeps its first sentence, not the pattern list`() {
+        fun reason(msg: String) = Approvals.of(ApprovalSamples.agent(), ApprovalSamples.dialog("Bash command", listOf("npm test", "Run it", "", "Hook PreToolUse:Bash requires confirmation for this command: $msg")), ApprovalSamples.calls("Bash", "command" to "npm test", "description" to "Run it")).reason
+        assertEquals("Hook: Destructive git command. User must confirm.", reason("Destructive git command (force push / +refspec / remote delete / branch -D). User must confirm. Prefer --force-with-lease over --force."))
+        assertEquals("Hook: Deletes a folder (rm -rf). User must confirm.", reason("Deletes a folder (rm -rf). User must confirm."))   // a bracket with no list inside is kept
+        assertEquals("Hook: Nothing else to say.", reason("Nothing else to say."))
     }
 
     @Test fun `the marked line is shown even when it comes late, and what is left out is counted`() {
@@ -129,12 +179,12 @@ class ApprovalTest {
 
     @Test fun `when the transcript and the screen disagree the screen comes first`() {
         val a = Approvals.of(agent(), dialog("Bash command", listOf("npm install", "", "Install packages")), calls("Bash", "command" to "npm test", "description" to "Run the tests"))
-        assertEquals("Run npm install +3 lines", a.title)
+        assertEquals("Run npm install and 3 more", a.title)
         assertEquals("npm install\n\nInstall packages\n\n# Also waiting, from the conversation:\nnpm test", a.full)   // and the other one is shown too
         assertFalse(a.certain)
         // Without a gap the description cannot be told from a second line of the command: both are shown, neither is a title.
         val close = Approvals.of(agent(), dialog("Bash command", listOf("npm install", "Install packages")), emptyList())
-        assertEquals("Run npm install +1 line", close.title); assertEquals("npm install\nInstall packages", close.full)
+        assertEquals("Run npm install and 1 more", close.title); assertEquals("npm install\nInstall packages", close.full)
     }
 
     @Test fun `a command that only starts the same is another command`() {
