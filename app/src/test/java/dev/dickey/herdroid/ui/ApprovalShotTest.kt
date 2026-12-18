@@ -7,7 +7,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeRight
 import dev.dickey.herdroid.backend.Agent
@@ -29,6 +29,7 @@ import dev.dickey.herdroid.ui.agent.PeekCallbacks
 import dev.dickey.herdroid.ui.agent.PeekContent
 import dev.dickey.herdroid.ui.agents.AgentsContent
 import dev.dickey.herdroid.ui.agents.RowActions
+import dev.dickey.herdroid.ui.approval.ApprovalCard
 import dev.dickey.herdroid.ui.approval.ApprovalDetails
 import dev.dickey.herdroid.ui.theme.HerdroidTheme
 import org.junit.Assert.assertEquals
@@ -53,8 +54,8 @@ class ApprovalShotTest {
         AgentMsg("a1", last, t0 + 4_000),
         ToolCall("t1", "c1", "Bash", step, step, null, ToolStatus.Running, t0 + 5_000),
     )
-    private fun ui(a: Approval?, step: String = ApprovalSamples.SCRIPT_ABOUT, agent: Agent = ApprovalSamples.agent()) =
-        AgentUi(AgentRow(agent, "Laptop"), a?.screen.orEmpty(), connected = true, draft = "", nowMs = t0 + 60_000, chat = chat(step), showChat = true, zone = ZoneOffset.UTC, approval = a)
+    private fun ui(a: Approval?, step: String = ApprovalSamples.SCRIPT_ABOUT, agent: Agent = ApprovalSamples.agent(), draft: String = "") =
+        AgentUi(AgentRow(agent, "Laptop"), a?.screen.orEmpty(), connected = true, draft = draft, nowMs = t0 + 60_000, chat = chat(step), showChat = true, zone = ZoneOffset.UTC, approval = a)
 
     @Test fun longScript() = with(rule) { shot("approval-script", loads = true) { AgentContent(ui(ApprovalSamples.script()), AgentCallbacks()) } }
 
@@ -126,6 +127,8 @@ class ApprovalShotTest {
 
     @Test fun plainQuestion() = with(rule) {
         shot("approval-plain", loads = true) { AgentContent(ui(ApprovalSamples.plainQuestion(), "Run"), AgentCallbacks()) }
+        onNodeWithText("Program says: Run: make test").assertDoesNotExist()   // behind More
+        onNodeWithText("More").performClick(); waitForIdle()
         onNodeWithText("Program says: Run: make test").assertIsDisplayed()
         Unit
     }
@@ -153,16 +156,46 @@ class ApprovalShotTest {
 
     @Test fun aTapOpensAllOfIt() { with(rule) {
         setContent { HerdroidTheme { AgentContent(ui(ApprovalSamples.script()), AgentCallbacks()) } }
-        onNodeWithContentDescription("Show all of it").performScrollTo().performClick()
+        onNodeWithText("More").performClick()
         waitForIdle()
         onNodeWithText("S=/tmp/work/0380/scratchpad").assertExists()   // the skipped setup is there too
     } }
 
-    @Test fun showAllIsOnlyThereWhenThereIsMore() { with(rule) {
-        setContent { HerdroidTheme { AgentContent(ui(ApprovalSamples.shortCommand()), AgentCallbacks()) } }
+    @Test fun theCardIsCompactAndMoreHoldsTheRest() { with(rule) {
+        setContent { HerdroidTheme { AgentContent(ui(ApprovalSamples.shortCommand(), "Run the tax tests"), AgentCallbacks()) } }
+        onNodeWithText("./gradlew test --tests '*TaxTest'").assertDoesNotExist()   // the code lines live in the sheet, not the card
+        onNodeWithText("More").performClick()
+        waitForIdle()
         onNodeWithText("./gradlew test --tests '*TaxTest'").assertExists()
-        onNodeWithText("Show all").assertDoesNotExist()
     } }
+
+    @Test fun compactCard() = with(rule) {
+        shot("approval-compact", loads = true) { ApprovalCard(ApprovalSamples.script(), true, {}, {}, {}, keyboardOpen = false) }
+        onNodeWithText("Run git branch -D sample/tax and 18 more").assertIsDisplayed()
+        onNodeWithText("Hook: Destructive git command. User must confirm.").assertIsDisplayed()
+        onNodeWithText("git branch -D sample/tax").assertDoesNotExist()   // no code lines on the card
+        onNodeWithContentDescription("Approve").assertIsDisplayed()
+        onNodeWithText("More").assertExists()
+        Unit
+    }
+
+    @Test fun foldedWithTheKeyboard() = with(rule) {
+        shot("approval-folded", loads = true) { ApprovalCard(ApprovalSamples.script(), true, {}, {}, {}, keyboardOpen = true) }
+        onNodeWithText("Run git branch -D sample/tax and 18 more").assertExists()
+        onNodeWithText("Hook: Destructive git command. User must confirm.").assertDoesNotExist()
+        onNodeWithContentDescription("Approve").assertIsDisplayed()
+        onNodeWithContentDescription("Deny").assertIsDisplayed()
+        Unit
+    }
+
+    @Test fun theBoxTakesTextWhileACardShows() = with(rule) {
+        val draft = androidx.compose.runtime.mutableStateOf("")
+        setContent { HerdroidTheme { AgentContent(ui(ApprovalSamples.script(), draft = draft.value), AgentCallbacks(reply = dev.dickey.herdroid.ui.reply.ComposerCallbacks(onDraft = { draft.value = it }))) } }
+        onNodeWithContentDescription("Message agent").performTextInput("keep going")
+        onNodeWithText("keep going").assertIsDisplayed()
+        onNodeWithContentDescription("Approve").assertIsDisplayed()   // and the card is still there to answer
+        Unit
+    }
 
     @Test fun terminal() = with(rule) {
         shot("approval-terminal") {

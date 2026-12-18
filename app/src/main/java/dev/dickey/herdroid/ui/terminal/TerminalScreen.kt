@@ -242,7 +242,7 @@ fun TerminalContent(ui: TerminalUi, cb: TerminalCallbacks, pill: @Composable () 
         }
         if (ui.state is TermState.Reconnecting) dev.dickey.herdroid.ui.components.OfflineStrip()
         // The prompt itself is on the terminal above: the card says the same in fewer lines.
-        ui.agent?.let { dev.dickey.herdroid.ui.approval.openApproval(it, ui.approval) }?.let { dev.dickey.herdroid.ui.approval.ApprovalCard(it, ui.state == TermState.Live, cb.onApprove, cb.onDeny, cb.onChoose, maxLines = 3) }
+        ui.agent?.let { dev.dickey.herdroid.ui.approval.openApproval(it, ui.approval) }?.let { dev.dickey.herdroid.ui.approval.ApprovalCard(it, ui.state == TermState.Live, cb.onApprove, cb.onDeny, cb.onChoose) }
         if (ui.search != null) return@Column
         pill()
         val keyRow: @Composable () -> Unit = {
