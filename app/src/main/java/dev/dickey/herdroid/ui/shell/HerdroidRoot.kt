@@ -228,7 +228,7 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
                 )
             } ?: run { pushed = null }
             q.startsWith("tabmap:") -> dev.dickey.herdroid.ui.tabmap.TabMapRef.decode(q)?.let { (mid, sid, tid) ->
-                dev.dickey.herdroid.ui.tabmap.TabMapRoute(sid, tid, onBack = { pushed = null }, onOpen = { r -> underSpace = q; openAgent(r) })
+                dev.dickey.herdroid.ui.tabmap.TabMapRoute(mid, sid, tid, onBack = { pushed = null }, onOpen = { r -> underSpace = q; openAgent(r) })
             } ?: run { pushed = null }
             q.startsWith("changes:") -> dev.dickey.herdroid.ui.changes.ChangesRoute(q.removePrefix("changes:").substringBefore('|'), q.substringAfter('|')) { pushed = underChanges; underChanges = null }
             q.startsWith("files:") -> dev.dickey.herdroid.ui.files.FilesRoute(q.removePrefix("files:").substringBefore('|'), q.substringAfter('|')) { pushed = underChanges; underChanges = null }

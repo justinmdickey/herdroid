@@ -25,7 +25,7 @@ object TabMapPoll {
     suspend fun refreshOnce(ids: List<String>, read: suspend (String) -> ScreenText, set: (String, TileRead) -> Unit) {
         coroutineScope {
             for (id in ids) launch {
-                val r = runCatching { read(id) }
+                val r = try { Result.success(read(id)) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
                 set(id, r.fold({ TileRead(TabMap.lastLines(it.text)) }, { TileRead(emptyList(), stale = true) }))
             }
         }

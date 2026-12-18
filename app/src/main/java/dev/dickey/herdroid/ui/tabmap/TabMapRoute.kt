@@ -32,25 +32,25 @@ object TabMapRef {
 
 /** The tab map wired to the app: the tab's terminals from the machine's document, each tile refreshed every 2 s while shown. */
 @Composable
-fun TabMapRoute(spaceId: String, tabId: String, onBack: () -> Unit, onOpen: (dev.dickey.herdroid.backend.AgentRef) -> Unit) {
+fun TabMapRoute(machineId: String, spaceId: String, tabId: String, onBack: () -> Unit, onOpen: (dev.dickey.herdroid.backend.AgentRef) -> Unit) {
     val c = LocalContainer.current
     val rows by c.connections.rows.collectAsState()
     val layouts by c.connections.layouts.collectAsState()
-    val machineName = rows.firstOrNull { it.agent.machineId == spaceId }?.machineName.orEmpty()
-    val layout = layouts[spaceId]
+    val machineName = rows.firstOrNull { it.agent.machineId == machineId }?.machineName.orEmpty()
+    val layout = layouts[machineId]
     val info = layout?.spaces?.firstOrNull { it.id == spaceId }
     val tab = info?.tabs?.firstOrNull { it.id == tabId }
     if (tab == null) { LaunchedEffect(Unit) { onBack() }; return }
-    val agents: List<AgentRow> = rows.filter { it.agent.machineId == spaceId }
+    val agents: List<AgentRow> = rows.filter { it.agent.machineId == machineId }
     val tiles = remember(tab.terminals, agents) { TabMap.tiles(tab.terminals, agents) }
     val reads = remember { mutableStateMapOf<String, TileRead>() }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     // Reads only, never an attach and never a resize. Stops when the screen leaves composition and when the app is in the background.
-    LaunchedEffect(tab.terminals, spaceId) {
+    LaunchedEffect(tab.terminals, machineId) {
         lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
             TabMapPoll.poll(
                 tab.terminals,
-                { id -> (c.connections.backend(spaceId) ?: throw LinkLost("Not connected")).readScreen(id) },
+                { id -> (c.connections.backend(machineId) ?: throw LinkLost("Not connected")).readScreen(id) },
                 { id, r -> reads[id] = TabMapPoll.merge(reads[id], r) },
             )
         }
