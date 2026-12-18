@@ -67,11 +67,12 @@ class TuiSpacesTest {
         val l = TuiSpaces.layout(capturedSnapshot)
         assertEquals(listOf("~", "web"), l.spaces.map { it.name })
         val w1 = l.spaces.first { it.name == "~" }
-        assertEquals(listOf(TabInfo("w1:t1", "1", listOf("w1:p1", "w1:p6", "w1:p3")), TabInfo("w1:t2", "three-panes", listOf("w1:p2", "w1:p5", "w1:p4"))), w1.tabs)
+        // Only the capture's three agents (all in w1:t1) get a row; the other panes are shells and drop out.
+        assertEquals(listOf(TabInfo("w1:t1", "1", listOf("w1:p1", "w1:p6", "w1:p3")), TabInfo("w1:t2", "three-panes", emptyList())), w1.tabs)
         val web = l.spaces.last()
-        assertEquals(listOf(TabInfo("w2:t1", "1", listOf("w2:p1", "w2:p4", "w2:p3")), TabInfo("w2:t2", "work", listOf("w2:p2", "w2:p6", "w2:p5"))), web.tabs)
-        // The pane id is the agent id the app uses, so a space's terminals are the agents of its panes.
-        assertEquals(listOf("w2:p2", "w2:p6", "w2:p5"), web.tabs.last().terminals)
+        assertEquals(listOf(TabInfo("w2:t1", "1", emptyList()), TabInfo("w2:t2", "work", emptyList())), web.tabs)
+        // A tab of plain shells comes out with no terminals: the app has no row for a shell pane on a TUI machine.
+        assertTrue(w1.tabs.last().terminals.isEmpty())
     }
 
     @Test fun `a pane whose tab is not listed is dropped, an empty tab stays`() {
@@ -99,7 +100,8 @@ class TuiSpacesTest {
         val server = FakeTuiServer(backgroundScope)
         server.workspaces["w2"] = "web"
         server.panes["w1:p1"] = FakePane("w1:p1", "working")
-        server.panes["w1:p2"] = FakePane("w1:p2", agent = null, workspace = "w2")
+        // An agent pane in w2: the fake lists only agent panes under `agents`, as the real snapshot does, and only those get a row.
+        server.panes["w1:p2"] = FakePane("w1:p2", workspace = "w2")
         val backend = TuiBackend("m1", server.opener, TuiTiming(callTimeoutMs = 5_000, pingEveryMs = 30_000), nowMs = { 0L })
         val job = backgroundScope.async { runCatching { backend.run() }.exceptionOrNull() }
         testScheduler.advanceTimeBy(1_000); runCurrent()
@@ -121,7 +123,8 @@ class TuiSpacesTest {
         val job = backgroundScope.async { runCatching { backend.run() }.exceptionOrNull() }
         testScheduler.advanceTimeBy(1_000); runCurrent()
         assertEquals(listOf("w1:p1"), backend.layout.value!!.spaces.first().terminals)
-        server.panes["w1:p2"] = FakePane("w1:p2", agent = null)
+        // An agent pane: a TUI layout lists only agent panes, so the new pane must be an agent to show up.
+        server.panes["w1:p2"] = FakePane("w1:p2")
         server.emit("pane_created")
         testScheduler.advanceTimeBy(1_000); runCurrent()
         assertEquals(listOf("w1:p1", "w1:p2"), backend.layout.value!!.spaces.first().terminals)

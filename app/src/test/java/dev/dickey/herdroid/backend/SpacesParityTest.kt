@@ -1,6 +1,7 @@
 package dev.dickey.herdroid.backend
 
 import dev.dickey.herdroid.backend.core.SpacesDoc
+import dev.dickey.herdroid.backend.tui.TuiAgentInfo
 import dev.dickey.herdroid.backend.tui.TuiSpaces
 import dev.dickey.herdroid.backend.tui.capturedSnapshot
 import kotlinx.serialization.json.Json
@@ -9,14 +10,25 @@ import org.junit.Test
 
 /**
  * The same fixture space shown through both backends: a herdr-core `herdr-app` document on one side, the captured Herdr TUI
- * `session.snapshot` on the other (see [capturedSnapshot]). Both parsers are fed their real captured shape; what the screens get
+ * `session.snapshot` on the other (see [capturedSnapshot], with the web panes derived as agents, [webAgentsSnapshot]). Both
+ * parsers are fed their captured shape; what the screens get
  * must be the same space, with the same tabs and the same terminals in the same order. The document fixture uses the workspace's
  * own ids, which a document is free to carry: ids are opaque strings on both sides.
  */
 class SpacesParityTest {
 
+    /**
+     * The capture with the six "web" panes also listed under `agents`: derived, not captured (the real capture lists them as
+     * shells, and a TUI layout keeps only agent panes; the document on the other side lists them all).
+     */
+    private val webAgentsSnapshot = capturedSnapshot.copy(
+        agents = capturedSnapshot.agents + capturedSnapshot.panes
+            .filter { it.workspaceId == "w2" }
+            .map { pane -> TuiAgentInfo(agent = "claude", agentStatus = pane.agentStatus, workspaceId = pane.workspaceId, tabId = pane.tabId, paneId = pane.paneId) },
+    )
+
     /** The fixture space as the TUI shows it: the "web" workspace, its "work" tab of three panes (w2:p2, w2:p6, w2:p5). */
-    private val tuiSpace = TuiSpaces.layout(capturedSnapshot).spaces.last()
+    private val tuiSpace = TuiSpaces.layout(webAgentsSnapshot).spaces.last()
 
     /** The same space as a core document: same name, ids, both tabs and pane order, in the document's own shape. */
     private val coreDoc = """
@@ -44,7 +56,7 @@ class SpacesParityTest {
     @Test fun `placing agents through both layouts puts them in the same space and tab`() {
         val agents = listOf(Agent("m1", "w2:p2", "w2:p2", cwd = "/work/web", state = AgentState.Working), Agent("m1", "w2:p6", "w2:p6", cwd = "/work/web"), Agent("m1", "w2:p5", "w2:p5", cwd = "/work/web"))
         val fromDoc = Spaces.places(docLayout, agents)
-        val fromSnap = Spaces.places(TuiSpaces.layout(capturedSnapshot), agents)
+        val fromSnap = Spaces.places(TuiSpaces.layout(webAgentsSnapshot), agents)
         for (a in agents) {
             assertEquals(fromSnap[a.id], fromDoc[a.id])
             assertEquals("web", fromDoc[a.id]!!.name)
