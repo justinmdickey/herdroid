@@ -253,9 +253,12 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
     var fNeeds by rememberSaveable { mutableStateOf(false) }
     var fMachine by rememberSaveable { mutableStateOf<String?>(null) }
     val filter = AgentFilter(fQuery, fNeeds, fMachine)
+    var sQuery by rememberSaveable { mutableStateOf("") }
+    val spacesFilter = AgentFilter(sQuery)
     val sortMode by c.settings.sortMode.collectAsState(initial = dev.dickey.herdroid.backend.SortMode.Priority)
     val layouts by c.connections.layouts.collectAsState()
     val board = remember(rows, layouts, machines, showAll) { dev.dickey.herdroid.ui.spaces.SpaceBoard.of(rows, layouts, machines, showAll) }
+    val spacesBoard = remember(board, spacesFilter) { dev.dickey.herdroid.ui.spaces.SpacesFilter.apply(board.groups, board.view?.helpers.orEmpty(), spacesFilter) }
     val view = InboxView.of(filter.apply(rows), hasMachines = machines.isNotEmpty(), showFinished = showAll, mode = sortMode)
     // The last screen line of the quiet terminals (the few the list shows), refreshed while the Agents tab is up.
     val previews = remember { mutableStateMapOf<String, String>() }
@@ -352,15 +355,16 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (tab) {
                 Tab.Spaces -> dev.dickey.herdroid.ui.spaces.SpacesContent(
-                    groups = board.groups, hasMachines = machines.isNotEmpty(), git = git,
+                    groups = spacesBoard.groups, hasMachines = machines.isNotEmpty(), git = git,
                     onOpenSpace = { pushed = "space:" + it.encode() },
                     onOpenAgent = openFromTab,
                     onNewSpace = { launcherSpace = "new"; launcher = true },
                     onAddMachine = { tab = Tab.Machines; pushed = "machine:new" },
                     onDemo = { scope.launch { addDemo(c) } },
                     onRefresh = { scope.launch { c.connections.retryNow() } },
-                    helpers = board.view?.helpers.orEmpty(), approvals = approvals, actions = acts.answers, onMore = acts.onMore, helperFolds = helperFolds,
+                    helpers = spacesBoard.helpers, approvals = approvals, actions = acts.answers, onMore = acts.onMore, helperFolds = helperFolds,
                     open = openSpaceRef,
+                    filter = spacesFilter, canFilter = board.groups.isNotEmpty(), onFilter = { f -> sQuery = f.query },
                 )
                 Tab.Agents -> AgentsContent(
                     view = view, needsYou = AgentSort.needsYou(rows), nowMs = now, previews = previews,

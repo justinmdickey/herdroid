@@ -14,13 +14,20 @@ data class AgentFilter(val query: String = "", val needsYouOnly: Boolean = false
 
     fun apply(rows: List<AgentRow>): List<AgentRow> {
         if (!active) return rows
-        val words = fold(query).split(Regex("\\s+")).filter { it.isNotEmpty() }
         return rows.filter { r ->
             (machineId == null || r.agent.machineId == machineId) &&
                 (!needsYouOnly || r.agent.live && (r.agent.state == dev.dickey.herdroid.backend.AgentState.Blocked || r.agent.state == dev.dickey.herdroid.backend.AgentState.Error || r.agent.unread)) &&
-                words.all { w -> fold(haystack(r)).contains(w) }
+                matches(haystack(r))
         }
     }
+
+    /** True when every word of the query appears in [text] (case and accent folded). A blank query matches everything. The Spaces tab matches its cards' own text with this. */
+    fun matches(text: String): Boolean = words().all { w -> fold(text).contains(w) }
+
+    /** True when the row's own text (what [apply] searches) matches the query. The Spaces tab matches its rows and helpers with this. */
+    fun matches(row: AgentRow): Boolean = matches(haystack(row))
+
+    private fun words(): List<String> = fold(query).split(Regex("\\s+")).filter { it.isNotEmpty() }
 
     private fun haystack(r: AgentRow): String {
         val a = r.agent

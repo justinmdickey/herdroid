@@ -5,7 +5,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import dev.dickey.herdroid.ui.agents.AgentFilter
 import dev.dickey.herdroid.backend.Agent
 import dev.dickey.herdroid.backend.AgentState
 import dev.dickey.herdroid.backend.approval.ApprovalSamples
@@ -78,6 +80,51 @@ class SpacesScreenTest {
     } }
 
     private val ask = ApprovalSamples.shortCommand()
+
+    @Test fun `searching the Spaces tab narrows the cards, and clearing restores them`() { with(rule) {
+        val b = board()
+        var query by mutableStateOf("")
+        setContent { dev.dickey.herdroid.ui.theme.HerdroidTheme {
+            val f = AgentFilter(query)
+            val r = SpacesFilter.apply(b.groups, b.view!!.helpers, f)
+            SpacesContent(r.groups, true, emptyMap(), {}, {}, {}, {}, {}, helpers = r.helpers,
+                filter = f, canFilter = true, onFilter = { query = it.query })
+        } }
+        onNodeWithText("billing-api").assertIsDisplayed()
+        onNodeWithContentDescription("Search spaces").performClick()
+        onNodeWithContentDescription("Search spaces").performTextInput("billing")
+        onNodeWithText("billing-api").assertIsDisplayed()
+        onNodeWithText("api-refactor").assertIsDisplayed()
+        onNodeWithText("web-app").assertDoesNotExist()
+        onNodeWithText("docs-site").assertDoesNotExist()
+        onNodeWithContentDescription("Clear search").performClick()
+        onNodeWithText("web-app").assertIsDisplayed()
+        onNodeWithText("docs-site").assertIsDisplayed()
+    } }
+
+    @Test fun `a search with no matches says so and clears`() { with(rule) {
+        val b = board()
+        var query by mutableStateOf("zzz")
+        setContent { dev.dickey.herdroid.ui.theme.HerdroidTheme {
+            val f = AgentFilter(query)
+            val r = SpacesFilter.apply(b.groups, b.view!!.helpers, f)
+            SpacesContent(r.groups, true, emptyMap(), {}, {}, {}, {}, {}, helpers = r.helpers,
+                filter = f, canFilter = true, onFilter = { query = it.query })
+        } }
+        onNodeWithText("No matches").assertIsDisplayed()
+        onNodeWithText("Clear filters").performClick()
+        onNodeWithText("billing-api").assertIsDisplayed()
+    } }
+
+    @Test fun `the Spaces tab with a search is drawn`() = with(rule) {
+        val b = board()
+        val f = AgentFilter("billing")
+        val r = SpacesFilter.apply(b.groups, b.view!!.helpers, f)
+        shot("spaces-search") {
+            SpacesContent(r.groups, true, emptyMap(), {}, {}, {}, {}, {}, helpers = r.helpers,
+                filter = f, canFilter = true, onFilter = {})
+        }
+    }
 
     @Test fun `a waiting agent is answered from the Spaces tab, a helper too`() { with(rule) {
         val b = board(); val got = mutableListOf<String>()
