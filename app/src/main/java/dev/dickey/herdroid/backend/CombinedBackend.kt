@@ -186,6 +186,9 @@ class CombinedBackend(
         b.moveToSpace(i, alsoIds.map { it.removePrefix(sideOf(it).prefix) }, to)
     }
 
+    /** A space is herdr-core's, so only its side has them to delete. */
+    override suspend fun deleteSpace(spaceId: String) = core.running().deleteSpace(spaceId)
+
     override suspend fun templates() = core.running().templates()
 
     /** A restart belongs to herdr-core alone; the TUI side keeps running through it. */
