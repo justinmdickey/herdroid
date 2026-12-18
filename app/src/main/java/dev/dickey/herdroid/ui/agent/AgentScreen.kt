@@ -146,6 +146,8 @@ class AgentCallbacks(
     val onChanges: () -> Unit = {},
     /** Opens the files of the agent's folder. Null hides it. */
     val onFiles: (() -> Unit)? = null,
+    /** Opens the worktrees of the agent's folder. Null hides it. */
+    val onWorktrees: (() -> Unit)? = null,
     /** Switch between the chat and the screen text. */
     val onToggleChat: () -> Unit = {},
     /** The reply box: typing, sending, Stop, attach, dictate, slash commands, the full-height editor. */
@@ -194,6 +196,7 @@ fun AgentContent(ui: AgentUi, cb: AgentCallbacks, pill: @Composable () -> Unit =
                 DropdownMenu(menu, { menu = false }, containerColor = Raised) {
                     if (!chatOn) cb.onSearch?.let { search -> DropdownMenuItem(text = { Text("Search") }, onClick = { menu = false; search() }) }
                     cb.onFiles?.let { files -> DropdownMenuItem(text = { Text("Files") }, enabled = ui.connected, onClick = { menu = false; files() }) }
+                    cb.onWorktrees?.let { wts -> DropdownMenuItem(text = { Text("Worktrees") }, enabled = ui.connected, onClick = { menu = false; wts() }) }
                     // Only while the reply box has no Stop of its own: a typed draft hides it, and an agent can be busy without reporting it.
                     if (composerAction(ui.draft, working) != ComposerAction.Stop) DropdownMenuItem(text = { Text("Interrupt") }, enabled = ui.connected, onClick = { menu = false; cb.onInterrupt() })
                     if (row != null && Seen.unreadTarget(row.agent) != null) DropdownMenuItem(text = { Text("Mark unread") }, enabled = ui.connected, onClick = { menu = false; cb.onMarkUnread() })

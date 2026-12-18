@@ -165,6 +165,28 @@ class DemoBackend(private val machineId: String, private val nowMs: () -> Long =
 
     override suspend fun files(dir: String, path: String) = DemoFiles.open(dir, path)
 
+    /** A fake repository with three worktrees, one with changes, so the worktrees screen shows without a server. Adds and removes apply here. */
+    private val trees = mutableListOf(
+        dev.dickey.herdroid.backend.Worktree("/home/demo/work/app", "main", main = true),
+        dev.dickey.herdroid.backend.Worktree("/home/demo/.herdr/worktrees/app/fix-login", "fix/login"),
+        dev.dickey.herdroid.backend.Worktree("/home/demo/.herdr/worktrees/app/release-notes", "release-notes", dirty = true),
+    )
+
+    override suspend fun worktrees(dir: String): dev.dickey.herdroid.backend.WorktreesResult? =
+        if (dir.isBlank()) null else dev.dickey.herdroid.backend.WorktreesResult.Ok(trees.toList())
+
+    override suspend fun branchExists(dir: String, branch: String): Boolean = trees.any { it.branch == branch }
+
+    override suspend fun addWorktree(dir: String, branch: String, folder: String): dev.dickey.herdroid.backend.WorktreeWrite {
+        trees += dev.dickey.herdroid.backend.Worktree(folder.replaceFirst("~", "/home/demo"), branch)
+        return dev.dickey.herdroid.backend.WorktreeWrite.Done("Preparing worktree (new branch '$branch')")
+    }
+
+    override suspend fun removeWorktree(dir: String, path: String, force: Boolean): dev.dickey.herdroid.backend.WorktreeWrite {
+        if (!trees.removeAll { it.path == path }) return dev.dickey.herdroid.backend.WorktreeWrite.Failed("'$path' is not a valid path")
+        return dev.dickey.herdroid.backend.WorktreeWrite.Done(null)
+    }
+
     override suspend fun vitals() = dev.dickey.herdroid.backend.Vitals(cpu = 23, mem = if (machineId == "demo-b") 91 else 54, disk = 62, load = 0.84)
 
     override suspend fun probeHost() = HostProbe("/home/demo", listOf("claude", "pi"))

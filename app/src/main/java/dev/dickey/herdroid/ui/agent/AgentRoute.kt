@@ -49,7 +49,7 @@ const val SCREEN_HISTORY_LINES = 400
 
 /** The live Agent screen: reads the agent and its screen from the connection, keeps the draft, runs the actions. */
 @Composable
-fun AgentRoute(ref: AgentRef, onBack: () -> Unit, onTerminal: () -> Unit = {}, onEnded: (String) -> Unit = {}, onHop: (AgentRef) -> Unit = {}, onSpace: (dev.dickey.herdroid.backend.SpaceRef) -> Unit = {}, onChanges: (String) -> Unit = {}, onFiles: (String) -> Unit = {}, onPaneSwipe: ((Int) -> Unit)? = null) {
+fun AgentRoute(ref: AgentRef, onBack: () -> Unit, onTerminal: () -> Unit = {}, onEnded: (String) -> Unit = {}, onHop: (AgentRef) -> Unit = {}, onSpace: (dev.dickey.herdroid.backend.SpaceRef) -> Unit = {}, onChanges: (String) -> Unit = {}, onFiles: (String) -> Unit = {}, onWorktrees: (String) -> Unit = {}, onPaneSwipe: ((Int) -> Unit)? = null) {
     val c = LocalContainer.current
     LeaveWhenSessionEnds(ref, onEnded)
     dev.dickey.herdroid.ui.components.HideKeyboardOnLeave()
@@ -184,6 +184,7 @@ fun AgentRoute(ref: AgentRef, onBack: () -> Unit, onTerminal: () -> Unit = {}, o
             onMove = { moving = true },
             onChanges = { onChanges(folder) },
             onFiles = if (folder.isNotBlank()) ({ onFiles(folder) }) else null,
+            onWorktrees = if (folder.isNotBlank()) ({ onWorktrees(folder) }) else null,
             onSpace = { row?.space?.let { onSpace(dev.dickey.herdroid.backend.SpaceRef(ref.machineId, it.spaceId)) } },
             onToggleChat = { val next = !chatShown; showChat = next; scope.launch { c.settings.setChatChoice(programKey, next) } },
             reply = box.callbacks(connected, REPLY_TARGET, onExpand = { composing = true }, onDraft = ::clearNotice, onDismissNotice = ::clearNotice),

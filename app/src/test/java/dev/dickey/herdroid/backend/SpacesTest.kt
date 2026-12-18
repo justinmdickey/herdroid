@@ -18,6 +18,15 @@ class SpacesTest {
         assertNull(p["t2"])
     }
 
+    @Test fun `the place carries the tab's name from the document, empty where the document has none`() {
+        val named = layout(SpaceInfo("s1", "billing", "/f/s1", listOf(TabInfo("s1-tab0", "Deploy train", listOf("t1")))))
+        assertEquals("Deploy train", Spaces.places(named, listOf(agent("t1")))["t1"]!!.tabName)
+        // a terminal the document does not list: its tab name is looked up by tab id in the document
+        assertEquals("Deploy train", Spaces.places(named, listOf(agent("t2", space = "s1", tab = "s1-tab0")))["t2"]!!.tabName)
+        // a tab the document does not know: no name
+        assertEquals("", Spaces.places(named, listOf(agent("t3", space = "s1", tab = "tx")))["t3"]!!.tabName)
+    }
+
     @Test fun `an unnamed space is called after its first agent's folder`() {
         val p = Spaces.places(layout(space("s1", "", "t1")), listOf(agent("t1", cwd = "/home/me/work/api")))
         assertEquals("api", p["t1"]!!.name)

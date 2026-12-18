@@ -160,7 +160,7 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
     BackHandler(enabled = pushed != null) {
         val cur = pushed
         if (cur == "key") { pushed = formRoute; formRoute = null }
-        else if (cur?.startsWith("changes:") == true || cur?.startsWith("files:") == true) { pushed = underChanges; underChanges = null }
+        else if (cur?.startsWith("changes:") == true || cur?.startsWith("files:") == true || cur?.startsWith("worktrees:") == true) { pushed = underChanges; underChanges = null }
         else { if (cur != null) formState.removeState(cur); pushed = null }
     }
 
@@ -209,7 +209,7 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
                                     focusComposer = hop.focusComposer && hop.current == pr, onEnded = {}, onNext = { n -> if (!goTo(n)) openAgent(n) },
                                     inPager = true, keepKeyboard = hop.keepKeyboard, onPaneSwipe = paneSwipe,
                                 ) }
-                            } else AgentRoute(pr, onBack = { back(pr) }, onSpace = { s -> underSpace = null; liveFromNew = null; pushed = "space:" + s.encode() }, onHop = { n -> if (!goTo(n)) openAgent(n) }, onChanges = { d -> underChanges = "agent:" + pr.encode(); pushed = "changes:" + pr.machineId + "|" + d }, onFiles = { d -> underChanges = "agent:" + pr.encode(); pushed = "files:" + pr.machineId + "|" + d }, onTerminal = { pushed = "terminal:" + pr.encode() }, onEnded = {}, onPaneSwipe = paneSwipe) }
+                            } else AgentRoute(pr, onBack = { back(pr) }, onSpace = { s -> underSpace = null; liveFromNew = null; pushed = "space:" + s.encode() }, onHop = { n -> if (!goTo(n)) openAgent(n) }, onChanges = { d -> underChanges = "agent:" + pr.encode(); pushed = "changes:" + pr.machineId + "|" + d }, onFiles = { d -> underChanges = "agent:" + pr.encode(); pushed = "files:" + pr.machineId + "|" + d }, onWorktrees = { d -> underChanges = "agent:" + pr.encode(); pushed = "worktrees:" + pr.machineId + "|" + d }, onTerminal = { pushed = "terminal:" + pr.encode() }, onEnded = {}, onPaneSwipe = paneSwipe) }
                         },
                     )
                 }
@@ -225,6 +225,7 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
                     onFiles = { d -> underChanges = q; pushed = "files:" + sr.machineId + "|" + d },
                     // Back from a tile returns to this map (it is restored as "under"), then to the space.
                     onOpenTabMap = { tabId -> underSpace = q; pushed = dev.dickey.herdroid.ui.tabmap.TabMapRef.encode(sr.machineId, sr.spaceId, tabId) },
+                    onWorktrees = { d -> underChanges = q; pushed = "worktrees:" + sr.machineId + "|" + d },
                 )
             } ?: run { pushed = null }
             q.startsWith("tabmap:") -> dev.dickey.herdroid.ui.tabmap.TabMapRef.decode(q)?.let { (mid, sid, tid) ->
@@ -232,6 +233,7 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
             } ?: run { pushed = null }
             q.startsWith("changes:") -> dev.dickey.herdroid.ui.changes.ChangesRoute(q.removePrefix("changes:").substringBefore('|'), q.substringAfter('|')) { pushed = underChanges; underChanges = null }
             q.startsWith("files:") -> dev.dickey.herdroid.ui.files.FilesRoute(q.removePrefix("files:").substringBefore('|'), q.substringAfter('|')) { pushed = underChanges; underChanges = null }
+            q.startsWith("worktrees:") -> dev.dickey.herdroid.ui.worktrees.WorktreesRoute(q.removePrefix("worktrees:").substringBefore('|'), q.substringAfter('|')) { pushed = underChanges; underChanges = null }
             q == "diagnostics" -> dev.dickey.herdroid.ui.settings.DiagnosticsRoute { pushed = null }
             q == "key" -> KeyScreen { pushed = formRoute; formRoute = null }
         }
@@ -264,9 +266,12 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
     var fNeeds by rememberSaveable { mutableStateOf(false) }
     var fMachine by rememberSaveable { mutableStateOf<String?>(null) }
     val filter = AgentFilter(fQuery, fNeeds, fMachine)
+    var sQuery by rememberSaveable { mutableStateOf("") }
+    val spacesFilter = AgentFilter(sQuery)
     val sortMode by c.settings.sortMode.collectAsState(initial = dev.dickey.herdroid.backend.SortMode.Priority)
     val layouts by c.connections.layouts.collectAsState()
     val board = remember(rows, layouts, machines, showAll) { dev.dickey.herdroid.ui.spaces.SpaceBoard.of(rows, layouts, machines, showAll) }
+    val spacesBoard = remember(board, spacesFilter) { dev.dickey.herdroid.ui.spaces.SpacesFilter.apply(board.groups, board.view?.helpers.orEmpty(), spacesFilter) }
     val view = InboxView.of(filter.apply(rows), hasMachines = machines.isNotEmpty(), showFinished = showAll, mode = sortMode)
     // The last screen line of the quiet terminals (the few the list shows), refreshed while the Agents tab is up.
     val previews = remember { mutableStateMapOf<String, String>() }
@@ -363,15 +368,16 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (tab) {
                 Tab.Spaces -> dev.dickey.herdroid.ui.spaces.SpacesContent(
-                    groups = board.groups, hasMachines = machines.isNotEmpty(), git = git,
+                    groups = spacesBoard.groups, hasMachines = machines.isNotEmpty(), git = git,
                     onOpenSpace = { pushed = "space:" + it.encode() },
                     onOpenAgent = openFromTab,
                     onNewSpace = { launcherSpace = "new"; launcher = true },
                     onAddMachine = { tab = Tab.Machines; pushed = "machine:new" },
                     onDemo = { scope.launch { addDemo(c) } },
                     onRefresh = { scope.launch { c.connections.retryNow() } },
-                    helpers = board.view?.helpers.orEmpty(), approvals = approvals, actions = acts.answers, onMore = acts.onMore, helperFolds = helperFolds,
+                    helpers = spacesBoard.helpers, approvals = approvals, actions = acts.answers, onMore = acts.onMore, helperFolds = helperFolds,
                     open = openSpaceRef,
+                    filter = spacesFilter, canFilter = board.groups.isNotEmpty(), onFilter = { f -> sQuery = f.query },
                 )
                 Tab.Agents -> AgentsContent(
                     view = view, needsYou = AgentSort.needsYou(rows), nowMs = now, previews = previews,

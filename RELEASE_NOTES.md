@@ -1,5 +1,11 @@
 # Release notes
 
+## Unreleased
+
+- Worktrees: list, add and remove them from a space or an agent, and start a session in a new one.
+- Search finds agents by space, tab and program names too.
+- Search on the Spaces tab.
+
 ## 0.37.0
 
 - See the working folder at the top of a session. Tap it to copy the full path.

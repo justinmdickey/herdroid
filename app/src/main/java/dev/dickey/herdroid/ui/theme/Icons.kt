@@ -84,6 +84,8 @@ object HerdroidIcons {
     val Keys = line("M4 5h7v6H4zM13 5h7v6h-7zM4 13h7v6H4zM13 13h7v6h-7z", strokeWidth = 2f)
     /** A plus over a minus: what changed in the files. */
     val Changes = line("M12 4v10M7 9h10M7 19h10")
+    /** A trunk with a branch leaving it: the worktrees of a repository. */
+    val Worktree = line("M6 4v16M6 14h6a4 4 0 0 0 4-4V4")
     val Search = line("M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4")
     val Alert = line("M12 3L2 20h20zM12 10v4.5M12 17.5h.01")
     val Sort = line("M4 7h16M7 12h10M10 17h4")
