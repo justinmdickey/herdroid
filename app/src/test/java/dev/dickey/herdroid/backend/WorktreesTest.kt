@@ -146,6 +146,16 @@ class WorktreesTest {
         assertTrue(WorktreesProbe.branchCommand("/r", "a'b").contains(ShellQuote.single("a'b")))
     }
 
+    @Test fun writesRunPlainGitSoFiltersAndHooksWork() {
+        // The read-only safe options blank every checkout filter (Git LFS would leave pointer files) and the hooks; writes must not use them.
+        for (cmd in listOf(WorktreesProbe.addCommand("/r", "b", "/w"), WorktreesProbe.removeCommand("/r", "/w", force = false))) {
+            assertFalse(cmd.contains("g \"\$@\" worktree"))
+            assertTrue(cmd.contains("git worktree "))
+            assertTrue(cmd.contains("tail -n 20; echo rc="))
+        }
+        assertTrue(WorktreesProbe.addCommand("/r", "b", "/w").contains("git show-ref"))
+    }
+
     @Test fun refusalsSayWhyInPlainWords() {
         assertEquals("This is the main checkout. It stays.", WorktreesLogic.refusal(Worktree("/r", "main", main = true)))
         assertEquals("It is locked. Unlock it on the computer first.", WorktreesLogic.refusal(Worktree("/r/l", "k", locked = true)))

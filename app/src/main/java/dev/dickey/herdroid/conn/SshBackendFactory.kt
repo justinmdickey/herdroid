@@ -152,10 +152,10 @@ private class SessionBackend(private val inner: HerdrBackend, private val sessio
     override suspend fun branchExists(dir: String, branch: String): Boolean = execLines(session, WorktreesProbe.branchCommand(dir, branch), 5, 8_000)?.lastOrNull() == "yes"
 
     override suspend fun addWorktree(dir: String, branch: String, folder: String): WorktreeWrite =
-        execLines(session, WorktreesProbe.addCommand(dir, branch, folder), 60, 20_000)?.let { WorktreesProbe.parseWrite(it) } ?: WorktreeWrite.Failed("Couldn't reach the machine")
+        execLines(session, WorktreesProbe.addCommand(dir, branch, folder), WorktreesProbe.WRITE_LINES, WorktreesProbe.WRITE_WAIT_MS)?.let { WorktreesProbe.parseWrite(it) } ?: WorktreeWrite.Failed("Couldn't reach the machine")
 
     override suspend fun removeWorktree(dir: String, path: String, force: Boolean): WorktreeWrite =
-        execLines(session, WorktreesProbe.removeCommand(dir, path, force), 60, 20_000)?.let { WorktreesProbe.parseWrite(it) } ?: WorktreeWrite.Failed("Couldn't reach the machine")
+        execLines(session, WorktreesProbe.removeCommand(dir, path, force), WorktreesProbe.WRITE_LINES, WorktreesProbe.WRITE_WAIT_MS)?.let { WorktreesProbe.parseWrite(it) } ?: WorktreeWrite.Failed("Couldn't reach the machine")
 
     /** One exec channel on this connection's login (a second sample is taken a second later on the machine itself). */
     override suspend fun vitals(): dev.dickey.herdroid.backend.Vitals? = execLines(session, dev.dickey.herdroid.backend.VitalsProbe.command(), 20, 8_000)?.let { dev.dickey.herdroid.backend.VitalsProbe.parse(it) }

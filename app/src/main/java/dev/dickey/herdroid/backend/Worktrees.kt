@@ -35,6 +35,13 @@ sealed interface WorktreeWrite {
 object WorktreesProbe {
     private const val DIRTY_MARK = "---dirty---"
 
+    /** Lines of git's output kept from a write; the app reads at most [WRITE_LINES]. */
+    private const val TAIL = 20
+    const val WRITE_LINES = TAIL + 5
+
+    /** How long the app waits for a write: a big checkout takes a while, and it goes on over there either way. */
+    const val WRITE_WAIT_MS = 180_000L
+
     private val LIST_BODY = "w=\$(g \"\$@\" worktree list --porcelain 2>&1); rc=\$?; printf '%s\\n' \"\$w\"; echo rc=\$rc; echo $DIRTY_MARK; " +
         "printf '%s\\n' \"\$w\" | while read -r l; do case \"\$l\" in \"worktree \"*) p=\${l#worktree }; " +
         "s=\$(g \"\$@\" -C \"\$p\" status --porcelain 2>/dev/null | head -n 1); [ -n \"\$s\" ] && printf '%s\\n' \"\$p\";; esac; done"
@@ -42,14 +49,18 @@ object WorktreesProbe {
     /** Expands a leading `~` in the folder argument (a3) the user may have typed, on the machine itself. */
     private const val HOME_EXPAND = "case \"\$a3\" in '~') a3=\"\$HOME\";; '~/'*) a3=\"\$HOME/\${a3#\"~/\"}\";; esac; "
 
-    /** a1 the repository, a2 the branch, a3 the folder. */
+    /**
+     * a1 the repository, a2 the branch, a3 the folder. Writes run the user's own plain `git`, not the read-only safe options and not
+     * under their time limit: a checkout must run its filters (Git LFS) and hooks as it would on the computer, and is never cut off
+     * halfway. Only the last lines of git's output come back, so a chatty hook cannot push the exit code out of reach.
+     */
     private val ADD_BODY = HOME_EXPAND +
-        "if g \"\$@\" show-ref --verify --quiet \"refs/heads/\$a2\"; then " +
-        "o=\$(g \"\$@\" worktree add \"\$a3\" \"\$a2\" 2>&1); r=\$?; else " +
-        "o=\$(g \"\$@\" worktree add -b \"\$a2\" \"\$a3\" HEAD 2>&1); r=\$?; fi; printf '%s\\n' \"\$o\"; echo rc=\$r"
+        "if git show-ref --verify --quiet \"refs/heads/\$a2\"; then " +
+        "o=\$(git worktree add \"\$a3\" \"\$a2\" 2>&1); r=\$?; else " +
+        "o=\$(git worktree add -b \"\$a2\" \"\$a3\" HEAD 2>&1); r=\$?; fi; printf '%s\\n' \"\$o\" | tail -n $TAIL; echo rc=\$r"
 
     /** a1 the repository, a2 the force flag (empty without it, so the word vanishes), a3 the worktree path. */
-    private val REMOVE_BODY = HOME_EXPAND + "o=\$(g \"\$@\" worktree remove \$a2 \"\$a3\" 2>&1); r=\$?; printf '%s\\n' \"\$o\"; echo rc=\$r"
+    private val REMOVE_BODY = HOME_EXPAND + "o=\$(git worktree remove \$a2 \"\$a3\" 2>&1); r=\$?; printf '%s\\n' \"\$o\" | tail -n $TAIL; echo rc=\$r"
 
     /** Whether a local branch with this exact name exists ("yes"/"no"); the new-worktree sheet says which it will make. a1 the repository, a2 the branch. */
     fun branchCommand(dir: String, branch: String): String =
