@@ -5,6 +5,7 @@ import dev.dickey.herdroid.backend.core.DocRefused
 
 private val NONE_PENDING = kotlinx.coroutines.flow.MutableStateFlow<Set<String>>(emptySet())
 private val NO_LAYOUT = kotlinx.coroutines.flow.MutableStateFlow<SpaceLayout?>(null)
+private val NO_KNOWN = kotlinx.coroutines.flow.MutableStateFlow<List<CoreMachine>>(emptyList())
 
 /**
  * One live connection to one Herdr server, whichever kind. The connection manager makes a fresh instance for every connection
@@ -34,6 +35,12 @@ interface HerdrBackend {
 
     /** Set once the handshake passed; null before. */
     val serverInfo: StateFlow<ServerInfo?>
+
+    /**
+     * The machines the server has added itself (`machine.list`, `hc machine add`). Empty unless a herdr-core knows any; the Herdr TUI
+     * keeps none. Only the add-machine screen reads it, to suggest the rest of a fleet.
+     */
+    val knownMachines: StateFlow<List<CoreMachine>> get() = NO_KNOWN
 
     /** Round trip of the last health check, ms; null before the first. */
     val latencyMs: StateFlow<Long?>

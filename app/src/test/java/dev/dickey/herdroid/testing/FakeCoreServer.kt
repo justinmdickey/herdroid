@@ -79,6 +79,10 @@ class FakeCoreServer(private val scope: CoroutineScope) {
     var afterKeys: String? = null
     /** `templates.list` answers with these ({name, description, command}). */
     val templates = mutableListOf<JsonObject>()
+    /** The machines `machine.list` reports (the shape `hc machine ls --json` prints); empty until one is added. */
+    val machines = mutableListOf<JsonObject>()
+    /** When set, `machine.list` answers with this error kind (an older core that has no machines). */
+    var machineListError: String? = null
     /** When set, `terminal.run` answers with this error kind. */
     var runFailure: String? = null
     /** When set, `terminal.keep` answers with this error kind (the server refuses). */
@@ -239,6 +243,7 @@ class FakeCoreServer(private val scope: CoroutineScope) {
                 else { doc = params["value"]; docVersion++; docWrites++; ok(buildJsonObject { put("version", docVersion) }) }
             }
             "templates.list" -> ok(buildJsonObject { put("templates", JsonArray(templates)) })
+            "machine.list" -> machineListError?.let { err(it, "machines refused: $it") } ?: ok(buildJsonObject { put("machines", JsonArray(machines)) })
             "terminal.keep" -> {
                 val a = params["terminal"]!!.jsonPrimitive.content
                 val t = terminals[a] ?: return err("not_found", "no terminal")

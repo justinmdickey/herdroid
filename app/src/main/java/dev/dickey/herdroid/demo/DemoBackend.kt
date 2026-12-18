@@ -4,6 +4,7 @@ import dev.dickey.herdroid.backend.Agent
 import dev.dickey.herdroid.backend.AgentState
 import dev.dickey.herdroid.backend.BackendKind
 import dev.dickey.herdroid.backend.BlockedKind
+import dev.dickey.herdroid.backend.CoreMachine
 import dev.dickey.herdroid.backend.HerdrBackend
 import dev.dickey.herdroid.backend.ScreenText
 import dev.dickey.herdroid.backend.SendResult
@@ -31,6 +32,10 @@ class DemoBackend(private val machineId: String, private val nowMs: () -> Long =
     override val agents: StateFlow<List<Agent>> = _agents.asStateFlow()
     override val serverInfo: StateFlow<ServerInfo?> = MutableStateFlow(ServerInfo("demo", "demo"))
     override val latencyMs: StateFlow<Long?> = MutableStateFlow(12L)
+    /** The demo core knows two more machines, so the add screen shows the suggestions in demo mode too. */
+    override val knownMachines: StateFlow<List<CoreMachine>> = MutableStateFlow(
+        listOf(CoreMachine("build-box", "dev@build-box"), CoreMachine("edge-1", "ops@edge-1", temporary = true)),
+    )
     private val screens = HashMap<String, String>()
     /** What you sent, by agent id, with when it lands in the transcript: a moment later, as with a real agent. */
     private val said = HashMap<String, List<Pair<Long, String>>>()

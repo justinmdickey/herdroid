@@ -58,6 +58,17 @@ data class HelloResult(
 @Serializable
 data class CoreInfoDto(val id: String = "", val name: String = "")
 
+/** One entry of `machine.list`: a machine the core itself has added (`hc machine add`). */
+@Serializable
+data class MachineDto(
+    val name: String,
+    val id: String = "",
+    /** How ssh reaches it: "user@host[:port]", a Host from the core's ssh config, or the command when [via]. */
+    val target: String = "",
+    val via: Boolean = false,
+    val temporary: Boolean = false,
+)
+
 @Serializable
 data class SnapshotDto(val seq: Long = 0, val terminals: List<TerminalDto> = emptyList())
 
