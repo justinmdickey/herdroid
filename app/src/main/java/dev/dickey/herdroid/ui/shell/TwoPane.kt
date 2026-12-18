@@ -33,9 +33,9 @@ object TwoPaneLayout {
     /** The list column's width: [LIST], or 40 % of [width] when that is less. */
     fun listWidth(width: Dp): Dp = minOf(LIST, width * 0.4f)
 
-    /** A pushed route that sits beside the list instead of covering it: an agent, its terminal, a space. */
+    /** A pushed route that sits beside the list instead of covering it: an agent, its terminal, a space, a tab map. */
     fun isPane(route: String?): Boolean =
-        route != null && (route.startsWith("agent:") || route.startsWith("terminal:") || route.startsWith("space:"))
+        route != null && (route.startsWith("agent:") || route.startsWith("terminal:") || route.startsWith("space:") || route.startsWith("tabmap:"))
 
     /** TwoPane when the window is wide, the tab has a list (Spaces or Agents) and nothing full-screen is pushed; otherwise the stack. */
     fun mode(width: Dp, listTab: Boolean, route: String?): Boolean = isWide(width) && listTab && (route == null || isPane(route))

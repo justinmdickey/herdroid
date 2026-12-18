@@ -265,6 +265,13 @@ fun MachineEditScreen(machineId: String?, onBack: () -> Unit, onShowKey: () -> U
     }
 
     val askLocalNetwork = rememberLocalNetworkAsker(context)
+    // Machines a connected core knows that Herdroid does not have: only while adding, and filled in one tap each.
+    val statuses = c.connections.status.collectAsState().value
+    val savedMachines = c.connections.machines.collectAsState().value
+    val suggestions = remember(existing, statuses, savedMachines) {
+        if (existing != null) emptyList()
+        else MachineSuggestions.of(savedMachines.associate { it.name to (statuses[it.id]?.knownMachines ?: emptyList()) }, savedMachines)
+    }
     val back = {
         if (step > 0) { answer[0]?.complete(false); runId++; step -= 1 } else onBack()
     }
@@ -280,6 +287,7 @@ fun MachineEditScreen(machineId: String?, onBack: () -> Unit, onShowKey: () -> U
                         form, { form = it }, more, { more = it }, publicKey, reach, problem, existing != null,
                         onCopyLine = { copyText(context, "authorized_keys line", WizardText.authorizedLine(publicKey)) },
                         hasSavedSecret = hasSavedSecret,
+                        suggestions = suggestions, onPick = { form = MachineSuggestions.fill(it, form) },
                     )
                     if (existing != null) {
                         val st = machineId?.let { c.connections.status.collectAsState().value[it] }
@@ -340,6 +348,7 @@ fun StepBar(step: Int) {
 fun ConnectStep(
     form: WizardForm, onForm: (WizardForm) -> Unit, more: Boolean, onMore: (Boolean) -> Unit, publicKey: String, reach: Reach?,
     problem: String?, editing: Boolean, onCopyLine: () -> Unit, hasSavedSecret: Boolean,
+    suggestions: List<MachineSuggestion> = emptyList(), onPick: (MachineSuggestion) -> Unit = {},
 ) {
     Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
         SettingsField(form.name, { onForm(form.copy(name = it)) }, "Name", placeholder = "Workstation")
@@ -363,6 +372,7 @@ fun ConnectStep(
             FieldNote("Goes through this host first, with the same sign-in. Its key is confirmed in step 2.", TextSecondary)
         }
     }
+    SeenMachinesSection(suggestions, onPick)
     SettingsSection("Sign in") {
         Row(Modifier.fillMaxWidth().padding(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Seg("Device key", form.auth == AuthMode.Key, Modifier.weight(1f)) { onForm(form.copy(auth = AuthMode.Key)) }
@@ -395,6 +405,17 @@ fun ConnectStep(
             SettingsSection("") {
                 ToggleRow("Remember password", form.rememberPassword, second = if (form.rememberPassword) "Kept in the Keystore on this phone" else "Asked again after the app closes") { onForm(form.copy(rememberPassword = it)) }
             }
+        }
+    }
+}
+
+/** The machines a connected core knows that Herdroid does not have yet. One tap fills the form with the name and address; the key still has to be added there (the sign-in section below shows the line). */
+@Composable
+fun SeenMachinesSection(suggestions: List<MachineSuggestion>, onPick: (MachineSuggestion) -> Unit) {
+    if (suggestions.isEmpty()) return
+    suggestions.groupBy { it.source }.forEach { (source, list) ->
+        SettingsSection("Seen by $source") {
+            list.forEach { s -> ActionRow(s.name, s.target, onClick = { onPick(s) }) }
         }
     }
 }

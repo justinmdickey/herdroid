@@ -7,6 +7,7 @@ import dev.dickey.herdroid.backend.AgentRef
 import dev.dickey.herdroid.backend.AgentRow
 import dev.dickey.herdroid.backend.BackendFactory
 import dev.dickey.herdroid.backend.BackendKind
+import dev.dickey.herdroid.backend.CoreMachine
 import dev.dickey.herdroid.backend.HerdrBackend
 import dev.dickey.herdroid.backend.InferredStatus
 import dev.dickey.herdroid.backend.LinkLost
@@ -51,6 +52,9 @@ data class MachineStatus(
     val agents: List<Agent> = emptyList(),
     /** The machine's spaces (herdr-core's `herdr-app` document); null where it keeps none or they cannot be read. Kept while reconnecting. */
     val layout: dev.dickey.herdroid.backend.SpaceLayout? = null,
+
+    /** The machines this machine's core has added itself (`machine.list`); empty unless a herdr-core knows any. */
+    val knownMachines: List<CoreMachine> = emptyList(),
     /** True once the current connection's first snapshot has replaced [agents]; false from the moment a (re)connect starts. Until then a missing agent is not known to be gone. */
     val synced: Boolean = false,
     /** Id prefixes of servers behind the connection that gave no list yet ([HerdrBackend.pending]), as of [agents]: their missing agents are not known to be gone. */
@@ -454,6 +458,7 @@ class ConnectionManager(
                     launch(start = CoroutineStart.UNDISPATCHED) { b.pending.collect { if (b.ready.value) takeAgents(m.id, b) } }
                     launch(start = CoroutineStart.UNDISPATCHED) { b.layout.collect { l -> if (l != null) set(m.id) { it.copy(layout = l) } } }
                     launch(start = CoroutineStart.UNDISPATCHED) { b.latencyMs.collect { l -> set(m.id) { it.copy(latencyMs = l) } } }
+                    launch(start = CoroutineStart.UNDISPATCHED) { b.knownMachines.collect { l -> set(m.id) { it.copy(knownMachines = l) } } }
                     // Actions (notification buttons, screens) may only use the backend once it holds a snapshot: before that its rows are stale.
                     launch(start = CoroutineStart.UNDISPATCHED) { combine(b.serverInfo, b.ready) { i, r -> i != null && r }.collect { ok -> if (ok) synchronized(live) { live[m.id] = b } } }
                     launch(start = CoroutineStart.UNDISPATCHED) { b.serverInfo.collect { i -> if (i != null) { if (!up) { up = true; h.upAt = clock(); h.refused = 0; signedIn[m.id] = SignedIn(key); stats.connected(m.id) }; set(m.id) { it.copy(state = LinkState.Connected, version = i.version, logoutFix = i.logoutFix, kind = b.kind, detail = "") } } } }

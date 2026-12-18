@@ -54,6 +54,7 @@ import dev.dickey.herdroid.ui.text.FittedScreen
 import dev.dickey.herdroid.ui.text.SearchedScreen
 import dev.dickey.herdroid.ui.components.FolderDialog
 import dev.dickey.herdroid.ui.components.ScreenHeader
+import dev.dickey.herdroid.ui.components.paneSwipe
 import dev.dickey.herdroid.ui.logo.AgentLogo
 import dev.dickey.herdroid.ui.reply.Composer
 import dev.dickey.herdroid.ui.reply.ComposerAction
@@ -156,6 +157,8 @@ class AgentCallbacks(
     val search: SearchCallbacks = SearchCallbacks(),
     /** A snippet quick key tapped: it goes into the reply box, it is never sent by itself. */
     val onInsertText: (String) -> Unit = {},
+    /** A horizontal swipe on the header: -1 the pane before, +1 the next in the same tab. Null (no tab) disables it. */
+    val onPaneSwipe: ((Int) -> Unit)? = null,
 )
 
 /** A small grey spinner, and only once it takes a moment: most chats are there before that. */
@@ -185,7 +188,7 @@ fun AgentContent(ui: AgentUi, cb: AgentCallbacks, pill: @Composable () -> Unit =
             return@Column
         }
         if (folderOpen && cwd.isNotBlank()) FolderDialog(cwd.trim(), { folderOpen = false })
-        ScreenHeader(row?.agent?.let { Format.displayName(it) } ?: "Agent", Format.headerSub(row?.machineName, cwd), onBack = cb.onBack, leading = row?.let { r -> { AgentLogo(r.agent, size = 36.dp) } }, onSubtitleClick = cwd.takeIf { it.isNotBlank() }?.let { { folderOpen = true } }) {
+        ScreenHeader(row?.agent?.let { Format.displayName(it) } ?: "Agent", Format.headerSub(row?.machineName, cwd), onBack = cb.onBack, leading = row?.let { r -> { AgentLogo(r.agent, size = 36.dp) } }, onSubtitleClick = cwd.takeIf { it.isNotBlank() }?.let { { folderOpen = true } }, swipe = cb.onPaneSwipe?.let { d -> Modifier.paneSwipe(d) } ?: Modifier) {
             if (ui.chat != null || ui.chatLoading) IconAction(if (chatOn) HerdroidIcons.Text else HerdroidIcons.Chat, if (chatOn) "Screen text" else "Chat", onClick = cb.onToggleChat)
             if (SHOW_LIVE_TERMINAL && ui.canTerminal) IconAction(HerdroidIcons.Terminal, "Live terminal", enabled = ui.connected, onClick = cb.onLiveTerminal)
             Box {

@@ -27,7 +27,7 @@ class DemoTranscriptTest {
     @Test fun `any key answers a waiting agent, whatever a quick key spells it`() = runTest {
         val b = DemoBackend("demo-a") { 1_800_000_000_000L }
         val blocked = b.agents.value.filter { it.state == AgentState.Blocked }.map { it.id }
-        assertEquals(listOf("t1", "t6"), blocked)
+        assertEquals(listOf("t1", "t6", "t9"), blocked)
         // "shift+tab" and "y" are quick keys a real machine would get; the demo must not stay stuck on the question.
         b.sendKeys("t1", listOf("shift+tab"))
         b.sendKeys("t6", listOf("y"))

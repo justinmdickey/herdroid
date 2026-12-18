@@ -80,10 +80,10 @@ fun IconAction(icon: ImageVector, description: String, tint: Color = TextPrimary
     ) { Icon(icon, contentDescription = null, tint = if (enabled) tint else TextMuted, modifier = Modifier.size(24.dp)) }
 }
 
-/** The screen header: 48 dp, title in 18 sp bold, an optional back arrow, actions on the right. [onSubtitleClick] makes the subtitle line tappable. */
+/** The screen header: 48 dp, title in 18 sp bold, an optional back arrow, actions on the right. [onSubtitleClick] makes the subtitle line tappable. [swipe] adds gestures to the whole header (a pane hop, see [paneSwipe]). */
 @Composable
-fun ScreenHeader(title: String, subtitle: String? = null, onBack: (() -> Unit)? = null, leading: (@Composable () -> Unit)? = null, overflow: TextOverflow = TextOverflow.Ellipsis, onSubtitleClick: (() -> Unit)? = null, actions: @Composable () -> Unit = {}) {
-    Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+fun ScreenHeader(title: String, subtitle: String? = null, onBack: (() -> Unit)? = null, leading: (@Composable () -> Unit)? = null, overflow: TextOverflow = TextOverflow.Ellipsis, onSubtitleClick: (() -> Unit)? = null, swipe: Modifier = Modifier, actions: @Composable () -> Unit = {}) {
+    Row(Modifier.fillMaxWidth().height(56.dp).then(swipe), verticalAlignment = Alignment.CenterVertically) {
         if (onBack != null) IconAction(HerdroidIcons.Back, "Back", onClick = onBack) else Spacer(Modifier.width(16.dp))
         if (leading != null) { leading(); Spacer(Modifier.width(10.dp)) }
         // A tappable subtitle makes the whole title block the target (48 dp tall), so the header keeps its height and place.

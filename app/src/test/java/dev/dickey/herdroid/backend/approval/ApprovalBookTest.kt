@@ -98,7 +98,7 @@ class ApprovalBookTest {
         val a = DemoBackend("demo-a"); val b = DemoBackend("demo-b")
         val rows = a.agents.value.map { AgentRow(it, "A") } + b.agents.value.map { AgentRow(it, "B") }
         val book = ApprovalBook(scope, MutableStateFlow(rows), { if (it == "demo-a") a else b }, looks = listOf(0)).apply { start() }
-        val all = withTimeout(5_000) { book.all.first { it.size == 3 } }
+        val all = withTimeout(5_000) { book.all.first { it.size == 4 } }
         val script = all[AgentRef("demo-a", "t1")]!!
         assertEquals("Run rm -rf build/ +10 lines", script.title); assertEquals("Add a rounding test and run it", script.about); assertEquals("Hook: Deletes a folder (rm -rf)", script.reason)
         assertEquals("rm -rf build/", script.preview(6).lines.single { it.mark }.text); assertTrue(script.certain)

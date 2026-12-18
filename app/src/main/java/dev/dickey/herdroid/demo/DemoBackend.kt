@@ -4,6 +4,7 @@ import dev.dickey.herdroid.backend.Agent
 import dev.dickey.herdroid.backend.AgentState
 import dev.dickey.herdroid.backend.BackendKind
 import dev.dickey.herdroid.backend.BlockedKind
+import dev.dickey.herdroid.backend.CoreMachine
 import dev.dickey.herdroid.backend.HerdrBackend
 import dev.dickey.herdroid.backend.ScreenText
 import dev.dickey.herdroid.backend.SendResult
@@ -33,6 +34,10 @@ class DemoBackend(private val machineId: String, private val nowMs: () -> Long =
     override val agents: StateFlow<List<Agent>> = _agents.asStateFlow()
     override val serverInfo: StateFlow<ServerInfo?> = MutableStateFlow(ServerInfo("demo", "demo"))
     override val latencyMs: StateFlow<Long?> = MutableStateFlow(12L)
+    /** The demo core knows two more machines, so the add screen shows the suggestions in demo mode too. */
+    override val knownMachines: StateFlow<List<CoreMachine>> = MutableStateFlow(
+        listOf(CoreMachine("build-box", "dev@build-box"), CoreMachine("edge-1", "ops@edge-1", temporary = true)),
+    )
     private val screens = HashMap<String, String>()
     /** What you sent, by agent id, with when it lands in the transcript: a moment later, as with a real agent. */
     private val said = HashMap<String, List<Pair<Long, String>>>()
@@ -47,10 +52,16 @@ class DemoBackend(private val machineId: String, private val nowMs: () -> Long =
             "id" to JsonPrimitive(id), "name" to JsonPrimitive(name), "folder" to JsonPrimitive(folder),
             "tabs" to JsonArray(terminals.map { t -> SpacesDoc.newTab("tab-$id-$t", "", listOf(t)) { "pane-$it" } }),
         ))
+        // One tab holding several terminals (the tab map's subject); the last pane has no terminal, so the map can show a Gone tile.
+        fun spaceTab(id: String, name: String, folder: String, tabId: String, terminals: List<String>) = JsonObject(mapOf(
+            "id" to JsonPrimitive(id), "name" to JsonPrimitive(name), "folder" to JsonPrimitive(folder),
+            "tabs" to JsonArray(listOf(SpacesDoc.newTab(tabId, "", terminals) { "pane-$it" })),
+        ))
         val spaces = if (machineId.endsWith("a")) listOf(
             space("sp-billing", "billing-api", "~/work/billing", "t1"),
             space("sp-app", "web-app", "~/work/app", "t3", "t4"),
             space("sp-docs", "docs-site", "~/work/docs", "t2"),
+            spaceTab("sp-store", "storefront", "~/work/store", "tab-store-main", listOf("t8", "t9", "t10", "t11")),
         ) else listOf(space("sp-infra", "infra", "~/infra", "t1"))
         return JsonObject(mapOf("spaces" to JsonArray(spaces)))
     }
@@ -70,6 +81,10 @@ class DemoBackend(private val machineId: String, private val nowMs: () -> Long =
             Agent(machineId, "t5", "changelog", "Write the release notes", "claude-code", "~/work/app", AgentState.Working, sinceMs = now - 800_000, parentId = "t4"),
             Agent(machineId, "t6", "publish", "Push the tag", "claude-code", "~/work/app", AgentState.Blocked, BlockedKind.Permission, "Run: git push origin v2.1", now - 60_000, parentId = "t4"),
             Agent(machineId, "t7", "smoke-test", "Check the staging build", "claude-code", "~/work/app", AgentState.Idle, sinceMs = now - 700_000, parentId = "t4"),
+            // A tab of three panes in its own space (the tab map), one of them waiting on an answer.
+            Agent(machineId, "t8", "pricing", "Move prices into the new service", "claude-code", "~/work/store", AgentState.Working, sinceMs = now - 300_000),
+            Agent(machineId, "t9", "checkout", "Pick a payment gateway", "claude-code", "~/work/store", AgentState.Blocked, BlockedKind.Question, "Stripe or Adyen?", now - 45_000),
+            Agent(machineId, "t10", "stock", "Sync the stock counts", "claude-code", "~/work/store", AgentState.Done, message = "38 checks pass", sinceMs = now - 120_000, turn = 1, seen = 1),
         ) else listOf(
             Agent(machineId, "t1", "infra", "Which region should the bucket use?", "claude-code", "~/infra", AgentState.Blocked, BlockedKind.Question, "eu-west-1 or us-east-1?", now - 30_000),
             Agent(machineId, "t2", "scratch", "", "shell", "~", AgentState.Idle, sinceMs = now - 3_600_000),

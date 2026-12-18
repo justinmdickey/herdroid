@@ -263,6 +263,24 @@ class CoreBackendTest {
         assertEquals(listOf("t1"), r.backend.agents.value.map { it.id })
     }
 
+    @Test fun `the machines the core knows are published for the add screen`() = runTest {
+        val r = Rig(this)
+        r.server.machines += CoreJson.parseToJsonElement(
+            """{"name":"localhost","id":"2d7dfe0721b29f21fbcf837a9d9ad80b","target":"tester@localhost","via":false,"temporary":false}""",
+        ).jsonObject
+        r.start()
+        assertTrue("machine.list was asked", r.server.calls.any { it.first == "machine.list" })
+        assertEquals(listOf(dev.dickey.herdroid.backend.CoreMachine("localhost", "tester@localhost")), r.backend.knownMachines.value)
+    }
+
+    @Test fun `a core without a machine list keeps no suggestions and stays up`() = runTest {
+        val r = Rig(this)
+        r.server.machineListError = "method_not_found"
+        r.server.add(Fixtures.working("t1")); r.server.seq = 1; r.start()
+        assertTrue("run survived", r.result.isActive)
+        assertEquals(emptyList<dev.dickey.herdroid.backend.CoreMachine>(), r.backend.knownMachines.value)
+    }
+
     private suspend fun TestScope.run(r: Rig, spec: StartSpec): Pair<String, JsonObject> {
         val d = async { r.backend.startAgent(spec) }; runCurrent()
         val id = d.await()

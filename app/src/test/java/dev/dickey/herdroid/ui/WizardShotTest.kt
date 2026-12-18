@@ -8,12 +8,16 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import dev.dickey.herdroid.backend.BackendKind
 import dev.dickey.herdroid.conn.ServerScan
 import dev.dickey.herdroid.data.AuthMode
 import dev.dickey.herdroid.ssh.Reach
 import dev.dickey.herdroid.ui.Shots.shot
 import dev.dickey.herdroid.ui.machines.ConnectStep
+import dev.dickey.herdroid.ui.machines.MachineSuggestion
+import dev.dickey.herdroid.ui.machines.MachineSuggestions
 import dev.dickey.herdroid.ui.machines.ScanState
 import dev.dickey.herdroid.ui.machines.ServersStep
 import dev.dickey.herdroid.ui.machines.StepBar
@@ -22,6 +26,7 @@ import dev.dickey.herdroid.ui.machines.TrustStep
 import dev.dickey.herdroid.ui.machines.WizardForm
 import org.junit.Rule
 import org.junit.Test
+import org.junit.Assert.assertEquals
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -46,6 +51,39 @@ class WizardShotTest {
                 ConnectBar(null, canCopy = true, canContinue = true, onCopy = {}, onContinue = {})
             }
         }
+    }
+
+    private val seen = listOf(
+        MachineSuggestion("gate", "Workstation", "ops@work.example"),
+        MachineSuggestion("gate", "Edge box", "dev@edge.example:2222"),
+    )
+
+    @Test fun connectWithSeenMachines() = with(rule) {
+        shot("wizard-1-seen") {
+            Column(Modifier.fillMaxSize()) {
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                    StepBar(0)
+                    ConnectStep(form, {}, false, {}, pub, Reach.Reachable, null, false, {}, false, seen, {})
+                }
+                ConnectBar(null, canCopy = true, canContinue = true, onCopy = {}, onContinue = {})
+            }
+        }
+    }
+
+    @Test fun tappingASeenMachinePicksItsFillIn() = with(rule) {
+        var picked: MachineSuggestion? = null
+        setContent {
+            ConnectStep(form, {}, false, {}, pub, Reach.Reachable, null, false, {}, false, seen) { picked = it }
+        }
+        onNodeWithText("Edge box").performClick()
+        val s = requireNotNull(picked)
+        assertEquals("gate", s.source)
+        assertEquals("dev@edge.example:2222", s.target)
+        val filled = MachineSuggestions.fill(s, form)
+        assertEquals("Edge box", filled.name)
+        assertEquals("dev", filled.user)
+        assertEquals("edge.example", filled.host)
+        assertEquals("2222", filled.port)
     }
 
     @Test fun connectMoreOptionsPassword() = with(rule) {

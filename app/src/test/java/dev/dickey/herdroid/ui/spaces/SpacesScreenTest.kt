@@ -26,6 +26,10 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.assertCountEquals
 import dev.dickey.herdroid.backend.AgentRef
@@ -69,12 +73,14 @@ class SpacesScreenTest {
 
     @Test fun `the tab shows a card per space with its agents and a No space card last`() { with(rule) {
         val groups = board().groups
-        assertEquals(listOf("billing-api", "web-app", "docs-site", "infra", "No space"), groups.map { it.name })
+        assertEquals(listOf("billing-api", "web-app", "docs-site", "storefront", "infra", "No space"), groups.map { it.name })
         var opened: SpaceRef? = null; var agent: AgentRef? = null
         shot("spaces") { SpacesContent(groups, true, emptyMap(), { opened = it }, { agent = it }, {}, {}, {}) }
         onNodeWithText("LAPTOP").assertIsDisplayed(); onNodeWithText("SERVER").assertIsDisplayed()
         onNodeWithText("web-app").performClick()
         assertEquals("demo-a", opened!!.machineId)
+        // The new storefront space pushed "No space" below the fold on a phone: scroll to it.
+        onNode(hasScrollAction()).performScrollToNode(hasText("No space"))
         onNodeWithText("No space").assertIsDisplayed()
         onAllNodesWithText("No space").assertCountEquals(1)
     } }
@@ -196,6 +202,16 @@ class SpacesScreenTest {
         waitForIdle()
         onAllNodesWithText("LAPTOP").assertCountEquals(0)
         onNodeWithText("main · 3 changed").assertIsDisplayed()
+    } }
+
+    @Test fun `a tab with two or more panes gets a way to open its map`() { with(rule) {
+        val b = board(); val g = b.groups.first { it.name == "storefront" }
+        var opened: String? = null
+        val maps = listOf(dev.dickey.herdroid.ui.tabmap.TabWayIn("tab-store-main", "Tab 1", 4))
+        shot("space-tabmap-entry") { SpaceContent(g, b.view, null, t0, {}, {}, {}, tabMaps = maps, onOpenTabMap = { opened = it }) }
+        onNodeWithText("4 panes").assertIsDisplayed()
+        onNodeWithText("Tab 1").performClick()
+        assertEquals("tab-store-main", opened)
     } }
 
     @Test fun `no machines offers the demo, no spaces offers a new one`() { with(rule) {

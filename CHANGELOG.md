@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add machine lists the machines a connected herdr-core already knows, under "Seen by <machine>". One tap fills in the name and address; the phone still needs its own key on that machine. Machines the core reaches by a command or as localhost, temporary ones and ones you already have are left out. Terminals of a linked machine were already shown only once, so adding it directly does not show them twice.
+- Tab map: on a space's page, a tab with two or more panes has a row that opens all its panes at once, each as a tile with the agent's name, its state and its last screen lines, read every 2 seconds while the map is open and never resized. A pane whose terminal is gone says so; a tile that could not be read keeps its last text and says it is stale. Tap a tile to open the agent.
+- Swipe the header of an agent or a live terminal sideways to go to the pane beside it in the same tab.
+- The demo has a space with a tab of several panes. Tried on an emulator with the demo; not yet against a real desktop layout.
 - Worktrees, from a space or an agent's menu: list a repository's worktrees with their branch, folder and a mark for changes; add one on a new or existing branch (the folder defaults to ~/.herdr/worktrees/<repo>/<branch> and can be changed) and start a session in it; remove one. The main checkout is never removed and a locked one says why. Removing stops the sessions inside it first, after naming them, and one with changes asks a second time. Git runs as it would on the computer, so checkout filters such as Git LFS and hooks work. Tried on a test machine; not yet on a real phone.
 - Search on the Agents tab also matches the agent's space and tab names, its title and the program's name, and ignores accents ("cafe" finds "café").
 - The Spaces tab has a search too: by space name, folder, machine or the agents inside. A space shows when it or any of its agents matches, with only the matching agents.
