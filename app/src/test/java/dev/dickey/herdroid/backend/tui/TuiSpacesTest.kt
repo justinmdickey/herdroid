@@ -77,14 +77,14 @@ class TuiSpacesTest {
     @Test fun `a pane whose tab is not listed is dropped, an empty tab stays`() {
         val snap = capturedSnapshot
         val withStray = snap.copy(
-            panes = snap.panes + TuiPaneInfo("ghost", "w1", "w9:t9"),
+            panes = snap.panes + TuiPaneInfo("orphan", "w1", "w9:t9"),
             tabs = snap.tabs + TuiTabInfo("w1:t9", "w1", "later", 9, 0),
         )
         val l = TuiSpaces.layout(withStray)
         val w1 = l.spaces.first { it.id == "w1" }
         assertEquals(listOf("w1:t1", "w1:t2", "w1:t9"), w1.tabs.map { it.id })
         assertTrue(w1.tabs.last().terminals.isEmpty())   // the empty tab is still shown
-        assertTrue(w1.tabs.none { "ghost" in it.terminals })   // a pane whose tab is not listed goes nowhere
+        assertTrue(w1.tabs.none { "orphan" in it.terminals })   // an orphan pane goes nowhere
     }
 
     @Test fun `a workspace in a git checkout takes its folder from it`() {
