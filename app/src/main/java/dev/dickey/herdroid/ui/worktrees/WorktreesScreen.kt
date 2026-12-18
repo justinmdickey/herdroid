@@ -111,9 +111,9 @@ data class WorktreesCallbacks(
     val onCreate: () -> Unit = {},
     val onCreateDismiss: () -> Unit = {},
     val onRemove: (Worktree) -> Unit = {},
-    /** The confirm of the remove ask; [force] on the second, clearer one. */
-    val onRemoveConfirm: (Boolean) -> Unit = {},
-    val onRemoveContinue: () -> Unit = {},
+    /** The confirm of the remove ask; the terminals it lists travel with it (the ask may already be dismissed). [force] on the second, clearer one. */
+    val onRemoveConfirm: (Worktree, List<Agent>, Boolean) -> Unit = { _, _, _ -> },
+    val onRemoveContinue: (Worktree, List<Agent>) -> Unit = { _, _ -> },
     val onRemoveDismiss: () -> Unit = {},
     val onRefusedDismiss: () -> Unit = {},
     /** "Start session here" after a create. */
@@ -208,14 +208,14 @@ private fun RemoveDialog(ask: RemoveAsk, cb: WorktreesCallbacks) {
             title = "Remove ${title(w)} anyway?",
             text = "The changes in it go with it." + if (names.isNotEmpty()) " ${names} stop too." else "",
             confirm = "Remove",
-            onConfirm = { cb.onRemoveConfirm(true) },
+            onConfirm = { cb.onRemoveConfirm(w, ask.terminals, true) },
             onDismiss = cb.onRemoveDismiss,
         )
         else -> ConfirmDialog(
             title = "Remove ${title(w)}?",
             text = if (names.isNotEmpty()) "$names run inside it. They stop first." else Folders.short(w.path),
             confirm = if (w.dirty) "Continue" else "Remove",
-            onConfirm = { if (w.dirty) cb.onRemoveContinue() else cb.onRemoveConfirm(false) },
+            onConfirm = { if (w.dirty) cb.onRemoveContinue(w, ask.terminals) else cb.onRemoveConfirm(w, ask.terminals, false) },
             onDismiss = cb.onRemoveDismiss,
         )
     }
@@ -331,15 +331,15 @@ fun WorktreesRoute(machineId: String, folder: String, onBack: () -> Unit) {
                 if (why != null) refused = why
                 else removeAsk = RemoveAsk(w, WorktreesLogic.terminalsInside(w, rows.filter { it.agent.machineId == machineId }.map { it.agent }), second = false)
             },
-            onRemoveContinue = { removeAsk = removeAsk?.copy(second = true) },
-            onRemoveConfirm = { force ->
-                val ask = removeAsk ?: return@WorktreesCallbacks
+            onRemoveContinue = { w, inside -> removeAsk = RemoveAsk(w, inside, second = true) },
+            onRemoveConfirm = { w, inside, force ->
                 if (busy) return@WorktreesCallbacks
                 busy = true
+                removeAsk = null
                 scope.launch {
                     val backend = c.connections.awaitBackend(machineId, 5_000)
-                    val r = backend?.let { WorktreesLogic.remove(it, folder, ask.wt, ask.terminals, force) } ?: WorktreeWrite.Failed("Couldn't reach the machine")
-                    busy = false; removeAsk = null
+                    val r = backend?.let { WorktreesLogic.remove(it, folder, w, inside, force) } ?: WorktreeWrite.Failed("Couldn't reach the machine")
+                    busy = false
                     when (r) {
                         is WorktreeWrite.Done -> { pulls++; created = null }
                         is WorktreeWrite.Failed -> refused = r.message
