@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.38.0
 
 - Templates: on the New session screen, a chosen template can be read, edited and duplicated. The editor shows the whole file; saving writes it safely and refuses when the file changed on the machine since you opened it. A copy asks for a new name. Files over 256 KB are not opened for editing.
 - The full-screen message editor has the microphone too: tap to start and stop, the words go in at the cursor, and nothing is sent by itself.

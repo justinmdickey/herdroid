@@ -1,6 +1,6 @@
 # Release notes
 
-## Unreleased
+## 0.38.0
 
 - Edit and duplicate templates from New session. Dictate in the full-screen editor.
 - Add machine suggests the machines your Herdr already knows.

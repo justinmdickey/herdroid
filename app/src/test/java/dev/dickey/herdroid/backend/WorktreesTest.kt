@@ -156,6 +156,17 @@ class WorktreesTest {
         assertTrue(WorktreesProbe.addCommand("/r", "b", "/w").contains("git show-ref"))
     }
 
+    @Test fun theFolderFollowsTheBranchWhileTypingUntilTheUserEditsIt() {
+        // Typed one letter at a time, as a keyboard does: the default folder follows every letter, not only the first.
+        var folder = WorktreeSlugs.folder("/r/app", "")
+        var branch = ""
+        for (ch in "gate-wt") { val next = branch + ch; folder = WorktreeSlugs.follow("/r/app", branch, next, folder); branch = next }
+        assertEquals("~/.herdr/worktrees/app/gate-wt", folder)
+        // A folder the user typed stays when the branch changes again.
+        assertEquals("~/elsewhere", WorktreeSlugs.follow("/r/app", "gate-wt", "gate-wt2", "~/elsewhere"))
+        assertEquals("~/.herdr/worktrees/app/x", WorktreeSlugs.follow("/r/app", "gate-wt", "x", ""))
+    }
+
     @Test fun refusalsSayWhyInPlainWords() {
         assertEquals("This is the main checkout. It stays.", WorktreesLogic.refusal(Worktree("/r", "main", main = true)))
         assertEquals("It is locked. Unlock it on the computer first.", WorktreesLogic.refusal(Worktree("/r/l", "k", locked = true)))
