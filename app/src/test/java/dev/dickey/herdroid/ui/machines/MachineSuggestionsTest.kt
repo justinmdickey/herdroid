@@ -50,20 +50,23 @@ class MachineSuggestionsTest {
     }
 
     @Test fun `a machine reached by a command is not suggested (the phone signs in over ssh only)`() {
+        // The real answer holds a command machine and one the core reaches as localhost: neither is any use to the phone.
         val seen = mapOf("gate" to parse(emptyAnswer.replace("[]", twoMachines.toString())))
-        assertEquals(listOf(MachineSuggestion("gate", "localhost", "tester@localhost")), MachineSuggestions.of(seen, emptyList()))
+        assertTrue(MachineSuggestions.of(seen, emptyList()).isEmpty())
+        val ssh = mapOf("gate" to listOf(CoreMachine("box", "u@box"), CoreMachine("cmd", "sh -c", via = true)))
+        assertEquals(listOf(MachineSuggestion("gate", "box", "u@box")), MachineSuggestions.of(ssh, emptyList()))
     }
 
     @Test fun `a machine Herdroid already has is skipped, matched by address`() {
         val seen = mapOf("gate" to listOf(
-            CoreMachine("localhost", "tester@localhost"),
+            CoreMachine("box", "tester@box.example"),
             CoreMachine("other", "dev@other.example:2222"),
         ))
         // Same host and port as a saved machine: skipped, whatever the user is called or the case.
-        val saved = listOf(machine("Front", "LocalHost"), machine("Port", "other.example", 2222))
+        val saved = listOf(machine("Front", "Box.Example"), machine("Port", "other.example", 2222))
         assertTrue(MachineSuggestions.of(seen, saved).isEmpty())
         // A different port is a different machine; a trailing dot and another case still match.
-        assertEquals(listOf("other"), MachineSuggestions.of(seen, listOf(machine("X", "LocalHost."))).map { it.name })
+        assertEquals(listOf("other"), MachineSuggestions.of(seen, listOf(machine("X", "Box.Example."))).map { it.name })
     }
 
     @Test fun `machines with no name or target are skipped`() {
@@ -94,5 +97,14 @@ class MachineSuggestionsTest {
         val out = MachineSuggestions.of(seen, emptyList())
         assertEquals(listOf("one" to "a", "two" to "b", "two" to "c"), out.map { it.source to it.name })
         assertTrue(out.all { it.target.isNotBlank() })
+    }
+
+    @Test fun `a machine the core reaches as localhost, a temporary one, or one two cores know is suggested at most once`() {
+        val seen = LinkedHashMap<String, List<CoreMachine>>(mapOf(
+            "one" to listOf(CoreMachine("self", "me@localhost"), CoreMachine("loop", "me@127.0.0.1:2222"), CoreMachine("v6", "me@[::1]"),
+                CoreMachine("sandbox", "me@sb.example", temporary = true), CoreMachine("box", "me@box.example")),
+            "two" to listOf(CoreMachine("box again", "other@BOX.example")),
+        ))
+        assertEquals(listOf("one" to "box"), MachineSuggestions.of(seen, emptyList()).map { it.source to it.name })
     }
 }

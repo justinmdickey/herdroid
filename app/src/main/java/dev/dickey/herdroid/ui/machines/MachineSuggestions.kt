@@ -13,15 +13,19 @@ data class MachineSuggestion(val source: String, val name: String, val target: S
 object MachineSuggestions {
     /**
      * The machines worth suggesting, in the order the sources were given. Dropped: machines reached by a command rather than ssh
-     * (`via` — the phone signs in over ssh only), machines Herdroid already has (same host and port, compared the way
+     * (`via` — the phone signs in over ssh only), temporary ones, ones the core reaches as localhost, machines Herdroid already has (same host and port, compared the way
      * `duplicateTargets` compares, so case and a trailing dot do not matter), and machines with no name or target.
      */
     fun of(seen: Map<String, List<CoreMachine>>, saved: List<Machine>): List<MachineSuggestion> {
         val have = saved.map { addressKey(it.host, it.port) }.toSet()
         val out = mutableListOf<MachineSuggestion>()
+        val taken = have.toMutableSet()
         for ((source, list) in seen) for (m in list) {
-            if (m.via || m.name.isBlank() || m.target.isBlank()) continue
-            if (targetKey(m.target) in have) continue
+            if (m.via || m.temporary || m.name.isBlank() || m.target.isBlank()) continue
+            // "localhost" is the core's own computer; on the phone it would mean the phone.
+            if (loopback(m.target)) continue
+            // Already saved, or already suggested by another core.
+            if (!taken.add(targetKey(m.target))) continue
             out += MachineSuggestion(source, m.name, m.target)
         }
         return out
@@ -40,6 +44,12 @@ object MachineSuggestions {
             host = host,
             port = if (port != 22) port.toString() else "",
         )
+    }
+
+    /** A target that names the core's own computer: localhost, 127.x, ::1. */
+    private fun loopback(target: String): Boolean {
+        val host = targetKey(target).substringBeforeLast(':').removePrefix("[").removeSuffix("]")
+        return host == "localhost" || host.endsWith(".localhost") || host.startsWith("127.") || host == "::1"
     }
 
     /** "host:port" lowercased, the same key `duplicateTargets` uses; a target with no usable host keeps its raw text. */
