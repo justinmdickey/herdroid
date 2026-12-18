@@ -192,6 +192,12 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
                     SessionPager(
                         r, pagerRows, onBack = back, onEmpty = { pushed = null; liveFromNew = null; leave(r) },
                         page = { pr, hop, goTo ->
+                            // A swipe on the header steps to the neighbouring pane of the same tab; nothing at a tab's ends or outside one.
+                            val paneSwipe: (Int) -> Unit = { dir ->
+                                val next = dev.dickey.herdroid.backend.TabMap.neighbour(pr.agentId, dir, c.connections.layouts.value[pr.machineId])
+                                val target = next?.let { n -> pagerRows.firstOrNull { it.agent.machineId == pr.machineId && it.agent.id == n } }
+                                if (target != null && !goTo(target.ref)) openAgent(target.ref)
+                            }
                             // The page the pager has settled on records which view it is shown in, so the next open comes back to it.
                             val live = terminalMode && c.connections.backend(pr.machineId)?.canAttach == true
                             if (hop.current == pr && (live || !terminalMode)) LaunchedEffect(pr, live) {
@@ -201,9 +207,9 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
                                 Box(hop.swipe) { dev.dickey.herdroid.ui.terminal.TerminalRoute(
                                     pr, onBack = { back(pr) }, onAgentScreen = { liveFromNew = null; pushed = "agent:" + pr.encode() },
                                     focusComposer = hop.focusComposer && hop.current == pr, onEnded = {}, onNext = { n -> if (!goTo(n)) openAgent(n) },
-                                    inPager = true, keepKeyboard = hop.keepKeyboard,
+                                    inPager = true, keepKeyboard = hop.keepKeyboard, onPaneSwipe = paneSwipe,
                                 ) }
-                            } else AgentRoute(pr, onBack = { back(pr) }, onSpace = { s -> underSpace = null; liveFromNew = null; pushed = "space:" + s.encode() }, onHop = { n -> if (!goTo(n)) openAgent(n) }, onChanges = { d -> underChanges = "agent:" + pr.encode(); pushed = "changes:" + pr.machineId + "|" + d }, onFiles = { d -> underChanges = "agent:" + pr.encode(); pushed = "files:" + pr.machineId + "|" + d }, onWorktrees = { d -> underChanges = "agent:" + pr.encode(); pushed = "worktrees:" + pr.machineId + "|" + d }, onTerminal = { pushed = "terminal:" + pr.encode() }, onEnded = {}) }
+                            } else AgentRoute(pr, onBack = { back(pr) }, onSpace = { s -> underSpace = null; liveFromNew = null; pushed = "space:" + s.encode() }, onHop = { n -> if (!goTo(n)) openAgent(n) }, onChanges = { d -> underChanges = "agent:" + pr.encode(); pushed = "changes:" + pr.machineId + "|" + d }, onFiles = { d -> underChanges = "agent:" + pr.encode(); pushed = "files:" + pr.machineId + "|" + d }, onWorktrees = { d -> underChanges = "agent:" + pr.encode(); pushed = "worktrees:" + pr.machineId + "|" + d }, onTerminal = { pushed = "terminal:" + pr.encode() }, onEnded = {}, onPaneSwipe = paneSwipe) }
                         },
                     )
                 }
@@ -217,8 +223,13 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
                     onNewSession = { launcherSpace = it.encode(); launcher = true },
                     onChanges = { d -> underChanges = q; pushed = "changes:" + sr.machineId + "|" + d },
                     onFiles = { d -> underChanges = q; pushed = "files:" + sr.machineId + "|" + d },
+                    // Back from a tile returns to this map (it is restored as "under"), then to the space.
+                    onOpenTabMap = { tabId -> underSpace = q; pushed = dev.dickey.herdroid.ui.tabmap.TabMapRef.encode(sr.machineId, sr.spaceId, tabId) },
                     onWorktrees = { d -> underChanges = q; pushed = "worktrees:" + sr.machineId + "|" + d },
                 )
+            } ?: run { pushed = null }
+            q.startsWith("tabmap:") -> dev.dickey.herdroid.ui.tabmap.TabMapRef.decode(q)?.let { (mid, sid, tid) ->
+                dev.dickey.herdroid.ui.tabmap.TabMapRoute(mid, sid, tid, onBack = { pushed = null }, onOpen = { r -> underSpace = q; openAgent(r) })
             } ?: run { pushed = null }
             q.startsWith("changes:") -> dev.dickey.herdroid.ui.changes.ChangesRoute(q.removePrefix("changes:").substringBefore('|'), q.substringAfter('|')) { pushed = underChanges; underChanges = null }
             q.startsWith("files:") -> dev.dickey.herdroid.ui.files.FilesRoute(q.removePrefix("files:").substringBefore('|'), q.substringAfter('|')) { pushed = underChanges; underChanges = null }
