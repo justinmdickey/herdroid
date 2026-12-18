@@ -53,10 +53,8 @@ import dev.dickey.herdroid.backend.Worktree
 import dev.dickey.herdroid.backend.WorktreeSlugs
 import dev.dickey.herdroid.backend.WorktreeWrite
 import dev.dickey.herdroid.backend.WorktreesLogic
-import dev.dickey.herdroid.backend.WorktreesProbe
 import dev.dickey.herdroid.backend.WorktreesResult
 import dev.dickey.herdroid.ui.changes.Message
-import dev.dickey.herdroid.ui.changes.Notice
 import dev.dickey.herdroid.ui.changes.Waiting
 import dev.dickey.herdroid.ui.components.IconAction
 import dev.dickey.herdroid.ui.components.ScreenHeader
