@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Templates: on the New session screen, a chosen template can be read, edited and duplicated. The editor shows the whole file; saving writes it safely and refuses when the file changed on the machine since you opened it. A copy asks for a new name. Files over 256 KB are not opened for editing.
+- The full-screen message editor has the microphone too: tap to start and stop, the words go in at the cursor, and nothing is sent by itself.
 - Add machine lists the machines a connected herdr-core already knows, under "Seen by <machine>". One tap fills in the name and address; the phone still needs its own key on that machine. Machines the core reaches by a command or as localhost, temporary ones and ones you already have are left out. Terminals of a linked machine were already shown only once, so adding it directly does not show them twice.
 - Tab map: on a space's page, a tab with two or more panes has a row that opens all its panes at once, each as a tile with the agent's name, its state and its last screen lines, read every 2 seconds while the map is open and never resized. A pane whose terminal is gone says so; a tile that could not be read keeps its last text and says it is stale. Tap a tile to open the agent.
 - Swipe the header of an agent or a live terminal sideways to go to the pane beside it in the same tab.

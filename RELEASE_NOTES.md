@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Edit and duplicate templates from New session. Dictate in the full-screen editor.
 - Add machine suggests the machines your Herdr already knows.
 - Tab map: see every pane of a tab at once, live. Swipe a header to move between panes.
 - Worktrees: list, add and remove them from a space or an agent, and start a session in a new one.
