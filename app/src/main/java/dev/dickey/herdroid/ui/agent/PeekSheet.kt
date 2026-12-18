@@ -141,7 +141,7 @@ fun PeekContent(row: AgentRow, lines: List<String>, connected: Boolean, cb: Peek
                     modifier = Modifier.wrapContentHeight(Alignment.Bottom, unbounded = true).semantics { contentDescription = "Last lines of the terminal" },
                 )
             }
-            if (asks != null) ApprovalCard(asks, connected, cb.onApprove, cb.onDeny, cb.onChoose, Modifier.weight(if (asks.detailed) 4f else 2f, fill = false), maxLines = 2)
+            if (asks != null) ApprovalCard(asks, connected, cb.onApprove, cb.onDeny, cb.onChoose, Modifier.weight(if (asks.detailed) 4f else 2f, fill = false))
             else if (blocked) ReplyRow(a.message.ifBlank { a.task }, connected, cb.onReply)
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                 val fit = Modifier.weight(1f, fill = false)   // six of them share a narrow phone

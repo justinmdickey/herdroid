@@ -135,24 +135,61 @@ object CommandPreview {
 
     fun count(n: Int, what: String) = if (n == 1) "1 $what" else "$n ${what}s"
 
-    private fun clip(t: String, phrase: String?, max: Int): String {
+    /** Cut at the end, at a word when one is near enough, and visibly. Never at the start: what runs is read from its beginning. */
+    private fun clipEnd(t: String, max: Int): String {
         if (t.length <= max) return t
-        val hit = phrase?.let { t.indexOf(it, ignoreCase = true) }?.coerceAtLeast(0) ?: 0
-        val from = (hit - max / 4).coerceAtLeast(0).let { if (it + max > t.length) t.length - max else it }
-        return (if (from > 0) "…" else "") + t.substring(from, from + max).trim() + (if (from + max < t.length) "…" else "")
+        val s = t.take(max)
+        val at = s.lastIndexOf(' ').takeIf { it > max / 2 } ?: s.length
+        return s.take(at).trimEnd() + "…"
     }
 
     private const val TITLE_MAX = 80
 
-    /** "Run git branch -D old +17 lines": the marked line, else the first that runs, and how many more there are. */
+    /** "Run git branch -D old and 17 more": the marked line, else the first that runs, and how many more there are. */
     fun title(s: Script, full: String, mark: Mark?): String {
-        val lines = full.lines().count { it.isNotBlank() }
-        val more = if (lines > 1) " +" + count(lines - 1, "line") else ""
-        if (mark != null && mark.index !in s.written) return "Run " + clip(mark.line, mark.phrase, TITLE_MAX) + more
+        val all = full.lines()
+        val nonBlank = all.count { it.isNotBlank() }
+        fun restOf(step: Step?) = nonBlank - (step?.lines?.count { all[it].isNotBlank() } ?: 0)
+        fun more(n: Int) = if (n > 0) " and $n more" else ""
         val run = s.steps.firstOrNull { it.kind != LineKind.Note && it.lines.first !in s.written && skipSetup(it.text).isNotEmpty() }
-        if (run != null) return "Run " + clip(run.text, null, TITLE_MAX) + more
-        val note = s.steps.firstOrNull { it.kind == LineKind.Note }?.text?.substringBefore(" · ") ?: return s.steps.firstOrNull()?.let { "Run " + clip(it.text, null, TITLE_MAX) + more } ?: "Run a command"
-        return (if (note.startsWith("adds to ")) "Add to " + note.drop(8) else "Write " + note.removePrefix("writes ")) + more
+        val note = s.steps.firstOrNull { it.kind == LineKind.Note }
+        // The first command of its line, cut at the end; with one line only, a chain of its own is counted.
+        fun head(line: String, rest: Int) = clipEnd(firstCommand(line), TITLE_MAX) + more(if (nonBlank > 1) rest else chainSize(line) - 1)
+        if (mark != null && mark.index !in s.written) return "Run " + head(mark.line, nonBlank - 1)
+        if (run != null) return "Run " + head(run.text, restOf(run))
+        if (note != null) {
+            val n = note.text.substringBefore(" · ")
+            return (if (n.startsWith("adds to ")) "Add to " + n.drop(8) else "Write " + n.removePrefix("writes ")) + more(restOf(note))
+        }
+        return s.steps.firstOrNull()?.let { "Run " + head(it.text, restOf(it)) } ?: "Run a command"
+    }
+
+    /** Where the first top-level `&&` of [line] is (outside quotes and brackets), or its end. */
+    private fun chainBreak(line: String): Int {
+        var q: Char? = null; var i = 0; var depth = 0
+        while (i < line.length) {
+            val c = line[i]
+            when {
+                c == '\\' && q != '\'' -> i++
+                q != null -> if (c == q) q = null
+                c == '\'' || c == '"' -> q = c
+                c == '(' || c == '[' || c == '{' -> depth++
+                c == ')' || c == ']' || c == '}' -> depth--
+                depth == 0 && c == '&' && i + 1 < line.length && line[i + 1] == '&' -> return i
+                depth == 0 && c == '#' && i > 0 && line[i - 1] == ' ' -> return line.length
+            }
+            i++
+        }
+        return line.length
+    }
+
+    /** "git a && git b" -> "git a": what the card names first. */
+    internal fun firstCommand(line: String) = line.substring(0, chainBreak(line)).trim()
+
+    /** How many commands a line chains with top-level `&&`. */
+    internal fun chainSize(line: String): Int {
+        var n = 1; var t = line.trim()
+        while (true) { val b = chainBreak(t); if (b >= t.length) return n; n++; t = t.substring(b + 2).trim() }
     }
 
     /**
@@ -165,18 +202,18 @@ object CommandPreview {
         val covered = HashSet<Int>()
         var short = false
         val at = mark?.let { m -> steps.indexOfFirst { if (it.kind == LineKind.Note) m.index == it.lines.first else m.index in it.lines } } ?: -1
-        fun line(text: String, phrase: String?, kind: LineKind, hit: Boolean) { out += PreviewLine(clip(text, phrase, LINE_MAX), kind, hit); if (text.length > LINE_MAX) short = true }
+        fun line(text: String, kind: LineKind, hit: Boolean) { out += PreviewLine(clipEnd(text, LINE_MAX), kind, hit); if (text.length > LINE_MAX) short = true }
         fun add(s: Step) {
             val hit = at >= 0 && s === steps[at] || s.lines.first in marked
-            line(s.text, if (at >= 0 && s === steps[at]) mark?.phrase else if (hit) RiskyLines.find(s.text).firstOrNull()?.phrase else null, s.kind, hit)
+            line(s.text, s.kind, hit)
             if (s.kind == LineKind.Note) { covered += s.lines.first; covered += s.lines.last } else covered += s.lines
         }
-        fun inFile() { if (mark != null && at < 0) { line(mark.line, mark.phrase, LineKind.Plain, true); covered += mark.index } }
+        fun inFile() { if (mark != null && at < 0) { line(mark.line, LineKind.Plain, true); covered += mark.index } }
         val cd = if (at > 0) steps.subList(0, at).lastOrNull { isCd(it.text) } else null   // where the marked line runs
         if (mark != null && (fromMark || max <= FEW)) {
             if (at < 0) { inFile(); steps.take(max - 1).forEach(::add) } else {
                 add(steps[at])
-                if (cd != null) { line("after " + cd.text, null, LineKind.Note, false); covered += cd.lines }
+                if (cd != null) { line("after " + cd.text, LineKind.Note, false); covered += cd.lines }
                 steps.drop(at + 1).take((max - out.size).coerceAtLeast(0)).forEach(::add)
             }
         } else {

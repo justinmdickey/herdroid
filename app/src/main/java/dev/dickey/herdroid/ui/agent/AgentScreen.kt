@@ -184,7 +184,7 @@ fun AgentContent(ui: AgentUi, cb: AgentCallbacks, pill: @Composable () -> Unit =
             SearchBar(ui.search, cb.search)
             SearchedScreen(ui.log, ui.hits, Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp))
             if (!ui.connected) dev.dickey.herdroid.ui.components.OfflineStrip()
-            row?.agent?.let { dev.dickey.herdroid.ui.approval.openApproval(it, ui.approval) }?.let { dev.dickey.herdroid.ui.approval.ApprovalCard(it, ui.connected, cb.onApprove, cb.onDeny, cb.onChoose, maxLines = 3) }
+            row?.agent?.let { dev.dickey.herdroid.ui.approval.openApproval(it, ui.approval) }?.let { dev.dickey.herdroid.ui.approval.ApprovalCard(it, ui.connected, cb.onApprove, cb.onDeny, cb.onChoose) }
             return@Column
         }
         if (folderOpen && cwd.isNotBlank()) FolderDialog(cwd.trim(), { folderOpen = false })
