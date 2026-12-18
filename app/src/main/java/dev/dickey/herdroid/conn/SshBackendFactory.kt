@@ -12,6 +12,9 @@ import dev.dickey.herdroid.backend.FilesProbe
 import dev.dickey.herdroid.backend.FilesResult
 import dev.dickey.herdroid.backend.GitInfo
 import dev.dickey.herdroid.backend.GitProbe
+import dev.dickey.herdroid.backend.WorktreeWrite
+import dev.dickey.herdroid.backend.WorktreesProbe
+import dev.dickey.herdroid.backend.WorktreesResult
 import dev.dickey.herdroid.backend.HostProbe
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -143,6 +146,16 @@ private class SessionBackend(private val inner: HerdrBackend, private val sessio
 
     override suspend fun files(dir: String, path: String): FilesResult? = FilesProbe.known(path)
         ?: execBytesLimited(session, FilesProbe.command(dir, path), FilesProbe.MAX_BYTES, 20_000)?.let { FilesProbe.parse(it) }
+
+    override suspend fun worktrees(dir: String): WorktreesResult? = execLines(session, WorktreesProbe.listCommand(dir), 420, 8_000)?.let { WorktreesProbe.parse(it) }
+
+    override suspend fun branchExists(dir: String, branch: String): Boolean = execLines(session, WorktreesProbe.branchCommand(dir, branch), 5, 8_000)?.lastOrNull() == "yes"
+
+    override suspend fun addWorktree(dir: String, branch: String, folder: String): WorktreeWrite =
+        execLines(session, WorktreesProbe.addCommand(dir, branch, folder), 60, 20_000)?.let { WorktreesProbe.parseWrite(it) } ?: WorktreeWrite.Failed("Couldn't reach the machine")
+
+    override suspend fun removeWorktree(dir: String, path: String, force: Boolean): WorktreeWrite =
+        execLines(session, WorktreesProbe.removeCommand(dir, path, force), 60, 20_000)?.let { WorktreesProbe.parseWrite(it) } ?: WorktreeWrite.Failed("Couldn't reach the machine")
 
     /** One exec channel on this connection's login (a second sample is taken a second later on the machine itself). */
     override suspend fun vitals(): dev.dickey.herdroid.backend.Vitals? = execLines(session, dev.dickey.herdroid.backend.VitalsProbe.command(), 20, 8_000)?.let { dev.dickey.herdroid.backend.VitalsProbe.parse(it) }
