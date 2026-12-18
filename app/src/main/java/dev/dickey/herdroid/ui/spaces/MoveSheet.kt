@@ -93,7 +93,7 @@ fun MoveToSpace(ref: AgentRef, onDone: () -> Unit) {
 }
 
 /** How long a move waits for a link that is just coming back, before it says so. */
-private const val RELINK_MS = 10_000L
+internal const val RELINK_MS = 10_000L
 
 /**
  * The sheet and the call behind it: a tap closes the sheet and moves the agent and the helpers under it. The call runs in [appScope], never the

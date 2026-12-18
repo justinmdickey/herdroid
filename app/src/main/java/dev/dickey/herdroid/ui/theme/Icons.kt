@@ -56,6 +56,8 @@ object HerdroidIcons {
     val ChevronDown = line("M6 9l6 6 6-6")
     val ChevronUp = line("M6 15l6-6 6 6")
     val Close = line("M6 6l12 12M18 6L6 18")
+    /** A bin with a lid: delete. */
+    val Trash = line("M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M6 7l1 13h10l1-13M10 11v6M14 11v6")
     val Plus = line("M12 5v14M5 12h14")
     val Check = line("M5 12.5l4.5 4.5L19 7.5", strokeWidth = 2.4f)
     val Refresh = line("M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5")

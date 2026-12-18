@@ -73,10 +73,22 @@ class SpacesScreenTest {
 
     @Test fun `the tab shows a card per space with its agents and a No space card last`() { with(rule) {
         val groups = board().groups
-        assertEquals(listOf("billing-api", "web-app", "docs-site", "storefront", "infra", "No space"), groups.map { it.name })
+        assertEquals(listOf("billing-api", "side-idea", "web-app", "docs-site", "storefront", "infra", "No space"), groups.map { it.name })
+        // The empty one is listed, with nothing in it, and opens like any other space.
+        val empty = groups.first { it.name == "side-idea" }
+        assertEquals(emptyList<AgentRow>(), empty.rows)
+        assertEquals("sp-idle", empty.ref?.spaceId)
         var opened: SpaceRef? = null; var agent: AgentRef? = null
         shot("spaces") { SpacesContent(groups, true, emptyMap(), { opened = it }, { agent = it }, {}, {}, {}) }
-        onNodeWithText("LAPTOP").assertIsDisplayed(); onNodeWithText("SERVER").assertIsDisplayed()
+        onNodeWithText("LAPTOP").assertIsDisplayed()
+        // The empty space card says so and stays on the list.
+        onNode(hasScrollAction()).performScrollToNode(hasText("side-idea"))
+        onNodeWithText("side-idea").assertIsDisplayed()
+        onNodeWithText("No agents").assertIsDisplayed()
+        // The extra card pushed the other machine's label below the fold.
+        onNode(hasScrollAction()).performScrollToNode(hasText("SERVER"))
+        onNodeWithText("SERVER").assertIsDisplayed()
+        onNode(hasScrollAction()).performScrollToNode(hasText("web-app"))
         onNodeWithText("web-app").performClick()
         assertEquals("demo-a", opened!!.machineId)
         // The new storefront space pushed "No space" below the fold on a phone: scroll to it.
