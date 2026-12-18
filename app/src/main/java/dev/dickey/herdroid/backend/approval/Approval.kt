@@ -44,8 +44,20 @@ data class Approval(
     val screenKey: String? = null,
     /** The program's own message, where the prompt on the screen does not show all it is about. Anything printed there can set it. */
     val said: String = "",
+    /** A plain-words summary of the commands ([CommandWords]), or empty when no rule can name what runs. */
+    val summary: String = "",
+    /** The riskiest thing the command does, in plain words ([RiskyLines]), or empty. */
+    val risk: String = "",
+    /** [full] is a shell command. */
+    val script: Boolean = false,
 ) {
     fun preview(max: Int, fromMark: Boolean = false): Preview = CommandPreview.preview(steps, full, max, trimmed, mark, marked, fromMark)
+
+    /** What the card says first: for a command the agent's own description or the plain summary, else the title. */
+    val what: String get() = (if (script) about.ifBlank { summary } else "").ifBlank { title }
+
+    /** Why it asks: a hook's or a rule's reason when there is one, else the riskiest thing the command does. Empty rather than a guess. */
+    val why: String get() = reason.ifBlank { risk }
 
     /** The sheet has more than a card with [shown] on it. */
     fun more(shown: Preview): Boolean = shown.cut.isNotEmpty() || reason.endsWith("…") || CommandPreview.shortPath(place) != place ||
@@ -147,7 +159,7 @@ object Approvals {
     private fun finish(title: String, place: String, full: String, steps: List<Step>, raw: String, risky: List<Mark> = emptyList()): Approval {
         val short = if (raw.isEmpty()) "" else PromptReason.short(raw)
         val named = PromptReason.mark(raw, full, emptyMap())
-        return Approval(title, "", short, if (short == raw) "" else raw, place, full, steps, mark = named ?: risky.firstOrNull(), marked = (risky.map { it.index } + listOfNotNull(named?.index)).toSet())
+        return Approval(title, "", short, if (short == raw) "" else raw, place, full, steps, mark = named ?: risky.firstOrNull(), marked = (risky.map { it.index } + listOfNotNull(named?.index)).toSet(), risk = risky.firstOrNull()?.words.orEmpty())
     }
 
     /** A shell command: the headline is what runs, [about] only stands under it. */
@@ -160,7 +172,8 @@ object Approvals {
         val marked = (risky.map { it.index } + listOfNotNull(named?.index)).toSet()
         val s = if (marked.isEmpty()) CommandPreview.read(full) else CommandPreview.readAround(full, marked)
         val short = if (raw.isEmpty()) "" else PromptReason.short(raw)
-        return Approval(CommandPreview.title(s, full, mark), about, short, if (short == raw) "" else raw, "", full, s.steps, s.trimmed, mark, marked)
+        return Approval(CommandPreview.title(s, full, mark), about, short, if (short == raw) "" else raw, "", full, s.steps, s.trimmed, mark, marked,
+            summary = CommandWords.summarize(s).orEmpty(), risk = risky.firstOrNull()?.words.orEmpty(), script = true)
     }
 
     // ---- from the screen alone

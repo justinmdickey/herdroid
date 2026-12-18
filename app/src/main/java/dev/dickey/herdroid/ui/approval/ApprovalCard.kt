@@ -87,14 +87,15 @@ fun ApprovalCard(
     Column(modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).clip(RoundedCornerShape(16.dp)).background(Raised).padding(12.dp)) {
         if (keyboardOpen) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(a.title, color = TextPrimary, fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Text(a.what, color = TextPrimary, fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 MoreAction(enabled = true) { open = true }
             }
             // Folded or not, a prompt that may be stale says so: Approve is the tap that follows typing.
             if (!a.certain) Text(NOT_SURE, color = Warning, fontSize = 12.sp, lineHeight = 16.sp)
         } else {
-            Text(a.title, color = TextPrimary, fontSize = 17.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (a.reason.isNotEmpty()) ReasonLine(a.reason, small = true, maxLines = 1)
+            Text(a.what, color = TextPrimary, fontSize = 17.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { contentDescription = "What it does: " + a.what })
+            if (a.why.isNotEmpty()) ReasonLine(a.why, small = true, maxLines = 1)
+            if (a.script) firstLine(a.full)?.let { Text(it, color = TextMuted, fontFamily = FontFamily.Monospace, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp).semantics { contentDescription = "The command: " + it }) }
             if (!a.certain) Text(NOT_SURE, color = Warning, fontSize = 12.sp, lineHeight = 16.sp)
         }
         if (a.pair) AnswerPair(ready, onApprove, onDeny, Modifier.padding(top = 8.dp), sure = a.certain)
@@ -107,6 +108,13 @@ fun ApprovalCard(
         }
         if (!keyboardOpen) MoreAction(enabled = ready, modifier = Modifier.align(Alignment.End)) { open = true }
     }
+}
+
+/** The start of the command under the summary, so the card still shows it is, say, a git command. Null when there is none to show. */
+internal fun firstLine(full: String): String? {
+    if (full.isBlank()) return null
+    val l = full.lineSequence().firstOrNull { it.isNotBlank() && CommandPreview.skipSetup(it.trim()).isNotEmpty() }?.trim() ?: return null
+    return CommandPreview.clipEnd(CommandPreview.firstCommand(l), 80)
 }
 
 /** False for half a second after [what] changed: a tap meant for the prompt before must not land on this one. */

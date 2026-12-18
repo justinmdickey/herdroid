@@ -11,8 +11,8 @@ data class PreviewLine(val text: String, val kind: LineKind = LineKind.Plain, va
 /** The few lines a card shows, and what it left out in words ("38 more lines"; empty = nothing). */
 data class Preview(val lines: List<PreviewLine>, val cut: String)
 
-/** The line of the full text the reason is about: its [index], the words to show ([line]) and the part that matched ([phrase]). */
-data class Mark(val index: Int, val line: String, val phrase: String)
+/** The line of the full text the reason is about: its [index], the words to show ([line]) and the part that matched ([phrase]). [words] is the plain-words risk of a risky line, else empty. */
+data class Mark(val index: Int, val line: String, val phrase: String, val words: String = "")
 
 /** Reads a shell script the way a person skims it: past the setup, with a file written from a heredoc as one line. Pure. */
 object CommandPreview {
@@ -136,7 +136,7 @@ object CommandPreview {
     fun count(n: Int, what: String) = if (n == 1) "1 $what" else "$n ${what}s"
 
     /** Cut at the end, at a word when one is near enough, and visibly. Never at the start: what runs is read from its beginning. */
-    private fun clipEnd(t: String, max: Int): String {
+    internal fun clipEnd(t: String, max: Int): String {
         if (t.length <= max) return t
         val s = t.take(max)
         val at = s.lastIndexOf(' ').takeIf { it > max / 2 } ?: s.length
@@ -165,7 +165,7 @@ object CommandPreview {
     }
 
     /** Where the first top-level `&&` of [line] is (outside quotes and brackets), or its end. */
-    private fun chainBreak(line: String): Int {
+    internal fun chainBreak(line: String): Int {
         var q: Char? = null; var i = 0; var depth = 0
         while (i < line.length) {
             val c = line[i]

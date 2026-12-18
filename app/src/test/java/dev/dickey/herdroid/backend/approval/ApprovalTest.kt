@@ -227,6 +227,42 @@ class ApprovalTest {
         assertEquals("MCP server \"linear\" requests your input", Approvals.of(agent(), screen("claude-mcp-elicitation"), emptyList()).title)
     }
 
+    // ---- what the card says first, and why it asks
+
+    private fun asked(c: String, about: String = "", hook: String = "") = Approvals.of(
+        agent(), dialog("Bash command", c.lines() + about + hook), calls("Bash", "command" to c, "description" to about),
+    )
+
+    @Test fun `the what is the agent's words, else a plain summary, else the title`() {
+        assertEquals(ApprovalSamples.SCRIPT_ABOUT, ApprovalSamples.script().what)   // the agent's own description
+        assertEquals("Removes worktree ../herdroid-tabmap, deletes branch feat/tab-map and 37 more steps", ApprovalSamples.chain().summary)
+        assertEquals("Deletes build and 1 more step", asked("rm -rf build && echo done").what)
+        assertEquals("Run git worktree list", asked("git worktree list").what)   // no rule: today's title stands
+    }
+
+    @Test fun `the why is the hook, else the risk, else nothing`() {
+        val hook = asked("git push --force origin main", "Push it", ApprovalSamples.HOOK)
+        assertEquals("Hook: Destructive git command. User must confirm.", hook.why)   // the hook's reason, not the risk words
+        val risky = asked("git push --force origin main", "Push it")
+        assertEquals("", risky.reason); assertEquals("Force push", risky.why)
+        val plain = asked("./gradlew test", "Run the tests")
+        assertEquals("", plain.why)   // neither a hook nor a risk: the line is left out rather than guessed
+        assertEquals("Deletes a branch that may not be merged", asked("git branch -D old\nls", "Clean up").why)
+    }
+
+    @Test fun `the owner's 35-line chain with a hook says the description and the hook`() {
+        val a = ApprovalSamples.chain()
+        assertEquals(ApprovalSamples.CHAIN_ABOUT, a.what)
+        assertEquals("Hook: Destructive git command. User must confirm.", a.why)
+        assertTrue(a.script)
+        assertTrue(a.summary.isNotEmpty())
+    }
+
+    @Test fun `an edit prompt is unchanged`() {
+        val a = ApprovalSamples.edit()
+        assertEquals("Edit Tax.kt", a.what); assertEquals("", a.why); assertFalse(a.script)
+    }
+
     // ---- answers and keys
 
     @Test fun `approve never means a lasting yes`() {
