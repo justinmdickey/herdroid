@@ -5,6 +5,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -134,11 +135,16 @@ class ScreensShotTest {
             onSwipeEnd = {}, actions = dev.dickey.herdroid.ui.agents.RowActions({ got += "approve:" + it.agent.name }, { got += "deny:" + it.agent.name }, { got += "reply:" + it.agent.name })) } }
         onAllNodesWithText("Approve")[0].performClick()
         onAllNodesWithText("Deny")[0].performClick()
-        onNodeWithText("Reply").performClick()
+        onAllNodesWithText("Reply")[0].performClick()
         // The first buttons on screen are the open helper's ("publish", under "release" at the top); buttons never open the card.
         assertEquals(listOf("approve:publish", "deny:publish", "reply:infra"), got)
+        // The second waiting card ("api-refactor") sits below the fold on a phone: its buttons need scrolling into view first.
+        waitForIdle()
         got.clear()
-        onAllNodesWithText("Approve")[1].performClick(); onAllNodesWithText("Deny")[1].performClick()
+        onNodeWithText("api-refactor").performScrollTo()
+        waitForIdle()
+        onAllNodesWithText("Approve")[1].performClick()
+        onAllNodesWithText("Deny")[1].performClick()
         assertEquals(listOf("approve:api-refactor", "deny:api-refactor"), got)
         got.clear()
         onNodeWithText("api-refactor").performTouchInput { swipeRight() }
