@@ -13,6 +13,9 @@ import dev.dickey.herdroid.backend.FilesResult
 import dev.dickey.herdroid.backend.GitInfo
 import dev.dickey.herdroid.backend.GitProbe
 import dev.dickey.herdroid.backend.HostProbe
+import dev.dickey.herdroid.backend.TemplateRead
+import dev.dickey.herdroid.backend.TemplateSave
+import dev.dickey.herdroid.backend.TemplatesProbe
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -155,6 +158,18 @@ private class SessionBackend(private val inner: HerdrBackend, private val sessio
 
     override suspend fun readOutput(command: String, maxBytes: Int, timeoutMs: Long): ByteArray? = execBytesLimited(session, command, maxBytes, timeoutMs)
 
+    /** The names in this machine's template folder, over its own exec channel; empty when it cannot be read. */
+    override suspend fun templateNames(): List<String> =
+        execBytesLimited(session, TemplatesProbe.listCommand(), TemplatesProbe.MAX_BYTES, TEMPLATES_MS)?.let { TemplatesProbe.parseNames(it) }.orEmpty()
+
+    override suspend fun templateText(name: String): TemplateRead =
+        TemplatesProbe.readCommand(name).let { execBytesLimited(session, it, TemplatesProbe.MAX_BYTES, TEMPLATES_MS) }?.let(TemplatesProbe::parseRead) ?: TemplateRead.Failed
+
+    /** The text goes in on the command's stdin, so a hostile body is never part of the command line. */
+    override suspend fun writeTemplate(name: String, text: String): TemplateSave =
+        TemplatesProbe.writeCommand(name).let { execStdinLimited(session, it, text.toByteArray(Charsets.UTF_8), TemplatesProbe.MAX_BYTES, TEMPLATES_MS) }
+            ?.let(TemplatesProbe::parseSave) ?: TemplateSave.Failed
+
     /**
      * A hung core may never answer `server.restart`. Then the fallback runs from the command line over this login's own exec
      * channel, like every other remote command here; its answer decides nothing, the new core's identity does.
@@ -232,6 +247,36 @@ internal suspend fun execLines(session: SshSession, command: String, maxLines: I
         null
     } finally {
         dog.cancel(); ch.close()
+    }
+}
+
+/** A little before the app stops waiting (20 s) on one of the template commands. */
+internal const val TEMPLATES_MS = 19_000L
+
+/**
+ * As [execBytesLimited], but [input] is written to the command's stdin first and its end is sent, so the program on the machine reads it
+ * and sees end of input (a template's text travels this way, never inside the command line).
+ */
+internal suspend fun execStdinLimited(session: SshSession, command: String, input: ByteArray, maxBytes: Int, timeoutMs: Long): ByteArray? = coroutineScope {
+    val link = try { session.execBytes(command) } catch (e: CancellationException) { throw e } catch (e: Exception) { return@coroutineScope null }
+    val dog = launch { delay(timeoutMs); link.close() }
+    try {
+        link.write(input)
+        link.endInput()
+        val out = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(32 * 1024)
+        while (out.size() < maxBytes) {
+            val n = link.read(buf)
+            if (n < 0) break
+            out.write(buf, 0, minOf(n, maxBytes - out.size()))
+        }
+        if (dog.isCompleted) null else out.toByteArray()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        null
+    } finally {
+        dog.cancel(); link.close()
     }
 }
 

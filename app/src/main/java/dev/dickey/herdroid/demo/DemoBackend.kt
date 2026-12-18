@@ -11,6 +11,8 @@ import dev.dickey.herdroid.backend.ServerInfo
 import dev.dickey.herdroid.backend.StartSpec
 import dev.dickey.herdroid.backend.StartWhat
 import dev.dickey.herdroid.backend.StartTemplate
+import dev.dickey.herdroid.backend.TemplateRead
+import dev.dickey.herdroid.backend.TemplateSave
 import dev.dickey.herdroid.backend.HostProbe
 import dev.dickey.herdroid.backend.SpaceLayout
 import dev.dickey.herdroid.backend.SpaceTarget
@@ -159,6 +161,20 @@ class DemoBackend(private val machineId: String, private val nowMs: () -> Long =
 
     override suspend fun probeHost() = HostProbe("/home/demo", listOf("claude", "pi"))
 
+    /** The demo's template files, in memory: a save lands and the list shows it, as on a machine. */
+    private var templates0 = DEMO_TEMPLATES
+
+    override suspend fun templates(): List<StartTemplate> = templates0.map { (name, text) -> StartTemplate(name, described(text)) }
+
+    override suspend fun templateNames(): List<String> = templates0.keys.toList()
+
+    override suspend fun templateText(name: String) = templates0[name]?.let { TemplateRead.Text(it) } ?: TemplateRead.Gone
+
+    override suspend fun writeTemplate(name: String, text: String): TemplateSave {
+        templates0 = templates0 + (name to text)
+        return TemplateSave.Saved
+    }
+
     override suspend fun moveToSpace(id: String, alsoIds: List<String>, to: SpaceTarget) = edit {
         val fresh = if (to.spaceId == null) SpacesDoc.NewSpace(to.name, find(id)?.cwd.orEmpty()) else null
         SpacesDoc.move(it, listOf(id) + alsoIds, to.spaceId ?: SpacesDoc.newId("sp"), SpacesDoc.newId("tb"), mapOf(id to SpacesDoc.newId("p")), fresh)
@@ -168,3 +184,29 @@ class DemoBackend(private val machineId: String, private val nowMs: () -> Long =
 
     override suspend fun kill(id: String) { _agents.update { l -> l.filterNot { it.id == id } } }
 }
+
+/** The description a template file states in its frontmatter, the way `templates.list` reports it. */
+private fun described(text: String): String =
+    text.lineSequence().firstOrNull { it.startsWith("description:") }?.substringAfter(':')?.trim().orEmpty()
+
+/** Two template files, as herdr-core keeps them: frontmatter, then the instructions the template sends with the task. */
+private val DEMO_TEMPLATES: Map<String, String> = mapOf(
+    "reviewer" to """---
+name: reviewer
+description: Read-only review of a change
+command: pi
+---
+
+Review the diff of this folder. Read-only: no edits, no commits.
+Report what worries you, worst first, with the file and the line.
+""".trimIndent() + "\n",
+    "fix-issue" to """---
+name: fix-issue
+description: Fix the reported issue
+command: claude
+---
+
+The task names an issue. Read it, find the cause, fix it and run the tests.
+Say what was wrong in one line before you change anything.
+""".trimIndent() + "\n",
+)

@@ -89,6 +89,15 @@ interface HerdrBackend {
     /** The templates this server offers. Empty where there are none (the Herdr TUI has no templates). */
     suspend fun templates(): List<StartTemplate> = emptyList()
 
+    /** Every name in the machine's template folder, the ones Herdr cannot run included. Empty where there is no such folder. */
+    suspend fun templateNames(): List<String> = emptyList()
+
+    /** The whole text of one template file, or why there is none to read. */
+    suspend fun templateText(name: String): TemplateRead = TemplateRead.Failed
+
+    /** Writes the whole template file (a temp file in the same folder, then a rename). */
+    suspend fun writeTemplate(name: String, text: String): TemplateSave = TemplateSave.Failed
+
     /** The home folder and the agent CLIs found on the machine. An empty probe when it cannot be read. */
     suspend fun probeHost(): HostProbe = HostProbe()
 
