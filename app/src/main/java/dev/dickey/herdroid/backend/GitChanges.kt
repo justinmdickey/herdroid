@@ -227,7 +227,8 @@ object DiffProbe {
         "if [ \"\$new\" -gt ${SafeGit.BIG_FILE} ] || [ \$((\$(g \"\$@\" cat-file blob \"\$was\" | nuls))) -ne 0 ]; then text=; fi; " +
         "{ if [ -n \"\$a3\" ]; then g \"\$@\" diff ${SafeGit.PATCH} \$text \"\$base\" -- \"\$a3\" \"\$a2\"; else g \"\$@\" diff ${SafeGit.PATCH} \$text \"\$base\" -- \"\$a2\"; fi; printf '\\000=rc%s' \$?; } | head -c $PATCH_BYTES"
 
-    fun command(dir: String, file: ChangedFile): String = SafeGit.command(BODY, dir, file.path, file.from.orEmpty(), if (file.untracked) "new" else "known")
+    fun command(dir: String, file: ChangedFile, seconds: Int = SafeGit.SECONDS): String =
+        SafeGit.command(BODY, dir, file.path, file.from.orEmpty(), if (file.untracked) "new" else "known", seconds = seconds)
 
     /** What can be said without asking the machine. */
     fun known(file: ChangedFile): DiffResult? = when {

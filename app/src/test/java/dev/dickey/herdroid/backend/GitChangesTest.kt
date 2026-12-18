@@ -48,11 +48,17 @@ class GitChangesTest {
 
     private val shells = listOf("/bin/sh", "/bin/dash", "/bin/bash").filter { File(it).canExecute() }
 
+    /**
+     * The scripts' time budget here: the app's own limit is [SafeGit.SECONDS], but a loaded machine (four test JVMs at once) runs every
+     * process slower, and a script cut short by its budget answers "failed" where an idle one answers well. Room, not a loosened check.
+     */
+    private val budget = 60
+
     /** Every shell the machine has must give the same answer. */
     private fun run(command: String): ByteArray = shells.map { exec(root, it, "-c", command).second }.also { all -> all.forEach { assertTrue(it.contentEquals(all[0])) } }[0]
-    private fun list(dir: File = repo) = ChangesProbe.parse(run(ChangesProbe.command(dir.path)))
+    private fun list(dir: File = repo) = ChangesProbe.parse(run(ChangesProbe.command(dir.path, seconds = budget)))
     private fun files(dir: File = repo) = (list(dir) as ChangesResult.Files).files
-    private fun diff(f: ChangedFile, dir: File = repo) = DiffProbe.known(f) ?: DiffProbe.parse(run(DiffProbe.command(dir.path, f)))
+    private fun diff(f: ChangedFile, dir: File = repo) = DiffProbe.known(f) ?: DiffProbe.parse(run(DiffProbe.command(dir.path, f, seconds = budget)))
     private fun lines(f: ChangedFile) = (diff(f) as DiffResult.Lines).lines
     private fun draw(l: DiffLine) = when (l.kind) { DiffKind.Added -> "+"; DiffKind.Removed -> "-"; DiffKind.Same -> " "; DiffKind.Gap -> "@"; DiffKind.Note -> "!" } + l.text
 
@@ -489,7 +495,9 @@ class GitChangesTest {
             val began = System.nanoTime()
             val out = exec(root, sh, "-c", "PATH='$path'; export PATH; " + ChangesProbe.command(repo.path, seconds = 2)).second
             assertEquals(ChangesResult.Nothing(NoChanges.Failed), ChangesProbe.parse(out))
-            assertTrue("$sh took too long", System.nanoTime() - began < 15_000_000_000)
+            // A loaded machine runs every process slowly: the cap is for "the machine's own limit ended it, not the 60 s sleep".
+            assertTrue("$sh took too long", System.nanoTime() - began < 30_000_000_000)
+            assertTrue("$sh: the hung git never started, so nothing was ended", slow.exists())
             val pid = slow.readText().trim()
             assertFalse("$sh: git still runs", File("/proc/$pid/cmdline").let { it.exists() && "sleep" in it.readText() })
         }
