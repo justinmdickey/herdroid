@@ -82,6 +82,8 @@ fun ApprovalCard(
     keyboardOpen: Boolean = WindowInsets.isImeVisible,
 ) {
     val ready = enabled && settled(listOf(a.screenKey, a.title, a.full, a.certain))
+    // A small phone or large text keeps its room for the conversation: the command line is the first thing the card lets go of.
+    val cramped = tightScreen()
     var open by rememberSaveable(a.screenKey, a.title) { mutableStateOf(false) }
     if (open) ApprovalSheet(a, ready, onApprove = { open = false; onApprove() }, onDeny = { open = false; onDeny() }, onChoose = { open = false; onChoose(it) }, onClose = { open = false })
     Column(modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).clip(RoundedCornerShape(16.dp)).background(Raised).padding(12.dp)) {
@@ -95,7 +97,7 @@ fun ApprovalCard(
         } else {
             Text(a.what, color = TextPrimary, fontSize = 17.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { contentDescription = "What it does: " + a.what })
             if (a.why.isNotEmpty()) ReasonLine(a.why, small = true, maxLines = 1)
-            if (a.script) firstLine(a.full)?.let { Text(it, color = TextMuted, fontFamily = FontFamily.Monospace, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp).semantics { contentDescription = "The command: " + it }) }
+            if (a.script && !cramped) firstLine(a.full)?.let { Text(it, color = TextMuted, fontFamily = FontFamily.Monospace, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp).semantics { contentDescription = "The command: " + it }) }
             if (!a.certain) Text(NOT_SURE, color = Warning, fontSize = 12.sp, lineHeight = 16.sp)
         }
         if (a.pair) AnswerPair(ready, onApprove, onDeny, Modifier.padding(top = 8.dp), sure = a.certain)
