@@ -5,6 +5,7 @@ import dev.dickey.herdroid.backend.core.DocRefused
 
 private val NONE_PENDING = kotlinx.coroutines.flow.MutableStateFlow<Set<String>>(emptySet())
 private val NO_LAYOUT = kotlinx.coroutines.flow.MutableStateFlow<SpaceLayout?>(null)
+private val NO_KNOWN = kotlinx.coroutines.flow.MutableStateFlow<List<CoreMachine>>(emptyList())
 
 /**
  * One live connection to one Herdr server, whichever kind. The connection manager makes a fresh instance for every connection
@@ -37,6 +38,12 @@ interface HerdrBackend {
 
     /** Set once the handshake passed; null before. */
     val serverInfo: StateFlow<ServerInfo?>
+
+    /**
+     * The machines the server has added itself (`machine.list`, `hc machine add`). Empty unless a herdr-core knows any; the Herdr TUI
+     * keeps none. Only the add-machine screen reads it, to suggest the rest of a fleet.
+     */
+    val knownMachines: StateFlow<List<CoreMachine>> get() = NO_KNOWN
 
     /** Round trip of the last health check, ms; null before the first. */
     val latencyMs: StateFlow<Long?>
@@ -91,6 +98,15 @@ interface HerdrBackend {
 
     /** The templates this server offers. Empty where there are none (the Herdr TUI has no templates). */
     suspend fun templates(): List<StartTemplate> = emptyList()
+
+    /** Every name in the machine's template folder, the ones Herdr cannot run included. Empty where there is no such folder. */
+    suspend fun templateNames(): List<String> = emptyList()
+
+    /** The whole text of one template file, or why there is none to read. */
+    suspend fun templateText(name: String): TemplateRead = TemplateRead.Failed
+
+    /** Writes the whole template file (a temp file in the same folder, then a rename). */
+    suspend fun writeTemplate(name: String, text: String): TemplateSave = TemplateSave.Failed
 
     /** The home folder and the agent CLIs found on the machine. An empty probe when it cannot be read. */
     suspend fun probeHost(): HostProbe = HostProbe()

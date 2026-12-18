@@ -231,6 +231,22 @@ class ScreensShotTest {
         }
     }
 
+    @Test fun composeSheetHasAMic() = with(rule) {
+        val draft = androidx.compose.runtime.mutableStateOf("Review the diff and tell me what worries you.")
+        shot("compose-mic") {
+            val editor = androidx.compose.runtime.remember(draft) {
+                dev.dickey.herdroid.ui.reply.ComposeEditor({ draft.value }, { draft.value = it })
+            }
+            val mic = androidx.compose.runtime.remember {
+                dev.dickey.herdroid.voice.VoiceInput(dev.dickey.herdroid.voice.MicUi(), null, {}, {})
+            }
+            dev.dickey.herdroid.ui.reply.ComposeSheetContent(
+                "Reply", editor, true, false, null, false, mic = mic,
+                onPaste = { null }, onSend = {}, onSendAnyway = {}, onDismissNotice = {}, onClose = {},
+            )
+        }
+    }
+
     private fun agents(n: Int) = HostProbe("/home/me", HostProbe.KNOWN.take(n))
 
     @Test fun newSessionThreeAgentsFewFolders() = with(rule) {
@@ -664,7 +680,7 @@ class ScreensShotTest {
             "build", "Laptop", dev.dickey.herdroid.ui.terminal.TermState.Live, agent = rows[0].agent,
             composer = dev.dickey.herdroid.ui.reply.ComposerUi(draft = "Open the", chips = rows, current = rows[0].ref, keysShown = false),
         )
-        val cbs = dev.dickey.herdroid.ui.terminal.TerminalCallbacks(composer = dev.dickey.herdroid.ui.reply.ComposerCallbacks(micSlot = { dev.dickey.herdroid.voice.MicButton(dev.dickey.herdroid.voice.MicUi(dev.dickey.herdroid.voice.MicPhase.Listening, 0.7f), true) {} }))
+        val cbs = dev.dickey.herdroid.ui.terminal.TerminalCallbacks(composer = dev.dickey.herdroid.ui.reply.ComposerCallbacks(micSlot = { dev.dickey.herdroid.voice.MicButton(dev.dickey.herdroid.voice.MicUi(dev.dickey.herdroid.voice.MicPhase.Listening, 0.7f), true, onTap = {}) }))
         shot("composer-listening") { dev.dickey.herdroid.ui.terminal.TerminalContent(ui, cbs) { } }
         onNodeWithContentDescription("Stop dictating").assertExists(); Unit
     }

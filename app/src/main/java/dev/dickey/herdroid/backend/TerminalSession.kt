@@ -13,6 +13,9 @@ interface ByteLink {
 
     suspend fun write(data: ByteArray)
 
+    /** Ends what we send: the program on the machine sees end of input on its stdin. Links without a stdin ignore it. */
+    fun endInput() {}
+
     /** Tells a pseudo-terminal behind the link its new size. Links without one ignore it. */
     suspend fun resize(cols: Int, rows: Int) {}
 

@@ -56,12 +56,14 @@ class CombinedBackend(
         var info: ServerInfo? = null
         var layout: SpaceLayout? = null
         var latency: Long? = null
+        var machines: List<CoreMachine> = emptyList()
 
         fun read() {
             if (backend.ready.value) { agents = backend.agents.value; known = true; up = true; down = false }
             backend.serverInfo.value?.let { info = it }
             backend.layout.value?.let { layout = it }
             latency = backend.latencyMs.value
+            machines = backend.knownMachines.value
         }
     }
 
@@ -84,6 +86,9 @@ class CombinedBackend(
     override val serverInfo: StateFlow<ServerInfo?> = _info.asStateFlow()
     private val _latency = MutableStateFlow<Long?>(null)
     override val latencyMs: StateFlow<Long?> = _latency.asStateFlow()
+    private val _known = MutableStateFlow<List<CoreMachine>>(emptyList())
+    /** Only herdr-core adds machines; the TUI side keeps none. */
+    override val knownMachines: StateFlow<List<CoreMachine>> = _known.asStateFlow()
 
     init { update { sides.forEach { it.read() } } }
 
@@ -95,6 +100,7 @@ class CombinedBackend(
         _agents.value = sides.flatMap { tag(it.prefix, it.agents) }
         _layout.value = core.layout?.let { l -> l.copy(spaces = l.spaces.map { s -> s.copy(tabs = s.tabs.map { t -> t.copy(terminals = t.terminals.map { CORE + it }) }) }) }
         _latency.value = core.latency ?: tui.latency
+        _known.value = core.machines
         _pending.value = sides.filter { !it.known }.map { it.prefix }.toSet()
         // Wait for both at the start, but not for one that has failed or is slow. Once true these stay true.
         fun settled(has: (Side) -> Boolean) = sides.any(has) && sides.all { has(it) || it.down || firstWaitOver }

@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(hc read *)",
+      "Bash(hc get *)",
+      "Bash(hc ls)",
+      "Bash(hc ls *)"
+    ]
+  }
+}

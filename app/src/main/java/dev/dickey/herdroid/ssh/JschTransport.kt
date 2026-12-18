@@ -360,6 +360,9 @@ private class JschByteLink(
 
     override suspend fun resize(cols: Int, rows: Int) = blocking { runCatching { ch.setPtySize(cols, rows, 0, 0) }; Unit }
 
+    /** Closes our side of the channel's output: JSch sends end of input, so the program on the machine stops waiting for stdin. */
+    override fun endInput() = closeOffMain { runCatching { out.close() } }
+
     override fun close() = closeOffMain { ch.disconnect() }
 }
 
