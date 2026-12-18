@@ -1,13 +1,12 @@
 # Release notes
 
-## Unreleased
+## 0.38.0
 
 - Edit and duplicate templates from New session. Dictate in the full-screen editor.
 - Add machine suggests the machines your Herdr already knows.
 - Tab map: see every pane of a tab at once, live. Swipe a header to move between panes.
 - Worktrees: list, add and remove them from a space or an agent, and start a session in a new one.
-- Search finds agents by space, tab and program names too.
-- Search on the Spaces tab.
+- Search finds agents by space, tab and program names, and works on the Spaces tab too.
 
 ## 0.37.0
 

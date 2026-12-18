@@ -142,6 +142,13 @@ object WorktreeSlugs {
 
     /** The default folder for a branch of [repoFolder]: `~/.herdr/worktrees/<repo>/<branch-slug>`. */
     fun folder(repoFolder: String, branch: String): String = "~/.herdr/worktrees/${Folders.name(repoFolder).ifEmpty { "repo" }}/${of(branch)}"
+
+    /**
+     * The folder field after the branch changes from [oldBranch] to [newBranch]: it follows the branch while it still holds the
+     * default for the old one (or is empty), and keeps what the user typed otherwise.
+     */
+    fun follow(repoFolder: String, oldBranch: String, newBranch: String, current: String): String =
+        if (current.isBlank() || current == folder(repoFolder, oldBranch)) folder(repoFolder, newBranch) else current
 }
 
 /** What the screen decides before it acts: the plain reason a worktree cannot be removed, and the terminals inside it. */

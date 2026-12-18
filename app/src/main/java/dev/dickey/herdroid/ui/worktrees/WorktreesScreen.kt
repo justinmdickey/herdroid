@@ -296,10 +296,9 @@ fun WorktreesRoute(machineId: String, folder: String, onBack: () -> Unit) {
             onNew = { creating = NewWorktreeSheet("", WorktreeSlugs.folder(folder, ""), null, busy = false, error = null) },
             onBranch = { branch ->
                 val s = creating ?: return@WorktreesCallbacks
-                val untouchedFolder = s.folder.isBlank() || s.folder == WorktreeSlugs.folder(folder, "")
                 creating = s.copy(
                     branch = branch,
-                    folder = if (untouchedFolder) WorktreeSlugs.folder(folder, branch) else s.folder,
+                    folder = WorktreeSlugs.follow(folder, s.branch, branch, s.folder),
                     branchExists = null,
                 )
                 scope.launch {
