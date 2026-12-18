@@ -180,6 +180,7 @@ fun TemplateEditor(
         if (opened == null) error = when (r) {
             dev.dickey.herdroid.backend.TemplateRead.Gone -> "This template is gone on the machine."
             dev.dickey.herdroid.backend.TemplateRead.Denied -> "This file cannot be read."
+            dev.dickey.herdroid.backend.TemplateRead.TooBig -> "This template is too long to edit here."
             else -> "Could not read the template."
         }
     }

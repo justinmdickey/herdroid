@@ -174,4 +174,12 @@ class TemplatesTest {
         assertEquals(TemplateSave.NoFolder, TemplatesProbe.parseSave(b64("bm8tZm9sZGVyAA==")))
         assertEquals(emptyList<String>(), TemplatesProbe.parseNames(b64("PQA=")))
     }
+
+    @Test fun aFileLongerThanTheLimitIsNotOfferedForEditing() {
+        // The read asks for one byte past the limit; getting it means the text is cut, and saving it would cut the file.
+        val atLimit = "file\u0000".toByteArray() + ByteArray(TemplatesProbe.MAX_TEXT) { 'a'.code.toByte() } + byteArrayOf(0)
+        assertTrue(TemplatesProbe.parseRead(atLimit) is TemplateRead.Text)
+        val over = "file\u0000".toByteArray() + ByteArray(TemplatesProbe.MAX_TEXT + 1) { 'a'.code.toByte() } + byteArrayOf(0)
+        assertEquals(TemplateRead.TooBig, TemplatesProbe.parseRead(over))
+    }
 }

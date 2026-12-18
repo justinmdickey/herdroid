@@ -10,6 +10,8 @@ sealed interface TemplateRead {
     object Gone : TemplateRead
     /** It is there but cannot be read. */
     object Denied : TemplateRead
+    /** Longer than [TemplatesProbe.MAX_TEXT]: only its start came back, and saving that would cut the file. */
+    object TooBig : TemplateRead
     /** The answer did not arrive, or was cut. */
     object Failed : TemplateRead
 }
@@ -93,6 +95,8 @@ object TemplatesProbe {
         val body = text.substring(end + 1)
         val last = body.indexOf('\u0000')
         if (last < 0) return TemplateRead.Failed
+        // The script reads one byte more than the limit: when it is there, the text is only the start of the file.
+        if (last > MAX_TEXT) return TemplateRead.TooBig
         return TemplateRead.Text(utf8(body.substring(0, last)))
     }
 
