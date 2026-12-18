@@ -24,6 +24,15 @@ object TabMap {
     }
 
     /**
+     * The terminal one pane away from [id] in the tab that holds it: [dir] -1 the one before, +1 the one after. Null when no tab
+     * holds [id] (only the document places panes) or when there is nothing on that side.
+     */
+    fun neighbour(id: String, dir: Int, layout: SpaceLayout?): String? {
+        val tab = layout?.spaces.orEmpty().flatMap { it.tabs }.firstOrNull { id in it.terminals } ?: return null
+        return tab.terminals.getOrNull(tab.terminals.indexOf(id) + dir)
+    }
+
+    /**
      * The last [n] lines of a screen for a tile: ANSI escapes stripped (a styled read carries them), blank lines dropped, trailing
      * whitespace cut, and long lines kept whole (the tile clips them; cutting would change what the words say). An empty screen gives none.
      */

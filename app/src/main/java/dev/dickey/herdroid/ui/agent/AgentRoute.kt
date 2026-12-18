@@ -49,7 +49,7 @@ const val SCREEN_HISTORY_LINES = 400
 
 /** The live Agent screen: reads the agent and its screen from the connection, keeps the draft, runs the actions. */
 @Composable
-fun AgentRoute(ref: AgentRef, onBack: () -> Unit, onTerminal: () -> Unit = {}, onEnded: (String) -> Unit = {}, onHop: (AgentRef) -> Unit = {}, onSpace: (dev.dickey.herdroid.backend.SpaceRef) -> Unit = {}, onChanges: (String) -> Unit = {}, onFiles: (String) -> Unit = {}) {
+fun AgentRoute(ref: AgentRef, onBack: () -> Unit, onTerminal: () -> Unit = {}, onEnded: (String) -> Unit = {}, onHop: (AgentRef) -> Unit = {}, onSpace: (dev.dickey.herdroid.backend.SpaceRef) -> Unit = {}, onChanges: (String) -> Unit = {}, onFiles: (String) -> Unit = {}, onPaneSwipe: ((Int) -> Unit)? = null) {
     val c = LocalContainer.current
     LeaveWhenSessionEnds(ref, onEnded)
     dev.dickey.herdroid.ui.components.HideKeyboardOnLeave()
@@ -179,6 +179,7 @@ fun AgentRoute(ref: AgentRef, onBack: () -> Unit, onTerminal: () -> Unit = {}, o
         ),
         AgentCallbacks(
             onBack = onBack,
+            onPaneSwipe = onPaneSwipe,
             onLiveTerminal = onTerminal,
             onMove = { moving = true },
             onChanges = { onChanges(folder) },

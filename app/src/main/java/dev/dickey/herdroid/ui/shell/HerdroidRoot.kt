@@ -192,6 +192,12 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
                     SessionPager(
                         r, pagerRows, onBack = back, onEmpty = { pushed = null; liveFromNew = null; leave(r) },
                         page = { pr, hop, goTo ->
+                            // A swipe on the header steps to the neighbouring pane of the same tab; nothing at a tab's ends or outside one.
+                            val paneSwipe: (Int) -> Unit = { dir ->
+                                val next = dev.dickey.herdroid.backend.TabMap.neighbour(pr.agentId, dir, c.connections.layouts.value[pr.machineId])
+                                val target = next?.let { n -> pagerRows.firstOrNull { it.agent.machineId == pr.machineId && it.agent.id == n } }
+                                if (target != null && !goTo(target.ref)) openAgent(target.ref)
+                            }
                             // The page the pager has settled on records which view it is shown in, so the next open comes back to it.
                             val live = terminalMode && c.connections.backend(pr.machineId)?.canAttach == true
                             if (hop.current == pr && (live || !terminalMode)) LaunchedEffect(pr, live) {
@@ -201,9 +207,9 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
                                 Box(hop.swipe) { dev.dickey.herdroid.ui.terminal.TerminalRoute(
                                     pr, onBack = { back(pr) }, onAgentScreen = { liveFromNew = null; pushed = "agent:" + pr.encode() },
                                     focusComposer = hop.focusComposer && hop.current == pr, onEnded = {}, onNext = { n -> if (!goTo(n)) openAgent(n) },
-                                    inPager = true, keepKeyboard = hop.keepKeyboard,
+                                    inPager = true, keepKeyboard = hop.keepKeyboard, onPaneSwipe = paneSwipe,
                                 ) }
-                            } else AgentRoute(pr, onBack = { back(pr) }, onSpace = { s -> underSpace = null; liveFromNew = null; pushed = "space:" + s.encode() }, onHop = { n -> if (!goTo(n)) openAgent(n) }, onChanges = { d -> underChanges = "agent:" + pr.encode(); pushed = "changes:" + pr.machineId + "|" + d }, onFiles = { d -> underChanges = "agent:" + pr.encode(); pushed = "files:" + pr.machineId + "|" + d }, onTerminal = { pushed = "terminal:" + pr.encode() }, onEnded = {}) }
+                            } else AgentRoute(pr, onBack = { back(pr) }, onSpace = { s -> underSpace = null; liveFromNew = null; pushed = "space:" + s.encode() }, onHop = { n -> if (!goTo(n)) openAgent(n) }, onChanges = { d -> underChanges = "agent:" + pr.encode(); pushed = "changes:" + pr.machineId + "|" + d }, onFiles = { d -> underChanges = "agent:" + pr.encode(); pushed = "files:" + pr.machineId + "|" + d }, onTerminal = { pushed = "terminal:" + pr.encode() }, onEnded = {}, onPaneSwipe = paneSwipe) }
                         },
                     )
                 }

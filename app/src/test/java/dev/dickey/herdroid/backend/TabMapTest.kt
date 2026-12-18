@@ -43,6 +43,17 @@ class TabMapTest {
         assertEquals(listOf(long), TabMap.lastLines(long))
     }
 
+    @Test fun `neighbour steps through the tab's terminals and stops at its ends`() {
+        val layout = SpaceLayout(listOf(SpaceInfo("sp", "s", "~/s", listOf(TabInfo("tb", "", listOf("a", "b", "c")), TabInfo("other", "", listOf("z"))))))
+        assertEquals("b", TabMap.neighbour("a", 1, layout))
+        assertEquals("b", TabMap.neighbour("c", -1, layout))
+        assertEquals(null, TabMap.neighbour("c", 1, layout))    // the end
+        assertEquals(null, TabMap.neighbour("a", -1, layout))   // the start
+        assertEquals(null, TabMap.neighbour("q", 1, layout))    // no tab holds it
+        assertEquals(null, TabMap.neighbour("a", 1, null))
+        assertEquals(null, TabMap.neighbour("z", 1, layout))    // a tab of one has no neighbour
+    }
+
     @Test fun `osc escapes and SGR alike go`() {
         assertEquals(listOf("saved"), TabMap.lastLines("\u001B]0;title\u0007saved\u001B[0m\u001B[1;32m"))
     }

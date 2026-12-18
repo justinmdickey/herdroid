@@ -48,7 +48,7 @@ import org.connectbot.terminal.pages
 
 /** The full-screen live terminal of one agent: attaches at the view's cell size and keeps it in step. */
 @Composable
-fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)? = null, onHop: (AgentRef, Boolean) -> Unit = { _, _ -> }, focusComposer: Boolean = false, onEnded: (String) -> Unit = {}, onNext: (AgentRef) -> Unit = {}, inPager: Boolean = false, keepKeyboard: () -> Boolean = { false }) {
+fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)? = null, onHop: (AgentRef, Boolean) -> Unit = { _, _ -> }, focusComposer: Boolean = false, onEnded: (String) -> Unit = {}, onNext: (AgentRef) -> Unit = {}, inPager: Boolean = false, keepKeyboard: () -> Boolean = { false }, onPaneSwipe: ((Int) -> Unit)? = null) {
     dev.dickey.herdroid.ui.agent.LeaveWhenSessionEnds(ref, onEnded)
     val c = LocalContainer.current
     val hopping = remember { booleanArrayOf(false) }
@@ -159,6 +159,7 @@ fun TerminalRoute(ref: AgentRef, onBack: () -> Unit, onAgentScreen: (() -> Unit)
         ),
         TerminalCallbacks(
             onBack = onBack,
+            onPaneSwipe = onPaneSwipe,
             // What a quick key becomes is [quickSend]'s decision, pure and tested; sending snaps back to live, as typing on the keyboard does.
             onKey = { k ->
                 when (val send = quickSend(k, ctrl)) {
