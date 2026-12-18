@@ -457,6 +457,8 @@ fun NewSessionRoute(
     initialSpace: dev.dickey.herdroid.backend.SpaceRef? = null,
     /** Makes a new space instead. */
     creating: Boolean = false,
+    /** Fills the folder field with this folder (the worktrees screen's "Start session here"). */
+    initialFolder: String? = null,
 ) {
     val c = LocalContainer.current
     val scope = rememberCoroutineScope()
@@ -501,7 +503,7 @@ fun NewSessionRoute(
         // Last time's agent and folder come back preselected, when that agent is still installed there.
         if (!touched) {
             text = memory.what.takeIf { it.isNotBlank() && it in (probe?.quickPicks().orEmpty()) }.orEmpty()
-            cwd = space?.folder?.takeIf { it.isNotBlank() } ?: memory.dirs.firstOrNull().orEmpty()
+            cwd = initialFolder?.takeIf { it.isNotBlank() } ?: space?.folder?.takeIf { it.isNotBlank() } ?: memory.dirs.firstOrNull().orEmpty()
         }
     }
 

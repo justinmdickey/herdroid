@@ -160,7 +160,7 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
     BackHandler(enabled = pushed != null) {
         val cur = pushed
         if (cur == "key") { pushed = formRoute; formRoute = null }
-        else if (cur?.startsWith("changes:") == true || cur?.startsWith("files:") == true) { pushed = underChanges; underChanges = null }
+        else if (cur?.startsWith("changes:") == true || cur?.startsWith("files:") == true || cur?.startsWith("worktrees:") == true) { pushed = underChanges; underChanges = null }
         else { if (cur != null) formState.removeState(cur); pushed = null }
     }
 
@@ -203,7 +203,7 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
                                     focusComposer = hop.focusComposer && hop.current == pr, onEnded = {}, onNext = { n -> if (!goTo(n)) openAgent(n) },
                                     inPager = true, keepKeyboard = hop.keepKeyboard,
                                 ) }
-                            } else AgentRoute(pr, onBack = { back(pr) }, onSpace = { s -> underSpace = null; liveFromNew = null; pushed = "space:" + s.encode() }, onHop = { n -> if (!goTo(n)) openAgent(n) }, onChanges = { d -> underChanges = "agent:" + pr.encode(); pushed = "changes:" + pr.machineId + "|" + d }, onFiles = { d -> underChanges = "agent:" + pr.encode(); pushed = "files:" + pr.machineId + "|" + d }, onTerminal = { pushed = "terminal:" + pr.encode() }, onEnded = {}) }
+                            } else AgentRoute(pr, onBack = { back(pr) }, onSpace = { s -> underSpace = null; liveFromNew = null; pushed = "space:" + s.encode() }, onHop = { n -> if (!goTo(n)) openAgent(n) }, onChanges = { d -> underChanges = "agent:" + pr.encode(); pushed = "changes:" + pr.machineId + "|" + d }, onFiles = { d -> underChanges = "agent:" + pr.encode(); pushed = "files:" + pr.machineId + "|" + d }, onWorktrees = { d -> underChanges = "agent:" + pr.encode(); pushed = "worktrees:" + pr.machineId + "|" + d }, onTerminal = { pushed = "terminal:" + pr.encode() }, onEnded = {}) }
                         },
                     )
                 }
@@ -217,10 +217,12 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
                     onNewSession = { launcherSpace = it.encode(); launcher = true },
                     onChanges = { d -> underChanges = q; pushed = "changes:" + sr.machineId + "|" + d },
                     onFiles = { d -> underChanges = q; pushed = "files:" + sr.machineId + "|" + d },
+                    onWorktrees = { d -> underChanges = q; pushed = "worktrees:" + sr.machineId + "|" + d },
                 )
             } ?: run { pushed = null }
             q.startsWith("changes:") -> dev.dickey.herdroid.ui.changes.ChangesRoute(q.removePrefix("changes:").substringBefore('|'), q.substringAfter('|')) { pushed = underChanges; underChanges = null }
             q.startsWith("files:") -> dev.dickey.herdroid.ui.files.FilesRoute(q.removePrefix("files:").substringBefore('|'), q.substringAfter('|')) { pushed = underChanges; underChanges = null }
+            q.startsWith("worktrees:") -> dev.dickey.herdroid.ui.worktrees.WorktreesRoute(q.removePrefix("worktrees:").substringBefore('|'), q.substringAfter('|')) { pushed = underChanges; underChanges = null }
             q == "diagnostics" -> dev.dickey.herdroid.ui.settings.DiagnosticsRoute { pushed = null }
             q == "key" -> KeyScreen { pushed = formRoute; formRoute = null }
         }
