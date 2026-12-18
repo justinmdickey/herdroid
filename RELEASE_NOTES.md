@@ -1,12 +1,17 @@
 # Release notes
 
+## Unreleased
+
+- Spaces stay until you delete them. Delete one from its page or by holding its card.
+- Herdr TUI machines show their workspaces as spaces, and the tab map works there.
+
 ## 0.38.0
 
 - Edit and duplicate templates from New session. Dictate in the full-screen editor.
 - Add machine suggests the machines your Herdr already knows.
 - Tab map: see every pane of a tab at once, live. Swipe a header to move between panes.
 - Worktrees: list, add and remove them from a space or an agent, and start a session in a new one.
-- Search on the Agents and Spaces tabs: by space, tab and program names, folder, machine or the agents inside.
+- Search finds agents by space, tab and program names, and works on the Spaces tab too.
 
 ## 0.37.0
 
