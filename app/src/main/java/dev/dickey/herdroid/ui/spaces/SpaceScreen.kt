@@ -71,6 +71,8 @@ fun SpaceContent(
     onChanges: (() -> Unit)? = null,
     /** Opens the files of the space's folder; null hides the button. */
     onFiles: (() -> Unit)? = null,
+    /** Opens the worktrees of the space's folder; null hides the button. */
+    onWorktrees: (() -> Unit)? = null,
     helperFolds: Set<String>? = null,
     onHelperFold: ((String) -> Unit)? = null,
 ) = CompositionLocalProvider(LocalApprovals provides approvals) {
@@ -78,6 +80,7 @@ fun SpaceContent(
         ScreenHeader(group.name, subtitle = spaceSubtitle(group.machineName, git), onBack = onBack) {
             if (onFiles != null) IconAction(HerdroidIcons.Folder, "Files", onClick = onFiles)
             if (onChanges != null) IconAction(HerdroidIcons.Changes, "Changes", onClick = onChanges)
+            if (onWorktrees != null) IconAction(HerdroidIcons.Worktree, "Worktrees", onClick = onWorktrees)
             IconAction(HerdroidIcons.Plus, "New session in ${group.name}", onClick = onNewSession)
         }
         if (view == null || group.rows.isEmpty()) {
@@ -105,7 +108,7 @@ fun SpaceContent(
 
 /** The space screen wired to the app: reads the rows and layouts itself, so it stays right while agents come and go. */
 @Composable
-fun SpaceRoute(ref: SpaceRef, onBack: () -> Unit, onOpen: (AgentRef) -> Unit, onNewSession: (SpaceRef) -> Unit, onChanges: (String) -> Unit = {}, onFiles: (String) -> Unit = {}) {
+fun SpaceRoute(ref: SpaceRef, onBack: () -> Unit, onOpen: (AgentRef) -> Unit, onNewSession: (SpaceRef) -> Unit, onChanges: (String) -> Unit = {}, onFiles: (String) -> Unit = {}, onWorktrees: (String) -> Unit = {}) {
     val c = LocalContainer.current
     val rows by c.connections.rows.collectAsState()
     val layouts by c.connections.layouts.collectAsState()
@@ -128,7 +131,8 @@ fun SpaceRoute(ref: SpaceRef, onBack: () -> Unit, onOpen: (AgentRef) -> Unit, on
             helperFolds = folds, onHelperFold = { k -> foldScope.launch { c.settings.toggleHelperFold(k) } },
             // Only once git answered for the folder: many spaces have none.
             onChanges = if (gitMap[key] != null) ({ onChanges(group.dir) }) else null,
-            onFiles = if (group.dir.isNotBlank()) ({ onFiles(group.dir) }) else null)
+            onFiles = if (group.dir.isNotBlank()) ({ onFiles(group.dir) }) else null,
+            onWorktrees = if (group.dir.isNotBlank()) ({ onWorktrees(group.dir) }) else null)
         NextPill(c.next, onHop = onOpen, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp))
     }
 }
