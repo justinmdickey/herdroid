@@ -478,9 +478,11 @@ fun NewSessionRoute(
     val rows by c.connections.rows.collectAsState()
     val layouts by c.connections.layouts.collectAsState()
     val layout = machineId?.let { layouts[it] }
+    // Spaces are offered only where the machine keeps a space document this app writes: the Herdr TUI shows its workspaces, read-only.
+    val canSpace = layout != null && c.connections.backend(machineId)?.writesSpaces == true
     val machineAgents = rows.filter { it.agent.machineId == machineId }.map { it.agent }
     val spaces = layout?.spaces.orEmpty().map { SpaceChoice(it.id, dev.dickey.herdroid.backend.Spaces.nameOf(layout, machineAgents, it.id), it.folder) }
-    val space = spaces.firstOrNull { it.id == spaceId }
+    val space = if (canSpace) spaces.firstOrNull { it.id == spaceId } else null
     val recents = Recents.offer(listOfNotNull(space?.folder?.takeIf { it.isNotBlank() }) + memory.dirs, rows.filter { it.agent.machineId == machineId && it.agent.live }.map { it.agent.cwd }, pinned = memory.pins)
     var template by rememberSaveable { mutableStateOf<String?>(null) }
     var resume by remember { mutableStateOf<dev.dickey.herdroid.backend.ResumeMode>(dev.dickey.herdroid.backend.ResumeMode.New) }
@@ -545,7 +547,7 @@ fun NewSessionRoute(
         }
     }
     NewSessionContent(
-        NewSessionUi(usable, machineId, probe, templates, form, busy, error, recents, past, System.currentTimeMillis(), memory.pins.toSet(), memory.uses, spaces, space?.id, creating, spaceName, canSpace = layout != null),
+        NewSessionUi(usable, machineId, probe, templates, form, busy, error, recents, past, System.currentTimeMillis(), memory.pins.toSet(), memory.uses, spaces, space?.id, creating, spaceName, canSpace = canSpace),
         NewSessionCallbacks(
             onBack = onBack,
             onMachine = { picked = it; spaceId = null; touched = false; error = null },
