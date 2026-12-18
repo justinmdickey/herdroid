@@ -113,6 +113,18 @@ interface HerdrBackend {
     /** Opens [path] under the folder [dir] to look at: a folder, the start of a text file, or why not ([FilesProbe]). Null when it cannot be read. */
     suspend fun files(dir: String, path: String): FilesResult? = null
 
+    /** The worktrees of the repository that holds [dir], each marked with its branch, main checkout, lock and changes ([WorktreesProbe]); null when it cannot be read. */
+    suspend fun worktrees(dir: String): WorktreesResult? = null
+
+    /** Whether a local branch with this exact name exists on the machine, for the new-worktree sheet to say which it will make. */
+    suspend fun branchExists(dir: String, branch: String): Boolean = false
+
+    /** Adds a worktree for [branch] at [folder] (a leading `~` is the machine's home): the existing branch, else a new one off the main checkout's HEAD. */
+    suspend fun addWorktree(dir: String, branch: String, folder: String): WorktreeWrite = throw Unsupported("Worktrees are not available on this server")
+
+    /** Removes the worktree at [path]; [force] also takes uncommitted changes. */
+    suspend fun removeWorktree(dir: String, path: String, force: Boolean): WorktreeWrite = throw Unsupported("Worktrees are not available on this server")
+
     /** CPU, memory, disk and load of the machine, over the connection's own SSH login ([VitalsProbe]); null when it is not a Linux box or the read fails. */
     suspend fun vitals(): Vitals? = null
 
