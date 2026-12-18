@@ -30,6 +30,7 @@ import dev.dickey.herdroid.ui.agent.PeekContent
 import dev.dickey.herdroid.ui.agents.AgentsContent
 import dev.dickey.herdroid.ui.agents.RowActions
 import dev.dickey.herdroid.ui.approval.ApprovalCard
+import dev.dickey.herdroid.ui.approval.NOT_SURE
 import dev.dickey.herdroid.ui.approval.ApprovalDetails
 import dev.dickey.herdroid.ui.theme.HerdroidTheme
 import org.junit.Assert.assertEquals
@@ -185,6 +186,12 @@ class ApprovalShotTest {
         onNodeWithText("Hook: Destructive git command. User must confirm.").assertDoesNotExist()
         onNodeWithContentDescription("Approve").assertIsDisplayed()
         onNodeWithContentDescription("Deny").assertIsDisplayed()
+        Unit
+    }
+
+    @Test fun foldedStillSaysWhenItMayBeStale() = with(rule) {
+        setContent { HerdroidTheme { ApprovalCard(ApprovalSamples.script().copy(certain = false), true, {}, {}, {}, keyboardOpen = true) } }
+        onNodeWithText(NOT_SURE).assertIsDisplayed()
         Unit
     }
 

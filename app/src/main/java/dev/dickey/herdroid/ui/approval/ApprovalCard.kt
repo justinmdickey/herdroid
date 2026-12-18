@@ -90,6 +90,8 @@ fun ApprovalCard(
                 Text(a.title, color = TextPrimary, fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 MoreAction(enabled = true) { open = true }
             }
+            // Folded or not, a prompt that may be stale says so: Approve is the tap that follows typing.
+            if (!a.certain) Text(NOT_SURE, color = Warning, fontSize = 12.sp, lineHeight = 16.sp)
         } else {
             Text(a.title, color = TextPrimary, fontSize = 17.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (a.reason.isNotEmpty()) ReasonLine(a.reason, small = true, maxLines = 1)
