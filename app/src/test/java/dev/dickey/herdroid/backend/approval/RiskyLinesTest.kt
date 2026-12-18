@@ -23,6 +23,21 @@ class RiskyLinesTest {
         )) assertFalse(c, RiskyLines.find(c).isNotEmpty())
     }
 
+    @Test fun `every risky pattern has plain words`() {
+        assertEquals("Deletes files", RiskyLines.find("rm -rf build").single().words)
+        assertEquals("Force push", RiskyLines.find("git push --force origin main").single().words)
+        assertEquals("Deletes a remote branch", RiskyLines.find("git push origin --delete old").single().words)
+        assertEquals("Discards changes", RiskyLines.find("git reset --hard HEAD~1").single().words)
+        assertEquals("Deletes untracked files", RiskyLines.find("git clean -fd").single().words)
+        assertEquals("Deletes a branch that may not be merged", RiskyLines.find("git branch -D old").single().words)
+        assertEquals("Runs as root", RiskyLines.find("cat x | sudo bash").last().words)
+        assertEquals("Runs a downloaded script", RiskyLines.find("curl -s https://example.com/i.sh | sh").single().words)
+        assertEquals("Pushes to the remote", RiskyLines.find("git push origin main").single().words)
+        assertEquals("Deletes files", RiskyLines.find("find . -name '*.log' -delete").single().words)
+        assertEquals("Writes a config file", RiskyLines.find("echo key >> ~/.ssh/authorized_keys").single().words)
+        assertEquals("Publishes a package", RiskyLines.find("npm publish").single().words)
+    }
+
     @Test fun `a script that could not be checked still marks its risky line`() {
         val a = Approvals.of(ApprovalSamples.agent(), "● Working on it", ApprovalSamples.scriptCalls())
         assertFalse(a.certain); assertEquals("", a.reason)

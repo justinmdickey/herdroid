@@ -12,7 +12,6 @@ object PromptReason {
     private val FILLER = Regex("(?i)^claude wants to |^(…|\\.\\.\\.|\\+\\d+ )|\\(ctrl\\+|^description:")
     private val HOOK = Regex("(?i)^hook \\S+?(?:\\s+\\[[^]]*])?:?\\s+requires (?:confirmation|approval|permission)(?: for this \\w+)?\\s*[:.]?\\s*(.*)$")
     private val RULE = Regex("(?i)^(?:permission|ask) rule (.+?) requires (?:confirmation|approval|permission)\\b.*$")
-    private val MUST = Regex("(?i)^(the )?(user|you) (must|needs? to|should) (confirm|approve)\\.$|^please confirm\\.$")
     /** A bracketed list of the patterns a hook knows: "(force push / reset --hard / branch -D)". It is the hook's own notes, not the reason. */
     private val LIST = Regex("\\((?:[^()]*\\/[^()]*)\\)")
 
@@ -35,7 +34,7 @@ object PromptReason {
         return if (last.size == body.size || last.any { own(it) || FILLER.containsMatchIn(it.trim()) }) "" else last.joinToString(" ") { it.trim() }
     }
 
-    /** [raw] without the words that say nothing. A hook's reason is its own first sentence (and its "you must confirm"), never the pattern list. Cut only at the end, and then visibly. */
+    /** [raw] without the words that say nothing. A hook's reason is its own first sentence, never the pattern list. Cut only at the end, and then visibly. */
     fun short(raw: String): String {
         val t = raw.trim()
         HOOK.find(t)?.let { m ->
@@ -44,8 +43,8 @@ object PromptReason {
             val one = sentence(msg)
             val first = one.replace(LIST, "").replace(Regex("\\s+"), " ").trim().removeSuffix(".").trim()
             if (first.isEmpty()) return clip("A hook asks you to confirm")
-            val next = sentence(msg.substring(one.length).trim()).replace(Regex("\\s+"), " ").trim()
-            return clip(if (MUST.matches(next)) "Hook: $first. $next" else "Hook: $first.")
+            // Its "you must confirm" says nothing on a card that asks for exactly that; the whole text is behind More.
+            return clip("Hook: $first")
         }
         RULE.find(t)?.let { return clip("Rule: ask before " + it.groupValues[1].trim()) }
         return clip(t.replace(Regex("(?i)^reason:\\s*"), "").trimEnd('.'))

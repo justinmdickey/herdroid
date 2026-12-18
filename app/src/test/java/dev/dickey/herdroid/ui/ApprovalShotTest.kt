@@ -163,17 +163,18 @@ class ApprovalShotTest {
     } }
 
     @Test fun theCardIsCompactAndMoreHoldsTheRest() { with(rule) {
-        setContent { HerdroidTheme { AgentContent(ui(ApprovalSamples.shortCommand(), "Run the tax tests"), AgentCallbacks()) } }
-        onNodeWithText("./gradlew test --tests '*TaxTest'").assertDoesNotExist()   // the code lines live in the sheet, not the card
+        setContent { HerdroidTheme { AgentContent(ui(ApprovalSamples.script(), ApprovalSamples.SCRIPT_ABOUT), AgentCallbacks()) } }
+        onNodeWithText("R=/home/user/work/billing").assertDoesNotExist()   // the code lines live in the sheet, not the card
         onNodeWithText("More").performClick()
         waitForIdle()
-        onNodeWithText("./gradlew test --tests '*TaxTest'").assertExists()
+        onNodeWithText("R=/home/user/work/billing").assertExists()
     } }
 
     @Test fun compactCard() = with(rule) {
         shot("approval-compact", loads = true) { ApprovalCard(ApprovalSamples.script(), true, {}, {}, {}, keyboardOpen = false) }
-        onNodeWithText("Run git branch -D sample/tax and 18 more").assertIsDisplayed()
-        onNodeWithText("Hook: Destructive git command. User must confirm.").assertIsDisplayed()
+        onNodeWithText(ApprovalSamples.SCRIPT_ABOUT).assertIsDisplayed()   // the agent's own description is the headline
+        onNodeWithText("Hook: Destructive git command").assertIsDisplayed()
+        onNodeWithText("cat > \"\$S/TaxTest.kt\" <<'EOF'").assertIsDisplayed()   // the start of the command, small and muted
         onNodeWithText("git branch -D sample/tax").assertDoesNotExist()   // no code lines on the card
         onNodeWithContentDescription("Approve").assertIsDisplayed()
         onNodeWithText("More").assertExists()
@@ -182,12 +183,30 @@ class ApprovalShotTest {
 
     @Test fun foldedWithTheKeyboard() = with(rule) {
         shot("approval-folded", loads = true) { ApprovalCard(ApprovalSamples.script(), true, {}, {}, {}, keyboardOpen = true) }
-        onNodeWithText("Run git branch -D sample/tax and 18 more").assertExists()
-        onNodeWithText("Hook: Destructive git command. User must confirm.").assertDoesNotExist()
+        onNodeWithText(ApprovalSamples.SCRIPT_ABOUT).assertExists()
+        onNodeWithText("Hook: Destructive git command").assertDoesNotExist()
         onNodeWithContentDescription("Approve").assertIsDisplayed()
         onNodeWithContentDescription("Deny").assertIsDisplayed()
         Unit
     }
+
+    @Test fun theCardSaysTheRiskWhenNoHookAsks() { with(rule) {
+        val a = Approvals.of(ApprovalSamples.agent(), ApprovalSamples.dialog("Bash command", listOf("git push --force origin main", "Push it")), ApprovalSamples.calls("Bash", "command" to "git push --force origin main", "description" to "Push it"))
+        setContent { HerdroidTheme { ApprovalCard(a, true, {}, {}, {}, keyboardOpen = false) } }
+        onNodeWithText("Push it").assertIsDisplayed()   // the agent's words, not "Force push"
+        onNodeWithText("Force push").assertIsDisplayed()
+        onNodeWithText("git push --force origin main").assertIsDisplayed()
+        Unit
+    } }
+
+    @Test fun tappingMoreOnTheCardOpensAllOfIt() { with(rule) {
+        setContent { HerdroidTheme { ApprovalCard(ApprovalSamples.script(), true, {}, {}, {}, keyboardOpen = false) } }
+        onNodeWithText("More").performClick()
+        waitForIdle()
+        onNodeWithText(ApprovalSamples.HOOK, substring = true).assertExists()   // the hook's own words
+        onNodeWithText("git branch -D sample/tax").assertExists()
+        Unit
+    } }
 
     @Test fun foldedStillSaysWhenItMayBeStale() = with(rule) {
         setContent { HerdroidTheme { ApprovalCard(ApprovalSamples.script().copy(certain = false), true, {}, {}, {}, keyboardOpen = true) } }
