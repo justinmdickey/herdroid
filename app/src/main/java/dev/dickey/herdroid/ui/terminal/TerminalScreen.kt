@@ -54,6 +54,7 @@ import dev.dickey.herdroid.ui.components.IconAction
 import dev.dickey.herdroid.ui.components.KeyChip
 import dev.dickey.herdroid.ui.components.FolderDialog
 import dev.dickey.herdroid.ui.components.ScreenHeader
+import dev.dickey.herdroid.ui.components.paneSwipe
 import dev.dickey.herdroid.ui.logo.AgentLogo
 import dev.dickey.herdroid.ui.reply.Composer
 import dev.dickey.herdroid.ui.reply.ComposerCallbacks
@@ -142,6 +143,8 @@ class TerminalCallbacks(
     /** Opens the search. Null hides the button. */
     val onSearch: (() -> Unit)? = null,
     val search: SearchCallbacks = SearchCallbacks(),
+    /** A horizontal swipe on the header: -1 the pane before, +1 the next in the same tab. Null (no tab) disables it. */
+    val onPaneSwipe: ((Int) -> Unit)? = null,
 )
 
 /** Stateless layout: header, the terminal view in [terminal], a status line, the extra-keys row. */
@@ -154,7 +157,7 @@ fun TerminalContent(ui: TerminalUi, cb: TerminalCallbacks, pill: @Composable () 
         var folderOpen by remember { mutableStateOf(false) }
         val cwd = ui.agent?.cwd.orEmpty()
         if (ui.search != null) SearchBar(ui.search, cb.search)
-        else ScreenHeader(ui.title, ui.subtitle, onBack = cb.onBack, leading = ui.agent?.let { a -> { AgentLogo(a, size = 36.dp) } }, onSubtitleClick = if (cwd.isNotBlank()) { { folderOpen = true } } else null) {
+        else ScreenHeader(ui.title, ui.subtitle, onBack = cb.onBack, leading = ui.agent?.let { a -> { AgentLogo(a, size = 36.dp) } }, onSubtitleClick = if (cwd.isNotBlank()) { { folderOpen = true } } else null, swipe = cb.onPaneSwipe?.let { d -> Modifier.paneSwipe(d) } ?: Modifier) {
             cb.onSearch?.let { IconAction(HerdroidIcons.Search, "Search", onClick = it) }
             Box {
                 IconAction(HerdroidIcons.More, "More", onClick = { menu = true })
