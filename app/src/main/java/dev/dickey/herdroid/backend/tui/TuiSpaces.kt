@@ -9,7 +9,7 @@ import dev.dickey.herdroid.backend.TabInfo
  * space (its label is the name, its git checkout the folder), a tab is a tab (its label the name), a pane is a terminal (its pane
  * id is the agent id the app uses). Pure, so a JVM test can feed it a captured snapshot and check the result.
  *
- * Panes of a tab keep the order the snapshot lists them in; a pane whose tab the snapshot does not list is dropped, and a tab
+ * Only agent panes count (the app has no row for a plain shell pane there). Panes of a tab keep the order the snapshot lists them in; a pane whose tab the snapshot does not list is dropped, and a tab
  * with no pane is kept (it is an empty tab the user can still see in Herdr).
  */
 object TuiSpaces {
@@ -21,7 +21,10 @@ object TuiSpaces {
             ws[t.tabId] = TabInfo(t.tabId, t.label, emptyList())
         }
         // Panes in snapshot order land in their tab's terminal list, so a tab's panes come out in the order Herdr lists them.
+        // Only panes the app lists as agents: a plain shell pane has no row on a TUI machine, and a tab map would call it gone.
+        val agents = snap.agents.map { it.paneId }.toSet()
         for (p in snap.panes) {
+            if (p.paneId !in agents) continue
             val tab = byWorkspace[p.workspaceId]?.get(p.tabId) ?: continue
             byWorkspace[p.workspaceId]!![p.tabId] = TabInfo(tab.id, tab.name, tab.terminals + p.paneId)
         }
