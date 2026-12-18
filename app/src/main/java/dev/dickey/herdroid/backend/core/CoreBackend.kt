@@ -87,6 +87,8 @@ class CoreBackend(
 
     private val _layout = MutableStateFlow<SpaceLayout?>(null)
     override val layout: StateFlow<SpaceLayout?> = _layout.asStateFlow()
+    private val _known = MutableStateFlow<List<dev.dickey.herdroid.backend.CoreMachine>>(emptyList())
+    override val knownMachines: StateFlow<List<dev.dickey.herdroid.backend.CoreMachine>> = _known.asStateFlow()
     /** Set when the document may have changed (a `doc` event): the layout loop reads it again soon. */
     private val docKick = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
 
@@ -132,6 +134,7 @@ class CoreBackend(
 
                 launch { pingLoop(req) }
                 launch { layoutLoop() }
+                launch { refreshMachines(req) }
                 eventLoop(ev, req)
             }
         } finally {
@@ -217,6 +220,20 @@ class CoreBackend(
         val list = try { req.call("terminal.list") } catch (e: CallTimeout) { throw LinkLost("resync timed out") }
         table.replaceTerminals(decodeTerminals((list as? JsonObject)?.get("terminals")))
         publish()
+        refreshMachines(req)
+    }
+
+    /**
+     * Reads the machines this core has added itself (`machine.list`). An older core refuses the method and the last known list stays:
+     * the suggestions are a bonus, never worth failing a link over.
+     */
+    private suspend fun refreshMachines(req: CoreClient) {
+        val r = runCatching { req.call("machine.list") as? JsonObject }.getOrNull() ?: return
+        val arr = r["machines"] as? kotlinx.serialization.json.JsonArray ?: return
+        val list = runCatching {
+            kotlinx.serialization.json.Json.decodeFromJsonElement(kotlinx.serialization.builtins.ListSerializer(MachineDto.serializer()), arr)
+        }.getOrNull() ?: return
+        _known.value = list.map { dev.dickey.herdroid.backend.CoreMachine(it.name, it.target, it.via, it.temporary) }
     }
 
     private suspend fun pingLoop(req: CoreClient) {

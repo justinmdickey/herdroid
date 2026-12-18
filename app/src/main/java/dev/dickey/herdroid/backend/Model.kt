@@ -171,6 +171,12 @@ data class StartSpec(
 /** A herdr-core template offered in the new-session screen. */
 data class StartTemplate(val name: String, val description: String = "")
 
+/**
+ * One machine a connected herdr-core has added itself (`machine.list`). [target] is how ssh (or, when [via], a command) reaches it;
+ * [temporary] marks a short-lived sandbox the core was told about with `--temp`.
+ */
+data class CoreMachine(val name: String, val target: String, val via: Boolean = false, val temporary: Boolean = false)
+
 /** Backend failures the UI tells apart. */
 open class BackendException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
