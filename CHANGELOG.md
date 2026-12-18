@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Spaces stay when their last session leaves: an empty space keeps its place on the Spaces tab and says "No agents". You decide when it goes: delete a space from its page's header or by holding its card. The question names the sessions in it; they keep running and move to No space. Nothing is killed. Not checked against Herdr desktop's handling of an empty space.
+- Herdr TUI machines: the Spaces tab, a space's page and the tab map show the TUI's workspaces, tabs and agent panes, read-only. New space, starting into a space, moving and deleting are hidden there.
+- On a TUI machine a blocked agent's kind of question comes from Herdr's own detection rule when it names one.
+
 ## 0.38.0
 
 - Templates: on the New session screen, a chosen template can be read, edited and duplicated. The editor shows the whole file; saving writes it safely and refuses when the file changed on the machine since you opened it. A copy asks for a new name. Files over 256 KB are not opened for editing.

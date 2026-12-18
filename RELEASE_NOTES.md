@@ -1,5 +1,10 @@
 # Release notes
 
+## Unreleased
+
+- Spaces stay until you delete them. Delete one from its page or by holding its card.
+- Herdr TUI machines show their workspaces as spaces, and the tab map works there.
+
 ## 0.38.0
 
 - Edit and duplicate templates from New session. Dictate in the full-screen editor.

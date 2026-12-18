@@ -49,6 +49,7 @@ data class TuiAgentSession(val source: String? = null, val agent: String? = null
 data class TuiPaneInfo(
     @SerialName("pane_id") val paneId: String,
     @SerialName("workspace_id") val workspaceId: String = "",
+    @SerialName("tab_id") val tabId: String = "",
     val label: String? = null,
     val agent: String? = null,
     @SerialName("terminal_title") val terminalTitle: String? = null,
@@ -59,7 +60,28 @@ data class TuiPaneInfo(
 )
 
 @Serializable
-data class TuiWorkspaceInfo(@SerialName("workspace_id") val workspaceId: String = "", val label: String? = null)
+data class TuiWorkspaceInfo(
+    @SerialName("workspace_id") val workspaceId: String = "",
+    val label: String? = null,
+    val worktree: TuiWorkspaceWorktree? = null,
+)
+
+/** A workspace's git checkout when it is one (schema/session.rs, WorkspaceWorktreeInfo). Null for a plain folder. */
+@Serializable
+data class TuiWorkspaceWorktree(
+    @SerialName("checkout_path") val checkoutPath: String = "",
+    @SerialName("is_linked_worktree") val isLinked: Boolean = false,
+)
+
+/** One entry of `session.snapshot.tabs` (schema/session.rs, TabInfo): a tab of a workspace, its panes listed in the snapshot's `panes`. */
+@Serializable
+data class TuiTabInfo(
+    @SerialName("tab_id") val tabId: String = "",
+    @SerialName("workspace_id") val workspaceId: String = "",
+    val label: String = "",
+    val number: Int = 0,
+    @SerialName("pane_count") val paneCount: Int = 0,
+)
 
 /** `session.snapshot` result body (schema/session.rs). */
 @Serializable
@@ -67,6 +89,7 @@ data class TuiSnapshot(
     val version: String = "",
     val protocol: Int = 0,
     val workspaces: List<TuiWorkspaceInfo> = emptyList(),
+    val tabs: List<TuiTabInfo> = emptyList(),
     val panes: List<TuiPaneInfo> = emptyList(),
     val agents: List<TuiAgentInfo> = emptyList(),
 )

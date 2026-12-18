@@ -84,7 +84,7 @@ class SpacesDocTest {
         assertNull(SpacesDoc.ensureTab(j(doc), "nope", again))
     }
 
-    @Test fun `removing panes prunes empty containers, tabs and spaces`() {
+    @Test fun `removing panes prunes empty containers and tabs, and keeps the space`() {
         val r = SpacesDoc.removeTerminals(j(doc), setOf("t2", "t3"))
         assertEquals(listOf("t1"), SpacesDoc.parse(r.doc).spaces[0].tabs[0].terminals)
         // the emptied column is gone, the block next to it kept its own fields
@@ -94,10 +94,26 @@ class SpacesDocTest {
         assertEquals(setOf("t2", "t3"), r.panes.keys)
 
         val last = SpacesDoc.removeTerminals(j(doc), setOf("t6"))
-        assertEquals(listOf("sp1"), SpacesDoc.parse(last.doc).spaces.map { it.id }) // a space with no tab left closes
+        // the space has no tab left but it stays, empty, with its own fields
+        assertEquals(listOf("sp1", "sp2"), SpacesDoc.parse(last.doc).spaces.map { it.id })
+        assertEquals(emptyList<String>(), SpacesDoc.parse(last.doc).spaces[1].terminals)
+        val emptySp = last.doc["spaces"]!!.jsonArray[1].jsonObject
+        assertEquals(listOf("id", "name", "folder", "extra", "tabs"), emptySp.keys.toList())
+        assertEquals(0, emptySp["tabs"]!!.jsonArray.size)
+        assertEquals(j(doc)["spaces"]!!.jsonArray[1].jsonObject["extra"], emptySp["extra"])
         val tab = SpacesDoc.removeTerminals(j(doc), setOf("t4", "t5"))
         assertEquals(listOf("tb1"), SpacesDoc.parse(tab.doc).spaces[0].tabs.map { it.id })
         assertTrue(SpacesDoc.removeTerminals(j(doc), setOf("nobody")).panes.isEmpty())
+    }
+
+    @Test fun `deleteSpace takes one space out and leaves the others exactly as they were`() {
+        val before = j(doc)
+        val out = SpacesDoc.deleteSpace(before, "sp2")
+        assertEquals(listOf("sp1"), SpacesDoc.parse(out).spaces.map { it.id })
+        assertEquals(before["spaces"]!!.jsonArray[0], out["spaces"]!!.jsonArray[0])
+        assertEquals(before.keys.toList(), out.keys.toList()); assertEquals(before["version2"], out["version2"])
+        // a space that is not there leaves the document as it was
+        assertEquals(out, SpacesDoc.deleteSpace(out, "sp2"))
     }
 
     @Test fun `a stack whose active pane left points at the first one that stays`() {
@@ -119,14 +135,19 @@ class SpacesDocTest {
         assertEquals(j(doc)["spaces"]!!.jsonArray[1].jsonObject["extra"], out["spaces"]!!.jsonArray[1].jsonObject["extra"])
     }
 
-    @Test fun `moving the last agent out closes its space and moving into a missing space changes nothing`() {
+    @Test fun `moving the last agent out empties its space and moving into a missing space changes nothing`() {
         val out = SpacesDoc.move(j(doc), listOf("t6"), "sp1", "tbNew")
-        assertEquals(listOf("sp1"), SpacesDoc.parse(out).spaces.map { it.id })
+        assertEquals(listOf("sp1", "sp2"), SpacesDoc.parse(out).spaces.map { it.id })
+        assertEquals(emptyList<String>(), SpacesDoc.parse(out).spaces[1].terminals)
+        assertEquals(emptyList<String>(), SpacesDoc.parse(out).spaces[1].tabs.map { it.id })
         assertEquals(listOf("t1", "t2", "t3"), SpacesDoc.parse(out).spaces[0].tabs.first { it.id == "tb1" }.terminals)
         assertRefused { SpacesDoc.move(j(doc), listOf("t1"), "gone", "tbNew") }
         assertRefused { SpacesDoc.move(j(doc), listOf("tUnknown"), "sp2", "tbNew") }
-        // a space cannot be moved into itself when that empties it
-        assertRefused { SpacesDoc.move(j(doc), listOf("t6"), "sp2", "tbNew") }
+        // moving into the very space it empties lands in a new tab of that same space, which keeps its name and folder
+        val self = SpacesDoc.move(j(doc), listOf("t6"), "sp2", "tbNew")
+        assertEquals(listOf("sp1", "sp2"), SpacesDoc.parse(self).spaces.map { it.id })
+        assertEquals(listOf("t6"), SpacesDoc.parse(self).spaces[1].terminals)
+        assertEquals("/docs", SpacesDoc.parse(self).spaces[1].folder)
     }
 
     @Test fun `move into a new space keeps everything it does not name`() {
@@ -154,7 +175,9 @@ class SpacesDocTest {
     @Test fun `a tab that was already empty is left alone`() {
         val d = j("""{"spaces":[{"id":"a","tabs":[{"id":"ta","root":{"id":"ra","type":"row","children":[]}}]},{"id":"b","tabs":[{"id":"tb","root":{"id":"p","type":"block","content":{"terminal":"t1"}}}]},{"id":"c","tabs":[]}]}""")
         val out = SpacesDoc.move(d, listOf("t1"), "c", "tbNew")
-        assertEquals(listOf("a", "c"), SpacesDoc.parse(out).spaces.map { it.id })
+        assertEquals(listOf("a", "b", "c"), SpacesDoc.parse(out).spaces.map { it.id })
+        assertEquals(d["spaces"]!!.jsonArray[0], out["spaces"]!!.jsonArray[0])                // a, tab without panes, is untouched
+        assertEquals(0, out["spaces"]!!.jsonArray[1].jsonObject["tabs"]!!.jsonArray.size)     // b was emptied, it stays empty
         assertEquals(d["spaces"]!!.jsonArray[0], out["spaces"]!!.jsonArray[0])
     }
 

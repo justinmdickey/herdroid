@@ -59,6 +59,8 @@ class DemoBackend(private val machineId: String, private val nowMs: () -> Long =
         ))
         val spaces = if (machineId.endsWith("a")) listOf(
             space("sp-billing", "billing-api", "~/work/billing", "t1"),
+            // An empty one: a space stays after its last session leaves, so the demo shows one.
+            JsonObject(mapOf("id" to JsonPrimitive("sp-idle"), "name" to JsonPrimitive("side-idea"), "folder" to JsonPrimitive("~/work/side"), "tabs" to JsonArray(emptyList()))),
             space("sp-app", "web-app", "~/work/app", "t3", "t4"),
             space("sp-docs", "docs-site", "~/work/docs", "t2"),
             spaceTab("sp-store", "storefront", "~/work/store", "tab-store-main", listOf("t8", "t9", "t10", "t11")),
@@ -215,6 +217,13 @@ class DemoBackend(private val machineId: String, private val nowMs: () -> Long =
     override suspend fun moveToSpace(id: String, alsoIds: List<String>, to: SpaceTarget) = edit {
         val fresh = if (to.spaceId == null) SpacesDoc.NewSpace(to.name, find(id)?.cwd.orEmpty()) else null
         SpacesDoc.move(it, listOf(id) + alsoIds, to.spaceId ?: SpacesDoc.newId("sp"), SpacesDoc.newId("tb"), mapOf(id to SpacesDoc.newId("p")), fresh)
+    }
+
+    /** The demo's terminals carry no labels, so a space that goes simply stops listing them: they are in "No space". */
+    override suspend fun deleteSpace(spaceId: String): List<String> {
+        val before = SpacesDoc.parse(doc).spaces.firstOrNull { it.id == spaceId }?.terminals.orEmpty()
+        edit { SpacesDoc.deleteSpace(it, spaceId) }
+        return before
     }
 
     override suspend fun setKeep(id: String, keep: Boolean) = set(id) { it.copy(keep = keep) }

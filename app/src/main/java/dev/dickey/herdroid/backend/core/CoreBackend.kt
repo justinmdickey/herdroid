@@ -392,6 +392,25 @@ class CoreBackend(
         }
     }
 
+    /**
+     * The space [spaceId] leaves the document; every terminal that was in it (by the document, or by its own `herdr.space` label) is relabelled
+     * into no space, so a later read of the document does not put it back. Nothing is killed or removed.
+     */
+    override suspend fun deleteSpace(spaceId: String): List<String> {
+        var left = emptyList<String>()
+        editDoc { doc ->
+            val l = SpacesDoc.parse(doc)
+            left = ((l.spaces.firstOrNull { it.id == spaceId }?.terminals.orEmpty()) + _agents.value.filter { it.live && it.spaceId == spaceId }.map { it.id })
+                .distinct()
+            SpacesDoc.deleteSpace(doc, spaceId)
+        }
+        for (t in left) {
+            try { label(t, mapOf(Spaces.SPACE_LABEL to "", Spaces.TAB_LABEL to "")) }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { /* the document has it */ }
+        }
+        return left
+    }
+
     override suspend fun rename(id: String, name: String) = label(id, TerminalTable.NAME_LABEL, name)
 
     override suspend fun setSeen(id: String, turn: Long) = label(id, Seen.LABEL, turn.toString())

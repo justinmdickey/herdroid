@@ -274,4 +274,17 @@ class CombinedBackendTest {
         assertEquals(listOf("core:t1", "core:t2"), b.layout.value!!.spaces.first { it.id == "sp-billing" }.terminals)
         job.cancel(); b.close()
     }
+
+    @Test fun `a TUI side with its own spaces does not put them in the machine layout`() = runTest {
+        val tui = StubBackend(BackendKind.Tui, "0.9.5")
+        tui.list.value = listOf(agent("w1:p1", AgentState.Idle))
+        tui.layout.value = SpaceLayout(listOf(SpaceInfo("w1", "web", "", listOf(TabInfo("w1:t1", "1", listOf("w1:p1"))))), 0)
+        val b = CombinedBackend({ dev.dickey.herdroid.demo.DemoBackend("demo-a") }, { tui })
+        val job = backgroundScope.launch { b.run() }; runCurrent()
+        // The machine's layout is herdr-core's document alone: the TUI's workspaces are not in it, and its terminal is listed once.
+        assertTrue(b.layout.value!!.spaces.none { it.id == "w1" })
+        assertEquals(1, b.agents.value.count { it.id == "tui:w1:p1" })
+        assertTrue(b.writesSpaces)   // herdr-core's document is there, so the machine's spaces are writable
+        job.cancel(); b.close()
+    }
 }

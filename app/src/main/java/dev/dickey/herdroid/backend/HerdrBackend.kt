@@ -28,10 +28,13 @@ interface HerdrBackend {
     val pending: StateFlow<Set<String>> get() = NONE_PENDING
 
     /**
-     * The machine's spaces as read from its `herdr-app` document, kept current. Null where the server keeps none (the Herdr TUI), until the
-     * first read, and while the document cannot be read.
+     * The machine's spaces, kept current. Null where the server keeps none, until the first read, and while it cannot be read. On the
+     * Herdr TUI they are its workspaces ([dev.dickey.herdroid.backend.tui.TuiSpaces]), shown read-only: [writesSpaces] is false there.
      */
     val layout: StateFlow<SpaceLayout?> get() = NO_LAYOUT
+
+    /** Whether this machine's spaces can be written: a new space, starting into one, moving to one. False on the Herdr TUI (no document). */
+    val writesSpaces: Boolean get() = layout.value != null
 
     /** Set once the handshake passed; null before. */
     val serverInfo: StateFlow<ServerInfo?>
@@ -153,7 +156,7 @@ interface HerdrBackend {
     /** Copies a file to the machine (SFTP) under [dir] and returns its absolute path there. Only SSH-backed machines can. */
     suspend fun upload(dir: String, name: String, input: java.io.InputStream, onProgress: (Long) -> Unit = {}): String = throw Unsupported("This machine cannot take files from the app")
 
-    /** Whether terminal [id] can be put in a space: its server keeps them and they could be read. Never for a terminal of the Herdr TUI. */
+    /** Whether terminal [id] can be put in a space and moved there: its server keeps a space document this app can write. Never for a terminal of the Herdr TUI (its workspaces are shown, not written). */
     fun keepsSpaces(id: String): Boolean = layout.value != null
 
     /**
@@ -163,6 +166,13 @@ interface HerdrBackend {
      * [Unsupported] where there are no spaces.
      */
     suspend fun moveToSpace(id: String, alsoIds: List<String>, to: SpaceTarget): Unit = throw Unsupported("Moving between spaces is not available on this server")
+
+    /**
+     * Takes the space [spaceId] of this machine out of its document. Nothing is killed: the terminals of it keep running and belong to no space
+     * any more, so their `herdr.space` / `herdr.tab` labels are cleared (an empty value removes one) and they show under "No space". Returns
+     * their ids. Throws [DocRefused] when the layout cannot be edited safely, [Unsupported] where there are no spaces.
+     */
+    suspend fun deleteSpace(spaceId: String): List<String> = throw Unsupported("Spaces are not available on this server")
 
     /** Takes a finished terminal off the server's list (herdr-core keeps a killed terminal as "finished" until then). */
     suspend fun remove(id: String): Unit = throw Unsupported("Removing is not available on this server")

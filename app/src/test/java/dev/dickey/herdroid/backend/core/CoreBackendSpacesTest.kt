@@ -1,6 +1,7 @@
 package dev.dickey.herdroid.backend.core
 
 import dev.dickey.herdroid.backend.SpaceTarget
+import dev.dickey.herdroid.backend.Spaces
 import dev.dickey.herdroid.backend.StartSpec
 import dev.dickey.herdroid.backend.StartWhat
 import dev.dickey.herdroid.testing.FakeCoreServer
@@ -136,15 +137,66 @@ class CoreBackendSpacesTest {
     private fun terminal(id: String, vararg labels: Pair<String, String>) =
         JsonObject(Fixtures.working(id) + ("labels" to JsonObject(labels.associate { (k, v) -> k to JsonPrimitive(v) })))
 
-    @Test fun `moving to a new space makes it with the agent's folder, closes the emptied one and relabels`() = runTest {
+    @Test fun `moving to a new space makes it with the agent's folder, leaves the old one empty and relabels`() = runTest {
         val r = Rig(this); r.server.doc = j(existing); r.server.docVersion = 2; r.server.add(Fixtures.working("t1")); r.start()
         assertNull(move(r, "t1", emptyList(), SpaceTarget()))
-        val s = SpacesDoc.parse(r.server.doc).spaces.single()
+        val all = SpacesDoc.parse(r.server.doc).spaces
+        val s = all.last()
         assertTrue(Regex("sp[0-9a-f]{32}").matches(s.id)); assertEquals("", s.name); assertEquals(listOf("t1"), s.terminals)
         assertEquals(r.backend.agents.value.single().cwd, s.folder)
         assertEquals(s.id, labels(r, "t1")["herdr.space"]); assertEquals(s.tabs.single().id, labels(r, "t1")["herdr.tab"])
         assertEquals("me", r.server.doc!!.jsonObject["keep"]!!.jsonPrimitive.content)
-        assertEquals(s.id, r.backend.layout.value!!.spaces.single().id)
+        assertEquals(s.id, r.backend.layout.value!!.spaces.last().id)
+        // the space t1 came from is still there, with no tab and nothing else of its own changed
+        val kept = spaces(r.server.doc)[0]
+        assertEquals("sp1", kept["id"]!!.jsonPrimitive.content); assertEquals("teal", kept["color"]!!.jsonPrimitive.content)
+        assertEquals(0, kept["tabs"]!!.jsonArray.size)
+    }
+
+    @Test fun `deleting a space takes it out and clears the labels of its terminals`() = runTest {
+        val r = Rig(this); r.server.doc = j(existing); r.server.docVersion = 2
+        r.server.add(Fixtures.working("t1"))
+        r.server.add(terminal("t9", "herdr.space" to "sp1", "herdr.tab" to "tbX"))
+        r.server.add(terminal("t7", "herdr.space" to "spOther", "herdr.tab" to "tb7"))
+        r.start()
+        val left = async { r.backend.deleteSpace("sp1") }; runCurrent(); assertEquals(listOf("t1", "t9"), left.getCompleted())
+        assertEquals(emptyList<String>(), SpacesDoc.parse(r.server.doc).spaces.map { it.id })
+        assertEquals("me", r.server.doc!!.jsonObject["keep"]!!.jsonPrimitive.content)
+        // their labels are gone, so a re-read cannot put the space back; the other space's terminal keeps its own
+        assertEquals(emptyMap<String, String>(), labels(r, "t1"))
+        assertEquals(emptyMap<String, String>(), labels(r, "t9"))
+        assertEquals("spOther", labels(r, "t7")["herdr.space"]); assertEquals("tb7", labels(r, "t7")["herdr.tab"])
+        val order = r.server.calls.map { it.first }.filter { it == "doc.set" || it == "terminal.label" }
+        assertEquals(listOf("doc.set", "terminal.label", "terminal.label"), order)
+        assertEquals(emptyList<String>(), r.backend.layout.value!!.spaces.map { it.id })
+        // only t7 is placed, by its own label: nothing puts t1 or t9 back into a space
+        assertEquals(mapOf("t7" to "spOther"), Spaces.places(r.backend.layout.value, r.backend.agents.value).mapValues { it.value.spaceId })
+    }
+
+    @Test fun `deleting an empty space writes the document and relabels nothing`() = runTest {
+        val r = Rig(this)
+        r.server.doc = j("""{"spaces":[{"id":"e","name":"gone-soon","folder":"/e","tabs":[]},{"id":"k","name":"kept","folder":"/k","tabs":[]}]}""")
+        r.server.docVersion = 3; r.server.add(Fixtures.working("t1")); r.start()
+        assertEquals(emptyList<String>(), async { r.backend.deleteSpace("e") }.also { runCurrent() }.getCompleted())
+        assertEquals(listOf("k"), SpacesDoc.parse(r.server.doc).spaces.map { it.id })
+        assertEquals(0, r.server.calls.count { it.first == "terminal.label" })
+        assertEquals(1, r.server.docWrites)
+    }
+
+    @Test fun `a delete that meets another client's write is redone on what is there now`() = runTest {
+        val r = Rig(this); r.server.doc = j(existing); r.server.docVersion = 2; r.server.add(Fixtures.working("t1")); r.start()
+        r.server.concurrentDoc = j("""{"new":7,"spaces":[{"id":"spOther","name":"theirs","folder":"/t","tabs":[]},
+            {"id":"sp1","name":"work","folder":"/w","tabs":[{"id":"tb1","name":"","root":{"id":"r1","type":"row","children":[{"id":"p1","type":"block","content":{"terminal":"t1"}}]}}]}]}""")
+        assertEquals(listOf("t1"), async { r.backend.deleteSpace("sp1") }.also { runCurrent() }.getCompleted())
+        assertEquals(listOf("spOther"), SpacesDoc.parse(r.server.doc).spaces.map { it.id })
+        assertEquals("7", r.server.doc!!.jsonObject["new"]!!.jsonPrimitive.content)
+        assertEquals(2, r.server.calls.count { it.first == "doc.set" }); assertEquals(1, r.server.docWrites)
+    }
+
+    @Test fun `a delete on a machine whose layout it cannot edit is refused`() = runTest {
+        val r = Rig(this); r.server.doc = j("""["not","ours"]"""); r.server.docVersion = 9; r.server.add(Fixtures.working("t1")); r.start()
+        val e = async { runCatching { r.backend.deleteSpace("sp1") }.exceptionOrNull() }; runCurrent()
+        assertTrue(e.getCompleted() is DocRefused); assertEquals(0, r.server.docWrites)
     }
 
     @Test fun `a loose agent and one placed only by its labels both get a pane`() = runTest {
@@ -169,7 +221,7 @@ class CoreBackendSpacesTest {
         val r = Rig(this); r.server.doc = j(existing); r.server.docVersion = 2
         r.server.add(Fixtures.working("t1")); r.server.add(terminal("t2", "herdr.space" to "sp1", "herdr.tab" to "tbY")); r.server.add(Fixtures.working("t3")); r.start()
         assertNull(move(r, "t1", listOf("t2", "t3"), SpaceTarget()))
-        val s = SpacesDoc.parse(r.server.doc).spaces.single()
+        val s = SpacesDoc.parse(r.server.doc).spaces.last()
         assertEquals(listOf("t1", "t2"), s.terminals)
         assertEquals(s.id, labels(r, "t2")["herdr.space"]); assertNull(labels(r, "t3")["herdr.space"])
     }
@@ -179,7 +231,9 @@ class CoreBackendSpacesTest {
         r.server.concurrentDoc = j("""{"new":7,"spaces":[{"id":"spOther","name":"theirs","folder":"/t","tabs":[]},${j(existing).jsonObject["spaces"]!!.jsonArray[0]}]}""")
         assertNull(move(r, "t1", emptyList(), SpaceTarget()))
         val l = SpacesDoc.parse(r.server.doc)
-        assertEquals(2, l.spaces.size); assertEquals("spOther", l.spaces[0].id); assertEquals(listOf("t1"), l.spaces[1].terminals)
+        // the space t1 came from is still there, empty
+        assertEquals(3, l.spaces.size); assertEquals("spOther", l.spaces[0].id); assertEquals("sp1", l.spaces[1].id)
+        assertEquals(emptyList<String>(), l.spaces[1].terminals); assertEquals(listOf("t1"), l.spaces[2].terminals)
         assertEquals("7", r.server.doc!!.jsonObject["new"]!!.jsonPrimitive.content)
         assertEquals(2, r.server.calls.count { it.first == "doc.set" }); assertEquals(1, r.server.docWrites)
     }
