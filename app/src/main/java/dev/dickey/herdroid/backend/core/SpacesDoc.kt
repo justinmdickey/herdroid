@@ -115,8 +115,9 @@ object SpacesDoc {
     class Removed(val doc: JsonObject, val panes: Map<String, JsonObject>)
 
     /**
-     * Takes the panes of [terminals] out of every tab. A container left without children goes, so does a tab left without a pane and a space left
-     * without tabs (Herdr keeps no empty space; closing the last pane closes it). A stack whose active child went points at its first one.
+     * Takes the panes of [terminals] out of every tab. A container left without children goes, and so does a tab left without a pane. A space left
+     * without tabs stays, with an empty `tabs` array: the user decides when a space goes ([deleteSpace]), never a session leaving. A stack whose
+     * active child went points at its first one.
      */
     fun removeTerminals(doc: JsonObject, terminals: Set<String>): Removed {
         val taken = LinkedHashMap<String, JsonObject>()
@@ -145,11 +146,21 @@ object SpacesDoc {
             }
             when {
                 kept.size == tabs.size && kept.indices.all { kept[it] === tabs[it] } -> s
-                kept.isEmpty() -> null
+                kept.isEmpty() -> s.with("tabs", Arr(emptyList()))
                 else -> s.with("tabs", Arr(kept))
             }
         }
         return Removed(doc.withSpaces(spaces), taken)
+    }
+
+    /**
+     * Takes the space [id] out of the document, panes and all: its terminals are not in it any more, so they fall back to their labels and to
+     * "No space". Every other space keeps its place and its fields. A space that is not there gives the document unchanged.
+     */
+    fun deleteSpace(doc: JsonObject, id: String): JsonObject {
+        val spaces = doc.spaces()
+        if (spaces.none { it.str("id") == id }) return doc
+        return doc.withSpaces(spaces.filterNot { it.str("id") == id })
     }
 
     /** A space to make: an empty [name] is one nobody named, shown as its first agent's folder. */
@@ -163,7 +174,7 @@ object SpacesDoc {
      * Moves the panes of [terminals] (a parent first, then helpers that have a pane of their own) into one new tab [tabId] of the space
      * [toSpace], as Herdr's own commands would do it in two steps: close the panes, then open a tab. The pane nodes keep their ids and anything
      * else they carry. A terminal with no pane in the document gets a new one when [panes] has an id for it, else it is skipped; none to place is
-     * refused. [fresh] makes [toSpace] a new space; otherwise it must be there. A space the move empties goes.
+     * refused. [fresh] makes [toSpace] a new space; otherwise it must be there. A space the move empties stays, empty.
      */
     fun move(doc: JsonObject, terminals: List<String>, toSpace: String, tabId: String, panes: Map<String, String> = emptyMap(), fresh: NewSpace? = null): JsonObject {
         if (fresh == null && doc.spaces().none { it.str("id") == toSpace }) throw DocRefused("That space is no longer on this machine.")

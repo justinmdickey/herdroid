@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.sp
 import dev.dickey.herdroid.AppContainer
 import dev.dickey.herdroid.LocalContainer
 import dev.dickey.herdroid.backend.AgentRef
+import dev.dickey.herdroid.backend.SpaceGroup
 import dev.dickey.herdroid.backend.SpaceRef
 import dev.dickey.herdroid.backend.AgentSort
 import dev.dickey.herdroid.backend.InboxView
@@ -346,6 +347,8 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
 
     // "Clear finished" on the Other terminals header: ask with the number, then remove those and no others, also when more finish while the question is open.
     var clearAsk by remember { mutableStateOf(emptyList<AgentRef>()) }
+    // Long-press on a space card: ask before it goes. Only herdr-core machines have spaces to delete.
+    var spaceAsk by remember { mutableStateOf<SpaceGroup?>(null) }
     fun clearFinishedRows(refs: List<AgentRef>) {
         c.scope.launch {
             val report = dev.dickey.herdroid.ui.agents.clearFinished(
@@ -378,6 +381,7 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
                     helpers = spacesBoard.helpers, approvals = approvals, actions = acts.answers, onMore = acts.onMore, helperFolds = helperFolds,
                     open = openSpaceRef,
                     filter = spacesFilter, canFilter = board.groups.isNotEmpty(), onFilter = { f -> sQuery = f.query },
+                    onDeleteSpace = { g -> if (c.connections.layouts.value[g.machineId] != null) spaceAsk = g },
                 )
                 Tab.Agents -> AgentsContent(
                     view = view, needsYou = AgentSort.needsYou(rows), nowMs = now, previews = previews,
@@ -449,6 +453,10 @@ private fun Shell(c: AppContainer, deepLink: AgentRef?, onDeepLinkHandled: () ->
     }
 
     if (clearAsk.isNotEmpty()) dev.dickey.herdroid.ui.agents.ClearFinishedDialog(clearAsk, onClear = ::clearFinishedRows, onDismiss = { clearAsk = emptyList() })
+    spaceAsk?.let { g ->
+        dev.dickey.herdroid.ui.spaces.DeleteSpaceAsk(g, { c.connections.awaitBackend(g.machineId, 10_000L) }, c.scope, { dev.dickey.herdroid.ui.agent.sayOnList(context, it) },
+            { spaceAsk = null })
+    }
     trust?.let { m ->
         TrustDialog(m.host, status[m.id]?.fingerprint.orEmpty(),
             onTrust = { val key = status[m.id]?.offeredHostKey.orEmpty(); trust = null; if (key.isNotBlank()) scope.launch { c.machines.trust(m.id, key) } },

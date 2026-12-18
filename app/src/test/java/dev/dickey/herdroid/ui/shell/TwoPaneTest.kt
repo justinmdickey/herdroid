@@ -161,7 +161,7 @@ class TwoPaneShotTest {
             TwoPane(TwoPaneLayout.listWidth(width), left = {
                 SpacesContent(b.groups, true, emptyMap(), {}, {}, {}, {}, {}, open = group.ref)
             }, right = {
-                SpaceContent(group, b.view, GitInfo("main", 3), now, {}, {}, {})
+                SpaceContent(group, b.view, GitInfo("main", 3), now, {}, {}, {}, onDeleteSpace = {})
             })
         } }
     }

@@ -92,6 +92,8 @@ fun SpacesContent(
     actions: RowActions? = null,
     /** Long-press on an agent. */
     onMore: ((AgentRow) -> Unit)? = null,
+    /** Long-press on a space card: deletes that space. Null (a Herdr TUI machine) hides it. */
+    onDeleteSpace: ((SpaceGroup) -> Unit)? = null,
     /** The space open in the wide two-pane layout: its card is marked. */
     open: SpaceRef? = null,
     /** Search: shown when [onFilter] is given and there is something to filter. [groups] and [helpers] arrive already filtered. */
@@ -140,7 +142,7 @@ fun SpacesContent(
                         val newMachine = g.id != null && (i == 0 || groups[i - 1].machineId != g.machineId)
                         if (showMachines && newMachine) item(key = "machine-" + g.machineId) { MachineLabel(g.machineName, first = i == 0) }
                         item(key = "space-" + (g.ref?.encode() ?: "none")) {
-                            SpaceCard(g, helpers, helperFolds, git[GitStatusCache.key(g.machineId, g.dir)], showMachines, actions, onMore, onOpenSpace, onOpenAgent, open)
+                            SpaceCard(g, helpers, helperFolds, git[GitStatusCache.key(g.machineId, g.dir)], showMachines, actions, onMore, onOpenSpace, onOpenAgent, open, onDeleteSpace)
                         }
                     }
                 }
@@ -158,16 +160,19 @@ private fun MachineLabel(name: String, first: Boolean) {
     )
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SpaceCard(
     g: SpaceGroup, helpers: Map<AgentRef, List<AgentRow>>, helperFolds: Set<String>, git: GitInfo?, showMachine: Boolean, actions: RowActions?, onMore: ((AgentRow) -> Unit)?,
-    onOpenSpace: (SpaceRef) -> Unit, onOpenAgent: (AgentRef) -> Unit, open: SpaceRef? = null,
+    onOpenSpace: (SpaceRef) -> Unit, onOpenAgent: (AgentRef) -> Unit, open: SpaceRef? = null, onDeleteSpace: ((SpaceGroup) -> Unit)? = null,
 ) {
     val ref = g.ref
     Column(Modifier.fillMaxWidth().openMark(open != null && open == ref, "space-" + (ref?.encode() ?: "none"), 16.dp).clip(RoundedCornerShape(16.dp)).background(Surface)) {
         // The header: heavier than anything under it (Raised fill, 17 sp name, folder icon, chevron).
         Row(
-            Modifier.fillMaxWidth().background(Raised).then(if (ref != null) Modifier.clickable { onOpenSpace(ref) } else Modifier)
+            Modifier.fillMaxWidth().background(Raised)
+                .then(if (ref != null && onDeleteSpace != null) Modifier.combinedClickable(onClick = { onOpenSpace(ref) }, onLongClick = { onDeleteSpace(g) })
+                    else if (ref != null) Modifier.clickable { onOpenSpace(ref) } else Modifier)
                 .defaultMinSize(minHeight = 64.dp).padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp)
                 .semantics { contentDescription = g.name + ", " + g.rows.size + " agents" },
             verticalAlignment = Alignment.CenterVertically,

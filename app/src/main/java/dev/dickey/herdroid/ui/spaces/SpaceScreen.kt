@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.dickey.herdroid.LocalContainer
 import dev.dickey.herdroid.ui.tabmap.TabWayIn
+import dev.dickey.herdroid.ui.agent.sayOnList
 import dev.dickey.herdroid.backend.AgentRef
 import dev.dickey.herdroid.backend.AgentRow
 import dev.dickey.herdroid.backend.GitInfo
@@ -85,6 +86,8 @@ fun SpaceContent(
     onFiles: (() -> Unit)? = null,
     /** Opens the worktrees of the space's folder; null hides the button. */
     onWorktrees: (() -> Unit)? = null,
+    /** Takes the space out of the machine's layout; null hides the button (a Herdr TUI machine has no spaces to delete). */
+    onDeleteSpace: (() -> Unit)? = null,
     helperFolds: Set<String>? = null,
     onHelperFold: ((String) -> Unit)? = null,
     /** Tabs of two or more panes, each with a way to open its map; empty hides them. */
@@ -97,6 +100,7 @@ fun SpaceContent(
             if (onChanges != null) IconAction(HerdroidIcons.Changes, "Changes", onClick = onChanges)
             if (onWorktrees != null) IconAction(HerdroidIcons.Worktree, "Worktrees", onClick = onWorktrees)
             IconAction(HerdroidIcons.Plus, "New session in ${group.name}", onClick = onNewSession)
+            if (onDeleteSpace != null) IconAction(HerdroidIcons.Trash, "Delete ${group.name}", tint = TextSecondary, onClick = onDeleteSpace)
         }
         if (view == null || group.rows.isEmpty()) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -140,6 +144,7 @@ fun SpaceContent(
 @Composable
 fun SpaceRoute(ref: SpaceRef, onBack: () -> Unit, onOpen: (AgentRef) -> Unit, onNewSession: (SpaceRef) -> Unit, onChanges: (String) -> Unit = {}, onFiles: (String) -> Unit = {}, onWorktrees: (String) -> Unit = {}, onOpenTabMap: (String) -> Unit = {}) {
     val c = LocalContainer.current
+    val context = androidx.compose.ui.platform.LocalContext.current
     val rows by c.connections.rows.collectAsState()
     val layouts by c.connections.layouts.collectAsState()
     val machines by c.connections.machines.collectAsState()
@@ -156,6 +161,9 @@ fun SpaceRoute(ref: SpaceRef, onBack: () -> Unit, onOpen: (AgentRef) -> Unit, on
     val folds by c.settings.foldedHelpers.collectAsState(initial = emptySet())
     val foldScope = rememberCoroutineScope()
     val acts = listActions(onOpen)
+    var deleteAsk by remember { mutableStateOf(false) }
+    // A space belongs to herdr-core's layout; the TUI has none to delete.
+    val canDelete = layouts[ref.machineId] != null
     // A tab is worth a map when it holds more than one pane; an unnamed tab is called after its place in the space.
     val tabMaps = remember(layouts, ref) {
         layouts[ref.machineId]?.spaces?.firstOrNull { it.id == ref.spaceId }?.tabs.orEmpty()
@@ -164,11 +172,13 @@ fun SpaceRoute(ref: SpaceRef, onBack: () -> Unit, onOpen: (AgentRef) -> Unit, on
     Box(Modifier.fillMaxSize()) {
         SpaceContent(group, board.view, gitMap[key], now, onBack, onOpen, { onNewSession(ref) }, onMore = acts.onMore, actions = acts.answers, approvals = approvals.withUnread(rows),
             tabMaps = tabMaps, onOpenTabMap = onOpenTabMap,
+            onDeleteSpace = if (canDelete) ({ deleteAsk = true }) else null,
             helperFolds = folds, onHelperFold = { k -> foldScope.launch { c.settings.toggleHelperFold(k) } },
             // Only once git answered for the folder: many spaces have none.
             onChanges = if (gitMap[key] != null) ({ onChanges(group.dir) }) else null,
             onFiles = if (group.dir.isNotBlank()) ({ onFiles(group.dir) }) else null,
             onWorktrees = if (group.dir.isNotBlank()) ({ onWorktrees(group.dir) }) else null)
+        if (deleteAsk) DeleteSpaceAsk(group, { c.connections.awaitBackend(ref.machineId, RELINK_MS) }, c.scope, { sayOnList(context, it) }, { deleteAsk = false })
         NextPill(c.next, onHop = onOpen, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp))
     }
 }

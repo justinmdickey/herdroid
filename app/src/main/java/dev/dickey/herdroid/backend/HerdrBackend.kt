@@ -164,6 +164,13 @@ interface HerdrBackend {
      */
     suspend fun moveToSpace(id: String, alsoIds: List<String>, to: SpaceTarget): Unit = throw Unsupported("Moving between spaces is not available on this server")
 
+    /**
+     * Takes the space [spaceId] of this machine out of its document. Nothing is killed: the terminals of it keep running and belong to no space
+     * any more, so their `herdr.space` / `herdr.tab` labels are cleared (an empty value removes one) and they show under "No space". Returns
+     * their ids. Throws [DocRefused] when the layout cannot be edited safely, [Unsupported] where there are no spaces.
+     */
+    suspend fun deleteSpace(spaceId: String): List<String> = throw Unsupported("Spaces are not available on this server")
+
     /** Takes a finished terminal off the server's list (herdr-core keeps a killed terminal as "finished" until then). */
     suspend fun remove(id: String): Unit = throw Unsupported("Removing is not available on this server")
 
