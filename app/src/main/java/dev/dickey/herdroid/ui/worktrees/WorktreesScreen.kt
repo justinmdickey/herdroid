@@ -124,7 +124,7 @@ internal fun title(w: Worktree): String = w.branch ?: if (w.bare) "Bare" else "D
 
 /** The marks under the path: which checkout it is, whether it is locked or prunable, whether it has changes. */
 internal fun marks(w: Worktree): List<Pair<String, Boolean>> = listOfNotNull(
-    if (w.main) "main" to false else null,
+    if (w.main) "main checkout" to false else null,
     if (w.locked) "locked" to false else null,
     if (w.prunable) "prunable" to false else null,
     if (w.dirty) "changes" to true else null,
@@ -147,7 +147,8 @@ private fun WorktreeRow(w: Worktree, onRemove: () -> Unit) {
                 fontSize = 13.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
-        TextAction("Remove", onClick = onRemove)
+        // The main checkout is never removed, so it offers nothing to tap; a locked one still says why when tapped.
+        if (!w.main) TextAction("Remove", onClick = onRemove)
     }
 }
 
@@ -204,14 +205,14 @@ private fun RemoveDialog(ask: RemoveAsk, cb: WorktreesCallbacks) {
     when {
         ask.second -> ConfirmDialog(
             title = "Remove ${title(w)} anyway?",
-            text = "The changes in it go with it." + if (names.isNotEmpty()) " ${names} stop too." else "",
+            text = "The changes in it go with it." + if (names.isNotEmpty()) " Sessions inside stop too: $names." else "",
             confirm = "Remove",
             onConfirm = { cb.onRemoveConfirm(w, ask.terminals, true) },
             onDismiss = cb.onRemoveDismiss,
         )
         else -> ConfirmDialog(
             title = "Remove ${title(w)}?",
-            text = if (names.isNotEmpty()) "$names run inside it. They stop first." else Folders.short(w.path),
+            text = if (names.isNotEmpty()) "Sessions inside it stop first: $names." else Folders.short(w.path),
             confirm = if (w.dirty) "Continue" else "Remove",
             onConfirm = { if (w.dirty) cb.onRemoveContinue(w, ask.terminals) else cb.onRemoveConfirm(w, ask.terminals, false) },
             onDismiss = cb.onRemoveDismiss,

@@ -56,7 +56,7 @@ class WorktreesScreenTest {
 
     @Test fun rowsCarryTheirMarksAndChangesIsSaid() {
         assertEquals("main", title(main))
-        assertEquals(listOf("main" to false), marks(main))
+        assertEquals(listOf("main checkout" to false), marks(main))
         assertEquals(listOf("changes" to true), marks(dirty))
         assertEquals(emptyList<Pair<String, Boolean>>(), marks(clean))
         assertEquals("Detached", title(Worktree("/x", null)))
@@ -108,7 +108,8 @@ class WorktreesScreenTest {
             }
         }
         // The clean one removes straight away.
-        onAllNodesWithText("Remove", substring = false)[2].performClick()   // rows: main, dirty, clean; each has a Remove
+        onAllNodesWithText("Remove", substring = false).assertCountEquals(2)   // rows: dirty, clean; the main checkout offers none
+        onAllNodesWithText("Remove", substring = false)[1].performClick()
         onNodeWithText("Remove release-notes?").assertExists()
         confirmLast("Remove")
         assertEquals(listOf(clean), removed)
@@ -116,11 +117,11 @@ class WorktreesScreenTest {
         ask = RemoveAsk(dirty, agents().filter { it.cwd == dirty.path }, second = false)
         waitForIdle()
         onNodeWithText("Remove fix/login?").assertExists()
-        onNodeWithText("fixer run inside it. They stop first.").assertExists()
+        onNodeWithText("Sessions inside it stop first: fixer.").assertExists()
         onNodeWithText("Continue").performClick()
         waitForIdle()
         onNodeWithText("Remove fix/login anyway?").assertExists()
-        onNodeWithText("The changes in it go with it. fixer stop too.").assertExists()
+        onNodeWithText("The changes in it go with it. Sessions inside stop too: fixer.").assertExists()
         confirmLast("Remove")
         assertEquals(listOf(clean, dirty), removed)
         Unit
