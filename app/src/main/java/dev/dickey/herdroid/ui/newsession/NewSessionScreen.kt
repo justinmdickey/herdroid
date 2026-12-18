@@ -40,6 +40,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import dev.dickey.herdroid.backend.AgentProgram
 import dev.dickey.herdroid.data.Recents
 import dev.dickey.herdroid.ui.logo.ProgramTile
+import dev.dickey.herdroid.ui.theme.AccentText
 import dev.dickey.herdroid.ui.theme.Accent
 import dev.dickey.herdroid.ui.theme.HerdroidIcons
 import dev.dickey.herdroid.ui.theme.OnAccent
@@ -83,6 +84,7 @@ import dev.dickey.herdroid.backend.NewSessionForm
 import dev.dickey.herdroid.backend.ResumeCommands
 import dev.dickey.herdroid.backend.ResumeMode
 import dev.dickey.herdroid.backend.StartTemplate
+import dev.dickey.herdroid.backend.TemplateEdit
 import dev.dickey.herdroid.conn.LinkState
 import dev.dickey.herdroid.ui.settings.PillButton
 import dev.dickey.herdroid.ui.settings.SettingsField
@@ -142,6 +144,10 @@ class NewSessionCallbacks(
     val onPin: (String) -> Unit = {},
     val onSpace: (String?) -> Unit = {},
     val onSpaceName: (String) -> Unit = {},
+    /** Opens the chosen template's file. Only where the machine has templates, so only with a template chosen. */
+    val onEditTemplate: () -> Unit = {},
+    /** Asks for a new template's name and copies the chosen one into it. */
+    val onDuplicateTemplate: () -> Unit = {},
 )
 
 /** The words on the Start button: "Start claude in ~/work/billing". Pure, so a JVM test can pin it. */
@@ -230,6 +236,13 @@ fun NewSessionContent(ui: NewSessionUi, cb: NewSessionCallbacks) {
                         form.text, { cb.onForm(form.copy(text = it)) }, if (template != null) "Task" else "Command",
                         placeholder = if (template != null) "What should it do?" else "Any command",
                     )
+                    // A template chosen: its file on the machine can be read, edited and copied. Nowhere else is there one.
+                    if (template != null) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TemplateAction("Edit template", cb.onEditTemplate)
+                            TemplateAction("Duplicate…", cb.onDuplicateTemplate)
+                        }
+                    }
                     Spacer(Modifier.height(8.dp))
                     LaunchedEffect(Unit) { agentScroll.animateScrollTo(agentScroll.maxValue) }
                 }
@@ -411,6 +424,16 @@ private fun Tile(label: String, program: AgentProgram?, selected: Boolean, initi
     }
 }
 
+/** A text action under the field: one or two words, 48 dp tall, accent because it does something. */
+@Composable
+private fun TemplateAction(label: String, onClick: () -> Unit) {
+    Text(
+        label, color = AccentText, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.defaultMinSize(minHeight = 48.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick)
+            .semantics { role = Role.Button }.padding(horizontal = 8.dp),
+    )
+}
+
 /** A pill the user picks one of. Selected = accent fill; the state is also in the semantics for TalkBack. */
 @Composable
 private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
@@ -489,16 +512,50 @@ fun NewSessionRoute(
     var templates by remember { mutableStateOf<List<StartTemplate>>(emptyList()) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    // Every file in the template folder, the ones Herdr cannot run included: a new name is refused against these.
+    var fileNames by remember { mutableStateOf<List<String>>(emptyList()) }
+    // The template being edited, and the one being duplicated (its dialog is up while this holds its name).
+    var editing by remember { mutableStateOf<String?>(null) }
+    var duplicating by remember { mutableStateOf<String?>(null) }
+    var copyName by remember { mutableStateOf("") }
+    var copyError by remember { mutableStateOf<String?>(null) }
+
+    /** Asks the machine for both lists again, so a save or a copy shows up under Agent at once. */
+    fun refreshTemplates() {
+        val id = machineId ?: return
+        scope.launch {
+            val b = c.connections.backend(id)
+            templates = runCatching { b?.templates().orEmpty() }.getOrDefault(emptyList())
+            fileNames = runCatching { b?.templateNames().orEmpty() }.getOrDefault(emptyList())
+        }
+    }
+
+    /** Copies [name]'s file to [to] and opens the copy in the editor. Runs in the app scope: the dialog closes on the tap. */
+    fun makeCopy(name: String, to: String) {
+        val id = machineId ?: return
+        c.scope.launch {
+            val b = c.connections.backend(id)
+            val text = (b?.templateText(name) as? dev.dickey.herdroid.backend.TemplateRead.Text)?.text
+                ?: run { copyError = "Could not read $name."; return@launch }
+            when (b?.writeTemplate(to, text)) {
+                dev.dickey.herdroid.backend.TemplateSave.Saved -> { duplicating = null; copyError = null; editing = to; refreshTemplates() }
+                dev.dickey.herdroid.backend.TemplateSave.NoFolder -> copyError = "The machine has no template folder."
+                dev.dickey.herdroid.backend.TemplateSave.Failed -> copyError = "Could not write the copy."
+                null -> copyError = "Could not write the copy."
+            }
+        }
+    }
 
     LaunchedEffect(machineId) {
-        probe = null; templates = emptyList(); template = null
+        probe = null; templates = emptyList(); fileNames = emptyList(); template = null
         memory = machineId?.let { c.settings.launchMemory(it) } ?: dev.dickey.herdroid.data.LaunchMemory()
         val b = machineId?.let { c.connections.awaitBackend(it) }
         if (b == null) { probe = HostProbe(); return@LaunchedEffect }   // never leave "Looking on the machine" on screen for good
         coroutineScope {
             val t = async { runCatching { b.templates() }.getOrDefault(emptyList()) }
+            val f = async { runCatching { b.templateNames() }.getOrDefault(emptyList()) }
             probe = withTimeoutOrNull(25_000) { runCatching { b.probeHost() }.getOrDefault(HostProbe()) } ?: HostProbe()
-            templates = t.await()
+            templates = t.await(); fileNames = f.await()
         }
         // Last time's agent and folder come back preselected, when that agent is still installed there.
         if (!touched) {
@@ -559,6 +616,28 @@ fun NewSessionRoute(
                 val id = machineId
                 if (id != null) scope.launch { runCatching { c.settings.setPinned(id, dir, dir !in memory.pins) }; memory = c.settings.launchMemory(id) }
             },
+            onEditTemplate = { form.template?.let { editing = it } },
+            onDuplicateTemplate = { form.template?.let { copyName = TemplateEdit.copyName(fileNames.ifEmpty { templates.map { t -> t.name } }, it); copyError = null; duplicating = it } },
         ),
     )
+
+    if (duplicating != null) {
+        val from = duplicating!!
+        DuplicateTemplateContent(
+            DuplicateTemplateUi(from, copyName, copyError),
+            onName = { copyName = it; copyError = null },
+            onSubmit = {
+                val problem = TemplateEdit.nameProblem(fileNames.ifEmpty { templates.map { it.name } }, copyName)
+                when (problem) {
+                    null -> makeCopy(from, copyName.trim())
+                    else -> copyError = problem.words()
+                }
+            },
+            onDismiss = { duplicating = null; copyError = null },
+        )
+    }
+    val open = editing
+    if (open != null && machineId != null) {
+        TemplateEditor(machineId, open, { c.connections.backend(machineId) }, c.scope, onClose = { editing = null }, onSaved = { refreshTemplates() })
+    }
 }

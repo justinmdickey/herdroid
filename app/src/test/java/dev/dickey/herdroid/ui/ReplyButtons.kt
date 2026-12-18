@@ -12,7 +12,7 @@ import dev.dickey.herdroid.voice.MicUi
 fun withReplyButtons(attach: AttachUi = AttachUi(), mic: MicUi = MicUi(), connected: Boolean = true) = AgentCallbacks(
     reply = ComposerCallbacks(
         attachSlot = { AttachButton(attach, connected, REPLY_TARGET) {} },
-        micSlot = { MicButton(mic, connected, target = REPLY_TARGET) {} },
+        micSlot = { MicButton(mic, connected, target = REPLY_TARGET, onTap = {}) },
         onExpand = {},
     ),
 )

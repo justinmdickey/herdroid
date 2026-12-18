@@ -54,14 +54,21 @@ enum class MicPhase { Idle, Listening, Transcribing }
 /** What the microphone button shows. [level] is 0..1 while [phase] is Listening. */
 data class MicUi(val phase: MicPhase = MicPhase.Idle, val level: Float = 0f)
 
-/** The round microphone: tap to start, tap again to stop. While listening it is red and grows with the voice. */
+/**
+ * The round microphone: tap to start, tap again to stop. While listening it is red and grows with the voice.
+ * [hold] adds the reply box's press-and-slide-up-to-send gesture; with [hold] false a press does nothing but the tap.
+ */
 @Composable
-fun MicButton(ui: MicUi, enabled: Boolean, onHoldStart: () -> Unit = {}, onHoldEnd: (send: Boolean) -> Unit = {}, target: androidx.compose.ui.unit.Dp = 44.dp, onTap: () -> Unit) {
+fun MicButton(ui: MicUi, enabled: Boolean, onHoldStart: () -> Unit = {}, onHoldEnd: (send: Boolean) -> Unit = {}, target: androidx.compose.ui.unit.Dp = 44.dp, onTap: () -> Unit, hold: Boolean = true) {
     val desc = when (ui.phase) { MicPhase.Idle -> "Dictate"; MicPhase.Listening -> "Stop dictating"; MicPhase.Transcribing -> "Transcribing" }
     Box(
         Modifier.defaultMinSize(minWidth = target, minHeight = target).padding0().clip(CircleShape)
             .then(if (ui.phase == MicPhase.Listening) Modifier.background(Error.copy(alpha = 0.18f)) else Modifier)
-            .then(if (enabled && ui.phase != MicPhase.Transcribing) Modifier.holdToTalk(onTap, onHoldStart, onHoldEnd) else Modifier)
+            .then(
+                if (!enabled || ui.phase == MicPhase.Transcribing) Modifier
+                else if (hold) Modifier.holdToTalk(onTap, onHoldStart, onHoldEnd)
+                else Modifier.clickable(onClick = onTap),
+            )
             .semantics { contentDescription = desc; role = Role.Button },
         contentAlignment = Alignment.Center,
     ) {
