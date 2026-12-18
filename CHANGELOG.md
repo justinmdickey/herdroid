@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Worktrees, from a space or an agent's menu: list a repository's worktrees with their branch, folder and a mark for changes; add one on a new or existing branch (the folder defaults to ~/.herdr/worktrees/<repo>/<branch> and can be changed) and start a session in it; remove one. The main checkout is never removed and a locked one says why. Removing stops the sessions inside it first, after naming them, and one with changes asks a second time. Git runs as it would on the computer, so checkout filters such as Git LFS and hooks work. Tried on a test machine; not yet on a real phone.
 - Search on the Agents tab also matches the agent's space and tab names, its title and the program's name, and ignores accents ("cafe" finds "café").
 - The Spaces tab has a search too: by space name, folder, machine or the agents inside. A space shows when it or any of its agents matches, with only the matching agents.
 
