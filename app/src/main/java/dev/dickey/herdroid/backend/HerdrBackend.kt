@@ -28,10 +28,13 @@ interface HerdrBackend {
     val pending: StateFlow<Set<String>> get() = NONE_PENDING
 
     /**
-     * The machine's spaces as read from its `herdr-app` document, kept current. Null where the server keeps none (the Herdr TUI), until the
-     * first read, and while the document cannot be read.
+     * The machine's spaces, kept current. Null where the server keeps none, until the first read, and while it cannot be read. On the
+     * Herdr TUI they are its workspaces ([dev.dickey.herdroid.backend.tui.TuiSpaces]), shown read-only: [writesSpaces] is false there.
      */
     val layout: StateFlow<SpaceLayout?> get() = NO_LAYOUT
+
+    /** Whether this machine's spaces can be written: a new space, starting into one, moving to one. False on the Herdr TUI (no document). */
+    val writesSpaces: Boolean get() = layout.value != null
 
     /** Set once the handshake passed; null before. */
     val serverInfo: StateFlow<ServerInfo?>
@@ -153,7 +156,7 @@ interface HerdrBackend {
     /** Copies a file to the machine (SFTP) under [dir] and returns its absolute path there. Only SSH-backed machines can. */
     suspend fun upload(dir: String, name: String, input: java.io.InputStream, onProgress: (Long) -> Unit = {}): String = throw Unsupported("This machine cannot take files from the app")
 
-    /** Whether terminal [id] can be put in a space: its server keeps them and they could be read. Never for a terminal of the Herdr TUI. */
+    /** Whether terminal [id] can be put in a space and moved there: its server keeps a space document this app can write. Never for a terminal of the Herdr TUI (its workspaces are shown, not written). */
     fun keepsSpaces(id: String): Boolean = layout.value != null
 
     /**

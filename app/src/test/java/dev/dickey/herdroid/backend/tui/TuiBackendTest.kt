@@ -207,6 +207,36 @@ class TuiBackendTest {
         assertEquals(BlockedKind.Other, a.kind); assertEquals("", a.message)
     }
 
+    @Test fun `the detection rule refines what a blocked agent asks, the screen decides when no rule matches`() = runTest {
+        val r = Rig(this)
+        // Empty screens read as Free; the server's matched rule (agent.explain) says what each pane really asks.
+        r.pane(FakePane("w1:p1", "blocked", screen = "", rule = "bash_permission_prompt"))
+        r.pane(FakePane("w1:p2", "blocked", screen = "", rule = "question_dialog"))
+        r.pane(FakePane("w1:p3", "blocked", screen = "", rule = "credential_prompt"))
+        r.pane(FakePane("w1:p4", "blocked", screen = "", rule = "osc_title_blocked"))   // a rule that says nothing about the ask
+        r.pane(FakePane("w1:p5", "blocked", screen = "Overwrite config.toml (y/n)"))   // no rule: the screen decides
+        r.settle()
+        val a = r.backend.agents.value.associateBy { it.id }
+        assertEquals(BlockedKind.Permission, a["w1:p1"]!!.kind)
+        assertEquals(BlockedKind.Question, a["w1:p2"]!!.kind)
+        assertEquals(BlockedKind.Auth, a["w1:p3"]!!.kind)
+        assertEquals(BlockedKind.Other, a["w1:p4"]!!.kind)
+        assertEquals(BlockedKind.Permission, a["w1:p5"]!!.kind)
+    }
+
+    @Test fun `the rule ids of the bundled manifests map to what they ask`() {
+        assertEquals(BlockedKind.Permission, TuiAgents.ruleKind("permission_prompt"))
+        assertEquals(BlockedKind.Permission, TuiAgents.ruleKind("bash_permission_prompt"))
+        assertEquals(BlockedKind.Permission, TuiAgents.ruleKind("folder_trust_dialog"))
+        assertEquals(BlockedKind.Permission, TuiAgents.ruleKind("write_file_approval"))
+        assertEquals(BlockedKind.Question, TuiAgents.ruleKind("mcp_elicitation_prompt"))
+        assertEquals(BlockedKind.Question, TuiAgents.ruleKind("model_picker_menu"))
+        assertEquals(BlockedKind.Auth, TuiAgents.ruleKind("credential_prompt"))
+        assertNull(TuiAgents.ruleKind("osc_title_blocked"))
+        assertNull(TuiAgents.ruleKind("live_prompt_box"))
+        assertNull(TuiAgents.ruleKind(null))
+    }
+
     @Test fun `send types the text then Enter, the blocked-agent guard is the callers`() = runTest {
         val r = Rig(this); r.pane(FakePane("w1:p1", "blocked", screen = "name?")); r.pane(FakePane("w1:p2", "idle")); r.settle()
         assertEquals(SendResult.Sent, r.backend.sendText("w1:p1", "hello", force = true))
