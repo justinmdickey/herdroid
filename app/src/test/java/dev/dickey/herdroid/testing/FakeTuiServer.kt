@@ -8,7 +8,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
@@ -30,12 +32,18 @@ class FakePane(
     var label: String? = null,
     var terminalTitle: String? = null,
     var workspace: String = "w1",
+    /** The pane's tab (`session.snapshot`): null = the workspace's first tab, as a pane started alone gets. */
+    var tab: String? = null,
+    /** The detection rule `agent.explain` says blocks this pane (a manifest rule id); null = no rule matched. */
+    var rule: String? = null,
     /** Keys sent to the pane answer its prompt: the screen is replaced by this (null = the screen never changes). */
     var afterKeys: String? = null,
 ) {
+    val tabId: String get() = tab ?: "$workspace:t1"
+
     /** `session.snapshot.panes[]` entry (schema/panes.rs PaneInfo): every pane is here, agent or not. */
     fun paneInfo(): JsonElement = raw ?: buildJsonObject {
-        put("pane_id", id); put("terminal_id", "term_" + id.replace(':', '_')); put("workspace_id", workspace); put("agent_status", status)
+        put("pane_id", id); put("terminal_id", "term_" + id.replace(':', '_')); put("workspace_id", workspace); put("tab_id", tabId); put("agent_status", status)
         label?.let { put("label", it) }; agent?.let { put("agent", it) }
         terminalTitle?.let { put("terminal_title", it); put("terminal_title_stripped", it) }
         put("cwd", "/work/$id")
@@ -43,7 +51,7 @@ class FakePane(
 
     fun info(workspace: String): JsonElement = raw ?: buildJsonObject {
         put("terminal_id", "term_$id"); name?.let { put("name", it) }; agent?.let { put("agent", it) }; title?.let { put("title", it) }
-        put("agent_status", status); put("workspace_id", workspace); put("tab_id", "$workspace:t1"); put("pane_id", id)
+        put("agent_status", status); put("workspace_id", workspace); put("tab_id", tabId); put("pane_id", id)
         put("focused", false); put("state_change_seq", seq); put("cwd", "/work/$id"); put("revision", seq)
     }
 }
@@ -93,7 +101,15 @@ class FakeTuiServer(private val scope: CoroutineScope) {
                 add(buildJsonObject { put("workspace_id", "w1"); put("label", "herdroid"); put("number", 1) })
                 workspaces.forEach { (id, label) -> add(buildJsonObject { put("workspace_id", id); put("label", label); put("number", 2) }) }
             })
-            put("tabs", JsonArray(emptyList()))
+            // Tabs, as the real server lists them: one per pane tab, in first-seen order, unnamed until renamed.
+            put("tabs", buildJsonArray {
+                val seen = LinkedHashMap<String, Int>()
+                panes.values.forEach { p -> seen.putIfAbsent(p.tabId, seen.size + 1) }
+                seen.forEach { (tabId, n) ->
+                    val ws = panes.values.first { it.tabId == tabId }.workspace
+                    add(buildJsonObject { put("tab_id", tabId); put("workspace_id", ws); put("number", n); put("label", n.toString()); put("focused", false); put("pane_count", panes.values.count { it.tabId == tabId }); put("agent_status", "unknown") })
+                }
+            })
             put("panes", buildJsonArray { panes.values.forEach { add(it.paneInfo()) } })
             put("layouts", JsonArray(emptyList()))
             // The real snapshot lists only panes with a detected agent here; a plain shell is in `panes` alone.
@@ -163,6 +179,17 @@ class FakeTuiServer(private val scope: CoroutineScope) {
                 p.name = n; ok(id, buildJsonObject { put("type", "agent_info"); put("agent", p.info(p.workspace)) })
             } ?: error(id, "not_found", "agent not found")
             "pane.rename" -> pane()?.let { p -> p.label = params["label"]?.jsonPrimitive?.content; ok(id, buildJsonObject { put("type", "pane_info"); put("pane", p.paneInfo()) }) } ?: error(id, "not_found", "pane not found")
+            "agent.explain" -> panes[params["target"]?.jsonPrimitive?.content]?.let { p ->
+                val rules = p.rule?.let { buildJsonArray { add(buildJsonObject { put("id", it); put("matched", true); put("state", "blocked") }) } } ?: JsonArray(emptyList())
+                ok(id, buildJsonObject {
+                    put("type", "agent_explain")
+                    put("explain", buildJsonObject {
+                        put("state", if (p.rule != null) "blocked" else "idle")
+                        put("matched_rule", p.rule?.let { JsonPrimitive(it) } ?: JsonNull)
+                        put("evaluated_rules", rules)
+                    })
+                })
+            } ?: error(id, "agent_not_found", "agent target not found")
             else -> error(id, "unknown_method", "unknown method $method")
         }
     }

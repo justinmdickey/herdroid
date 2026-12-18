@@ -12,6 +12,7 @@ import dev.dickey.herdroid.backend.RpcFailure
 import dev.dickey.herdroid.backend.ScreenText
 import dev.dickey.herdroid.backend.SendResult
 import dev.dickey.herdroid.backend.ServerInfo
+import dev.dickey.herdroid.backend.SpaceLayout
 import dev.dickey.herdroid.backend.StartSpec
 import dev.dickey.herdroid.backend.StartWhat
 import dev.dickey.herdroid.backend.StartTemplate
@@ -84,6 +85,16 @@ class TuiBackend(
 
     private val _agents = MutableStateFlow<List<Agent>>(emptyList())
     override val agents: StateFlow<List<Agent>> = _agents.asStateFlow()
+    private val _layout = MutableStateFlow<SpaceLayout?>(null)
+
+    /** The workspaces as spaces, kept as fresh as the agents: every event or ping re-reads the snapshot they come from ([TuiSpaces]). */
+    override val layout: StateFlow<SpaceLayout?> = _layout.asStateFlow()
+
+    /** Workspaces are shown as spaces, but none is written: the TUI keeps no space document, so nothing moves or starts into one. */
+    override fun keepsSpaces(id: String) = false
+
+    override val writesSpaces: Boolean get() = false
+
     private val _info = MutableStateFlow<ServerInfo?>(null)
     override val serverInfo: StateFlow<ServerInfo?> = _info.asStateFlow()
     private val _ready = MutableStateFlow(false)
@@ -96,6 +107,8 @@ class TuiBackend(
     private val refreshLock = Mutex()
     private val prompts = HashMap<String, PromptShape>()
     private val promptKeys = HashMap<String, String>() // pane -> "<seq>" the shape was read at
+    /** The detection rule each blocked pane is blocked by (`agent.explain`), which says what it asks more exactly than the screen alone. */
+    private val rules = HashMap<String, String>()
     @Volatile private var paneIds: List<String> = emptyList()
 
     override suspend fun run() {
@@ -156,15 +169,28 @@ class TuiBackend(
         val snap = decodeSnapshot(client.call("session.snapshot")["snapshot"]) ?: return@withLock // unreadable: keep the last list
         paneIds = (snap.panes.map { it.paneId } + snap.agents.map { it.paneId }).distinct()
         val agentIds = snap.agents.map { it.paneId }.toSet()
-        prompts.keys.retainAll(agentIds); promptKeys.keys.retainAll(agentIds)
+        prompts.keys.retainAll(agentIds); promptKeys.keys.retainAll(agentIds); rules.keys.retainAll(agentIds)
         for (a in snap.agents) {
-            if (a.agentStatus != TuiStatus.BLOCKED) { prompts.remove(a.paneId); promptKeys.remove(a.paneId); continue }
+            if (a.agentStatus != TuiStatus.BLOCKED) { prompts.remove(a.paneId); promptKeys.remove(a.paneId); rules.remove(a.paneId); continue }
             val key = a.stateChangeSeq.toString()
             if (promptKeys[a.paneId] == key) continue
             val shape = runCatching { PromptShape.classify(read(a.paneId, "recent", 30).text) }.getOrDefault(PromptShape.Free)
             prompts[a.paneId] = shape; promptKeys[a.paneId] = key
+            val rule = runCatching { blockedRule(client.call("agent.explain", buildJsonObject { put("target", a.paneId) })) }.getOrNull()
+            if (rule != null) rules[a.paneId] = rule else rules.remove(a.paneId)
         }
-        _agents.value = mapper.map(snap, prompts)
+        _agents.value = mapper.map(snap, prompts, rules)
+        _layout.value = TuiSpaces.layout(snap)
+    }
+
+    /** The rule `agent.explain` says holds this pane blocked, when one did: its id names what the agent asks (see [TuiAgents.ruleKind]). */
+    private fun blockedRule(explain: JsonObject): String? {
+        val obj = explain["explain"] as? JsonObject ?: return null
+        val matched = (obj["matched_rule"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotEmpty() } ?: return null
+        val list = (obj["evaluated_rules"] as? kotlinx.serialization.json.JsonArray).orEmpty()
+        return list.mapNotNull { it as? JsonObject }.firstOrNull {
+            (it["id"] as? JsonPrimitive)?.contentOrNull == matched && (it["state"] as? JsonPrimitive)?.contentOrNull == TuiStatus.BLOCKED
+        }?.let { matched }
     }
 
     /** [refresh] that treats a late answer as "not now" (the next event or ping tries again) instead of an error. */
@@ -354,6 +380,7 @@ internal fun decodeSnapshot(el: JsonElement?): TuiSnapshot? {
     return TuiSnapshot(
         version = (obj["version"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
         workspaces = list("workspaces", TuiWorkspaceInfo.serializer()),
+        tabs = list("tabs", TuiTabInfo.serializer()),
         panes = list("panes", TuiPaneInfo.serializer()),
         agents = list("agents", TuiAgentInfo.serializer()),
     )

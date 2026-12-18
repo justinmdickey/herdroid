@@ -14,7 +14,7 @@ internal class TuiAgents(private val machineId: String, private val nowMs: () ->
 
     private val seen = HashMap<String, Seen>()
 
-    fun map(snap: TuiSnapshot, prompts: Map<String, PromptShape>): List<Agent> {
+    fun map(snap: TuiSnapshot, prompts: Map<String, PromptShape>, rules: Map<String, String> = emptyMap()): List<Agent> {
         val labels = snap.workspaces.associate { it.workspaceId to it.label.orEmpty() }
         val paneLabels = snap.panes.associate { it.paneId to it.label.orEmpty() }
         val live = snap.agents.map { it.paneId }.toSet()
@@ -37,7 +37,7 @@ internal class TuiAgents(private val machineId: String, private val nowMs: () ->
                 app = a.agent ?: a.displayAgent.orEmpty(),
                 cwd = a.foregroundCwd ?: a.cwd.orEmpty(),
                 state = state,
-                kind = if (state == AgentState.Blocked) kind(shape) else null,
+                kind = if (state == AgentState.Blocked) kind(shape, rules[a.paneId]) else null,
                 message = when (shape) { is PromptShape.YesNo -> shape.question; is PromptShape.Numbered -> shape.question; is PromptShape.Menu -> shape.question; else -> "" },
                 sinceMs = since,
                 turn = a.completionSeq ?: 0,
@@ -70,11 +70,28 @@ internal class TuiAgents(private val machineId: String, private val nowMs: () ->
             else -> AgentState.None
         }
 
-        /** Approve/Deny only appear for a prompt this client can answer with keys; everything else is [BlockedKind.Other]: "needs you". */
-        fun kind(shape: PromptShape?): BlockedKind = when (shape) {
+        /**
+         * Approve/Deny only appear for a prompt this client can answer with keys; everything else is [BlockedKind.Other]: "needs you".
+         * [rule] is the detection rule the server says blocks the pane (`agent.explain`); where it names what the agent asks it wins
+         * over the guess read off the screen ([PromptShape]).
+         */
+        fun kind(shape: PromptShape?, rule: String? = null): BlockedKind = ruleKind(rule) ?: when (shape) {
             is PromptShape.YesNo, is PromptShape.Numbered -> BlockedKind.Permission
             is PromptShape.Menu -> BlockedKind.Question
             else -> BlockedKind.Other
+        }
+
+        /**
+         * What a detection rule asks, by its id in the bundled manifests: permissions, approvals, trust and sign-in are one thing,
+         * questions and menus another. Null for a rule that says nothing about the ask (an OSC title, a fallback): the shape decides.
+         */
+        fun ruleKind(rule: String?): BlockedKind? = when {
+            rule == null -> null
+            rule.contains("credential") || rule.contains("auth") -> BlockedKind.Auth
+            rule.contains("permission") || rule.contains("approval") || rule.contains("approve") || rule.contains("confirm") || rule.contains("trust") -> BlockedKind.Permission
+            rule.contains("question") || rule.contains("clarification") || rule.contains("elicitation") || rule.contains("menu") || rule.contains("picker") ||
+                rule.contains("pick") || rule.contains("selection") || rule.contains("select") || rule.contains("option") -> BlockedKind.Question
+            else -> null
         }
     }
 }
